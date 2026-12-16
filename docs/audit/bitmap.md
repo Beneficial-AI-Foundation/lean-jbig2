@@ -19,7 +19,7 @@ procedures. The [MQ](mq.md) and [MMR](mmr.md) audits cover their coders.
 
 | Clause and page | Requirement and implementation | Evidence and disposition |
 |---|---|---|
-| 5.4–5.6, pp. 11–13, Figure 2 | Origin at top left, x rightwards, y downwards. [Bitmap](../../JBIG2/Bitmap.lean) packs MSB first with stride ⌈width/8⌉. [Spec.Bitmap](../../JBIG2Spec/Bitmap.lean) indexes rows, then columns. | Matches. `toSpec_get`, `toSpec_getI`, `toSpec_set`, `toSpec_setByte`. Zero outside is explicit for the templates below. The note on black/white display conventions does not alter binary operations. |
+| 5.4–5.6, pp. 11–13, Figure 2 | Origin at top left, x rightwards, y downwards. [Bitmap](../../JBIG2/Bitmap.lean) packs MSB first with stride ⌈width/8⌉. [Spec.Bitmap](../../JBIG2Spec/Bitmap.lean) indexes rows, then columns. | Matches. `toSpec_get`, `toSpec_getI`, `toSpec_set`, `toSpec_setByte`. Zero outside is explicit for the templates below. Section 5.6 Note 1 leaves display polarity to applications. The project compares pixels with 1 as black. |
 | 4.3, p. 11 and 7.4.1.5, p. 55 | In destination/source order 00, 01, 10, 11, the outputs for codes 0–4 are OR `0111`, AND `0001`, XOR `0110`, XNOR `1001`, REPLACE `0101`. | Matches all 20 entries in `CombOp.apply_table`. [CombOp.ofNat?_isSome_iff and decodeRegionFlags_ok](../../JBIG2/Region.lean) cover codes and reserved bits. Codes 5–7 and bits 4–7 set fail. |
 | 6.4.5, p. 30, 6.6.5.2, p. 44 and 8.2, pp. 83–84 | [Bitmap.combine](../../JBIG2/Combine.lean) aligns and masks packed rows. Apply the operator inside the translated source rectangle, preserving the rest of the destination. | Matches [c5_combine and c5_frame](../../JBIG2Spec/CombineEquiv.lean). [Tests/Combine](../../Tests/Combine.lean) includes negative origins, empty bitmaps, arbitrary padding and unaligned edges. |
 | 7.4.3.1.1, p. 60, 7.4.5.1.1, p. 71, 7.4.8.5, p. 78 and 8.2, pp. 83–84 | Text and page defaults use four codes via [CombOp.ofNat4](../../JBIG2/PageInfo.lean). Halftones allow all five. [PageState.regionOp and placeRegion](../../JBIG2/Page.lean) use the region's operator. | Matches for valid flags. [toSpec_placeRegion](../../JBIG2Spec/Decode/Page.lean) and [Tests/Page](../../Tests/Page.lean). Strict placement rejects an unauthorized override. Lenient placement accepts the region operator. Intermediate regions are stored without placement, so the page-default constraint is not checked there. A refinement of the page itself requires REPLACE independently of the page default. |
@@ -91,9 +91,11 @@ uses the fixed pattern even for moved or duplicate pixels.
   generic region uses twelve ATs. `parseFileHeader` records
   `FileHeader.extTemplates`. Neither mode enforces the implication
   across the file. A set bit does not require such a region. D.3 embedded
-  streams have no such header. Only active use matters for this check
-  (separate review 8.6r2). Profile F.8 p. 126 imposes additional
-  restrictions on the extended template for that profile only.
+  streams have no such header. See the [file declaration tests](file.md#extended-templates)
+  for active use and tolerances. [Table F.8](profile.md#profiles) requires
+  the extended template for profile 8 and restricts ATs to y = −31…0.
+  Its note limits profiles 1 and 2 to four adaptive pixels for 16-pixel
+  templates. Neither decoder preset validates profile claims.
 
 ### Generic flag verification
 

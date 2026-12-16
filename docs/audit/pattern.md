@@ -117,8 +117,8 @@ omissions at all positions. Dictionary termination remains optional. See [findin
 - **Strict and lenient** share the flag checks, framing and payload choices.
   `DecodeOptions.lenient` can tolerate dead references and external page
   operator differences in surrounding control. It supplies no alternate
-  internal HCOMBOP, gray index, template or plane policy. Profile constraints
-  and unsupported colour belong to separate reviews. The notes on grid choice,
+  internal HCOMBOP, gray index, template or plane policy. The [profile review](profile.md)
+  covers profile constraints and unsupported colour. The notes on grid choice,
   interpreting gray values, optimized drawing and progressive display in
   6.6 are informative. No density ordering or progressive output is required.
 

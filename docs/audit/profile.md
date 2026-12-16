@@ -5,7 +5,7 @@ the profile list length and read each identifier. They ignore profile claims
 and comment text. They reject unknown extensions required for decoding
 and colour content. Segment retention rules still apply to extensions.
 The file's colour declaration alone is compatible with bilevel pixels.
-The Annex K inventory below identifies two misleading samples.
+The Annex K inventory below distinguishes attachment defects from incorrect feature labels.
 
 Initial review on 2026-12-16 at `867d1fc2815db4144bca254d060df0084456815a`.
 The source is the [verified ITU-T T.88 (08/2018) PDF](../standard.md#11-verified-downloads),
@@ -175,9 +175,8 @@ payload entirely. A selected-page success cannot validate every extension.
 | 6.8 pp. 46–47, Tables 28–30, 7.4.16 pp. 81–82, Figures 58–59 | Type 54 supplements 32 default colours. Header flags carry continuation and colour space, followed by component count (1–255), component size (1, 2 or 4 octets), and u32 value count. [SegmentData](../../JBIG2/SegmentData.lean) `parseColourPalette_error` establishes unconditional refusal at data start. The control dispatcher rejects type 54 at the segment header instead. |
 | 7.3.1 pp. 53–54 | Palettes have no references. Coloured text and generic regions can refer to palettes. `Structure` rejects palette references early as `refColour` (`unsupported`, segmentGraph), even from extensions. `Tests.Structure` covers the text path. |
 
-These readings resolve the colour and flag questions in the provisional
-[clause map](../standard.md). For the separate template questions see the
-[bitmap audit](bitmap.md). Figure 50 and bytes 0–23 support 24 bytes
+The [clause map](../standard.md#3-what-the-2018-edition-added-to-the-022000-text)
+records the flag decisions. See also the [bitmap audit](bitmap.md). Figure 50 and bytes 0–23 support 24 bytes
 despite the printed 32. Internal calls use EXTTEMPLATE false. The unused
 bit has no explicit zero requirement. D.4.2 bit 2 signals use of a
 12-AT generic template independently of colour.
