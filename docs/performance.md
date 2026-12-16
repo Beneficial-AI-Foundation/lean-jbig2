@@ -1,0 +1,159 @@
+# Performance baseline and targets; reference decoders
+
+## Purpose
+
+Plan.md section 6 sets the speed target: on the benchmark set (Plan section 8.6; the
+`benchmark` block of `corpus/manifest.json`, see `docs/corpus.md`), single-threaded decode
+within **2x** of jbig2dec. This file turns that into numbers: the jbig2dec 0.20 baseline
+below and, per file, a budget of 2x its median (column "Target ms"). Milestone M8 is judged
+against these numbers. The second part of this file records the reference decoders (oracles)
+used by the differential tests and the choice of the second oracle (Plan section 10).
+
+## Machine
+
+* aarch64, Linux 7.0.14 sandbox (Debian 13 trixie userland), 8 cores (`os.cpu_count()` = 8),
+  CPU vendor Apple, model name not exposed by the VM.
+* `jbig2dec 0.20` (Debian package `jbig2dec`); jbig2dec is single-threaded.
+* Measured 2026-12-16 00:33 UTC. Other agents shared the machine (load average about 2 of 8
+  cores); a second run with 5 runs per file gave medians within 0.2 ms (below 50 ms) and
+  within 2 ms (the two 600 dpi pages) of the table below.
+
+## Command
+
+```
+scripts/bench-jbig2dec.sh             # Markdown table, median of 5 runs (+1 warm-up) per file
+scripts/bench-jbig2dec.sh --runs 9    # the numbers below
+scripts/bench-jbig2dec.sh --csv       # CSV
+```
+
+For each file: one warm-up run, then N runs of `jbig2dec -q -t pbm -o OUT FILE`; the value is
+the median wall time of the whole process (start, parse, decode, PBM write to a temporary
+directory), measured with `time.perf_counter_ns`. The first row times `jbig2dec --version`,
+the fixed cost of starting the process. Mpx is the sum of width x height over the decoded
+pages. The script exits 0 with a message if `jbig2dec` is not installed; the file list
+comes from the manifest. Run it on a quiet machine to refresh the numbers.
+
+## Baseline (jbig2dec 0.20, wall time in ms, 9 runs)
+
+| file | bytes | pages | page size | Mpx | median ms | min ms | Mpx/s | note |
+|---|---|---|---|---|---|---|---|---|
+| (process start) | - | - | - | - | 0.3 | 0.3 | - |  |
+| annex-h.jbig2 | 860 | 3 | 37x8 64x56 | 0.01 | 0.6 | 0.5 | 14 |  |
+| 042_1.jb2 | 46321 | 1 | 1728x2339 | 4.04 | 13.5 | 13.4 | 299 |  |
+| 042_10.jb2 | 47551 | 1 | 1728x2339 | 4.04 | 6.7 | 6.5 | 604 |  |
+| 042_11.jb2 | 72618 | 1 | 1728x2339 | 4.04 | 4.3 | 4.2 | 943 |  |
+| 042_22.jb2 | 38984 | 1 | 1728x2339 | 4.04 | 45.6 | 45.5 | 89 |  |
+| 042_3.jb2 | 64265 | 1 | 1728x2339 | 4.04 | 3.9 | 3.8 | 1047 |  |
+| 042_9.jb2 | 50803 | 1 | 1728x2339 | 4.04 | 14.0 | 13.7 | 289 |  |
+| amb_1.jb2 | 16421 | 1 | 800x1200 | 0.96 | 2.6 | 2.5 | 372 |  |
+| amb_2.jb2 | 28680 | 1 | 800x1200 | 0.96 | 2.0 | 2.0 | 484 |  |
+| 200-4-0-stripe.jb2 | 46326 | 1 | 1700x2200 | 3.74 | 14.4 | 14.3 | 259 |  |
+| 200-lossless.jb2 | 139021 | 1 | 1700x2200 | 3.74 | 19.1 | 18.9 | 196 |  |
+| 600-6-45.jb2 | 198343 | 1 | 5100x6600 | 33.66 | 140.8 | 140.0 | 239 |  |
+| 600-lossless.jb2 | 1156563 | 1 | 5100x6600 | 33.66 | 164.2 | 162.1 | 205 |  |
+
+## Derived targets (Plan section 6: within 2x of jbig2dec, single-threaded)
+
+The budget is 2x the median above, measured the same way (whole process, decode to PBM).
+The total is the sum over the 13 benchmark streams. If our timing excludes process start
+and output (a decode-only loop inside one process), compare against the same measurement of
+jbig2dec, not against this table.
+
+| file | what it exercises | jbig2dec ms | Target ms (2x) |
+|---|---|---|---|
+| annex-h.jbig2 | 3 pages: symbols/text, halftone, generic | 0.6 | 1.2 |
+| 042_1.jb2 | generic, MQ, template 0 | 13.5 | 27 |
+| 042_10.jb2 | symbol dictionary + text, MQ | 6.7 | 13.4 |
+| 042_11.jb2 | symbol dictionary + text, Huffman | 4.3 | 8.6 |
+| 042_22.jb2 | text with refinement, RTEMPLATE 1 | 45.6 | 91 |
+| 042_3.jb2 | generic, MMR | 3.9 | 7.8 |
+| 042_9.jb2 | generic, MQ, striped, unknown height | 14.0 | 28 |
+| amb_1.jb2 | halftone, MQ | 2.6 | 5.2 |
+| amb_2.jb2 | halftone, MMR | 2.0 | 4.0 |
+| 200-4-0-stripe.jb2 | halftone 200 dpi, striped | 14.4 | 29 |
+| 200-lossless.jb2 | generic 200 dpi letter page | 19.1 | 38 |
+| 600-6-45.jb2 | halftone 600 dpi, 33.7 Mpx | 140.8 | 282 |
+| 600-lossless.jb2 | generic 600 dpi letter page, 33.7 Mpx | 164.2 | 328 |
+| **total (13 file-format streams)** | | **431.7** | **863** |
+
+PDF-embedded streams (task 0.8; `jbig2dec -e [globals] stream`, 5 runs, same machine, measured
+by the orchestrator in wave 3 after the benchmark script learned the `embedded` entries):
+
+| file | what it exercises | jbig2dec ms | Target ms (2x) |
+|---|---|---|---|
+| obj209.jb2e (pdf.js issue12963) | scanned A4 at 300 dpi, 2480x3506 | 23.9 | 48 |
+| obj9.jb2e (OCRmyPDF) | 2550x3300, with /JBIG2Globals | 6.0 | 12 |
+| obj7.jb2e (OCRmyPDF) | 2550x3300, with /JBIG2Globals | 26.4 | 53 |
+| obj17.jb2e (pikepdf jbig2global) | 4000x2864, with /JBIG2Globals | 9.8 | 20 |
+| **total (all 17)** | | **497.8** | **996** |
+
+Observations: jbig2dec decodes generic MQ pages at roughly 200-300 Mpx/s; MMR and Huffman
+text pages are cheaper, generic refinement (`042_22`, about 89 Mpx/s) is the slowest path per
+pixel. Process start is 0.3 ms, so `annex-h.jbig2` (0.6 ms) measures start-up, not decoding:
+its target is met only if our executable also starts in well under a millisecond.
+
+The PDF corpus (task 0.8) filled the two gaps of the first set (a 300 dpi page; streams with
+separate `/JBIG2Globals`); the table above includes them.
+
+## Reference decoders (oracles) — `scripts/decode-ref.py`
+
+`python3 -I scripts/decode-ref.py FILE` (annex-D file), `-e STREAM [--globals G]` (PDF
+embedded stream) or `--pdf PDF`; `--oracle jbig2dec|poppler|hayro|all`, `-o DIR` writes
+`DIR/<oracle>/page-NNN.pbm`, `--hash` prints a jbig2dec-compatible SHA-1 per oracle, and a
+JSON summary records tool versions, per-oracle status, page sizes and page hashes and whether
+the oracles agree. A missing tool gives status `skipped` (exit 0).
+
+* **jbig2dec** (Artifex) — the primary oracle.
+* **poppler `pdfimages`** (xpdf lineage, independent of jbig2dec) — **the second oracle
+  chosen at M0** (Plan section 10 open question). It is a Debian/Ubuntu/Homebrew package
+  (`poppler-utils` / `poppler`), so CI installs it like jbig2dec. It reads only PDFs, so
+  `decode-ref.py` wraps the stream into a minimal PDF itself: an annex-D file is converted to
+  embedded form (file header, end-of-page and end-of-file segments dropped; page-0 segments
+  become `/JBIG2Globals`; one image per page; random-access files re-interleaved; unknown
+  data lengths resolved by scanning for the end marker; unknown page height from the
+  end-of-stripe rows). `pdfimages` writes PBM with 1 = black, matching jbig2dec.
+* **hayro-jbig2** (Rust, independent lineage) — supported when a CLI named `hayro-jbig2`
+  (or `$DECODE_REF_HAYRO`) is on PATH, with the contract
+  `hayro-jbig2 [--embedded] [--globals G] INPUT OUT.pbm` (concatenated P4 pages, 1 = black)
+  and `--version`. The crate ships no CLI and the sandbox has no Rust toolchain (crates.io
+  is not reachable), so it is not used yet. It is the only oracle for the extended template
+  (jbig2dec refuses it; poppler ignores the flag and its output there is unverified), so a
+  thin CLI over the crate is needed by Phase 3's extended-template work.
+* PDFium through pdf.js is the same lineage as PDFium and not used.
+
+Validation on 2026-12-16 against the 67 decoded-document checksums of jbig2dec's
+`test_jbig2dec.py` (manifest group `jbig2dec-checksums`):
+
+* jbig2dec via `decode-ref.py FILE`: **67/67** document hashes equal the published
+  checksums (the hash computed from the split PBM pages also equals jbig2dec's own `--hash`
+  every time). `042_13` and `042_14` are reported as status `failed`: jbig2dec prints a
+  FATAL ERROR (and exits 0) and its published checksum is the white page.
+* The file-to-embedded conversion: each file converted to globals + page streams and decoded
+  with `decode-ref.py -e STREAM --globals G` by jbig2dec: **67/67** equal.
+* poppler 25.03.0: **27/67** document hashes equal jbig2dec's: 23 of the 25 `042_*`
+  (including the white page of `042_13`/`042_14`, where poppler also reports
+  symbol-dictionary syntax errors), both
+  `amb_*`, `200-lossless` and `600-lossless`. It disagrees on
+  * `042_3` (generic region, MMR: 6875 pixels in 311 rows differ) and `042_24` (refinement
+    region), silently. All `042_*` encode the same page `042.bmp`, and the base bitmaps
+    hash to the published values (`042.bmp` to `known_042_DECODED`, `amb.bmp` to
+    `known_amb_DECODED`; checked 2026-12-16), so poppler is wrong there;
+  * 35 of the 38 T.89 halftone streams, where it reports `Bad pattern bitmap` (the
+    non-striped ones then decode to an all-white page; 10 striped ones also report
+    `extraneous bytes after segment`);
+  * `600-20-0`, `600-30-0`, `600-30-45` (halftone, 5100x6600), silently, with millions of
+    pixels different. The T.89 checksums are jbig2dec's own regression values, not an
+    independent reference, so these three are unresolved until our decoder or hayro-jbig2
+    gives a third opinion.
+
+  jbig2dec decodes the identical embedded streams to the published checksums, so the
+  disagreements are not caused by the PDF wrapper. Consequence: poppler confirms generic MQ,
+  symbol/text and small MQ/MMR halftone pages; on MMR generic regions, refinement regions
+  and the T.89 halftones it is no oracle, and disagreements there are triaged against
+  jbig2dec and the published reference bitmaps (task 7.4).
+
+The converse also occurs: on hayro-jbig2's `generic_unknown_length_custom_at.jbig2` (a
+generic region of unknown data length whose adaptive-template bytes contain `FF AC`, the
+end marker) jbig2dec 0.20 stops with `segment contains more rows than stated in header`,
+while poppler's page equals that of `generic_unknown_length.jbig2` (hayro expects the same
+reference image, `truchet`, for both). The end-marker scan must start after the AT bytes.
