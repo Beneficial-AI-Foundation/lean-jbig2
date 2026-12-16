@@ -31,6 +31,7 @@ import Tests.AnnexK
 import Tests.EmbeddedOrder
 import Tests.GeneratedHalftone
 import Tests.Pdf
+import Tests.Padding
 import Tests.Control
 
 /-!
@@ -83,6 +84,7 @@ def suites : List Suite :=
     { name := "generated-halftone", run := JBIG2.Tests.GeneratedHalftone.run },
     { name := "pdf", run := JBIG2.Tests.Pdf.run },
     { name := "encode", run := JBIG2.Tests.Encode.run },
+    { name := "padding", run := JBIG2.Tests.Padding.run },
     { name := "control", run := JBIG2.Tests.Control.run } ]
 
 end JBIG2.Tests

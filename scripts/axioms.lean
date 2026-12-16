@@ -1847,3 +1847,15 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.page_limit_error
 #print axioms JBIG2.Resources.graph_types
 #print axioms JBIG2.Resources.AuxFits.table_space
+
+-- Wave 73
+#print axioms JBIG2.Resources.GraphFits.retained
+#print axioms JBIG2.Resources.meteredGraphLoop_eq
+#print axioms JBIG2.Resources.graph_loop_bound
+#print axioms JBIG2.Resources.checkEnded_bound
+#print axioms JBIG2.Resources.meteredValidate_eq
+#print axioms JBIG2.Resources.validate_metered
+#print axioms JBIG2.Resources.GraphCosts.scan
+#print axioms JBIG2.Resources.validate_bound
+#print axioms JBIG2.Resources.parseFile_graph
+#print axioms JBIG2.Resources.parseEmbedded_graph
