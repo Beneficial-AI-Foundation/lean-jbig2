@@ -5,6 +5,8 @@ import JBIG2Spec.PatternDict
 import JBIG2Spec.GrayScale
 import JBIG2Spec.Halftone
 import JBIG2Spec.Halftone.Checks
+import JBIG2Spec.HalftoneRoundTrip
+import JBIG2Spec.HalftoneEquiv
 import JBIG2Spec.GenericEquiv
 import JBIG2Spec.GenericRoundTrip
 import JBIG2Spec.Huffman
