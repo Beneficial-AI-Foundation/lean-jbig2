@@ -28,11 +28,31 @@ segment descriptors.
 | Clause and page | Requirement and implementation | Evidence and disposition |
 |---|---|---|
 | 7.1 p. 48, D.1 p. 105, Fig D.1 | Sequential files alternate byte-aligned segment headers and their data. Segment numbers increase, gaps allowed. | Matches `parseFile`, `readOrganised`, `seqLoop`, `readSegment`, `checkHeader`. [Tests/File.runOrganisations](../../Tests/File.lean) and [Tests/Structure.runRules](../../Tests/Structure.lean). EOF is optional here under 7.4.11 p. 80. |
-| 7.1 p. 48, D.2 pp. 105–106, Fig D.2 | Random-access files place all headers through EOF first, then data in matching order. Same increasing numbers. | `headerLoop` and `dataLoop` preserve offsets and order. **Gap** at physical end without mandatory EOF. The zero-page example below succeeds. See [syntax audit](syntax.md) and 8.6o4. Both organizations reject bytes after EOF during validation. |
+| 7.1 p. 48, D.2 pp. 105–106, Fig D.2 | Random-access files place all headers through EOF first, then data in matching order. Same increasing numbers. | `headerLoop` and `dataLoop` preserve offsets and order. Physical end without mandatory EOF is tolerated as described below. Both organizations reject trailing bytes after the complete stream. |
 | 7.2.7 p. 51, 7.4.6.4 p. 75 | `dataLengthAt` uses the declared extent or scans an unknown-length type 38, skipping AT pairs first. It counts the delimiter and four-byte row count. | `readData_spec`, `parseFile_fits`, `parseFile_count`, `dataReader_ok`, `runUnknownLength` and `runMmrDelimiter`. The MMR reader now excludes the separate delimiter and requires EOFB. See [MMR audit](mmr.md) and [page audit](page.md). |
 | D.3 p. 106, 7.1 p. 48 | Each embedded segment is contiguous header then data. Carrier order and intervening carrier bytes do not define precedence. | `parseEmbedded` consumes extracted segment bytes without a standalone header. The caller removes carrier data. `parseEmbedded_spec` bounds both sources and their combined segment count. `orderEmbedded_spec` preserves both bounds after sorting. |
-| D.4.1–3 pp. 106–107, 5.4.2–4 p. 12 | `parseFileHeader` checks `97 4A 42 32 0D 0A 1A 0A`. Flag bit 0 selects random (0) or sequential (1). Bit 1 omits the big-endian page count when set. Header length 13 or 9 bytes. | Matches `FileHeader.flags`, `encodedSize`, `parseFileHeader_spec` and [parseFileHeader_serialise](../../JBIG2Spec/SegmentRoundTrip.lean). `readPageCount` checks limits. `validateV` compares any count with page-information nodes, subject to the page association gap in [page.md](page.md). |
+| D.4.1–3 pp. 106–107, 5.4.2–4 p. 12 | `parseFileHeader` checks `97 4A 42 32 0D 0A 1A 0A`. Flag bit 0 selects random (0) or sequential (1). Bit 1 omits the big-endian page count when set. Header length 13 or 9 bytes. | Matches `FileHeader.flags`, `encodedSize`, `parseFileHeader_spec` and [parseFileHeader_serialise](../../JBIG2Spec/SegmentRoundTrip.lean). `readPageCount` checks limits. `validateV` counts page-information nodes. An [orphan comment](syntax.md#graph-policy-replays) contributes no page. |
 | D.4.2 pp. 106–107 | Bit 2 declares availability of 12-AT generic regions. Bit 3 must be set for coloured regions. Bits 4–7 must be zero. | `runHeader` checks the individual fields. Reserved bits give malformed at byte 8. Bit 3 alone gives unsupported there, even without colour payload. This is a conservative scope restriction. Bit 2 is stored without checking its implication. |
+
+**EOF policy.** D.2 requires an EOF header to separate the headers from
+the data. Reaching physical end while expecting another header leaves
+zero bytes for *all* payloads. Both presets retain that parser exit under
+6.1. No search for a guessed data start is made. A page information
+segment needs 19 bytes, so this exit cannot recover a valid nonempty
+page. The 13-byte header-only replay below succeeds with zero pages.
+This differs from D.1, where each segment carries its data immediately
+and a final EOF is optional. In D.2 the decoder reads the data
+for all listed headers after the EOF header. Only excess bytes count as
+trailing.
+
+At `265eb9e`, [Tests/GraphPolicy](../../Tests/GraphPolicy.lean) `endings`
+checks these cases in both file decoders and both modes. For a one-pixel
+white page, appending an extra sequential EOF leaves 11 trailing bytes.
+Appending one byte after the random-access data leaves one. Both fail
+`trailingBytes` with those counts at `segmentGraph`. The
+[graph policy replays](syntax.md#graph-policy-replays) cover EOF page
+normalization, payload lengths, page numbering and profile metadata.
+The separate PDF producer rules are [below](#embedded-order-and-pdf-contract).
 
 ### Extended templates
 
