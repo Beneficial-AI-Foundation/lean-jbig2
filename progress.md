@@ -31,7 +31,7 @@ Design document: Plan.md
 | 1 | `phase-1-segments` | `phase-0-infra` | [#2](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/2) | ready (2026-12-16) |
 | 2 | `phase-2-arith` | `phase-1-segments` | [#3](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/3) | ready (2026-12-16) |
 | 3 | `phase-3-generic` | `phase-2-arith` | [#4](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/4) | ready (2026-12-16) |
-| 4 | `phase-4-refine-huffman` | `phase-3-generic` | [#5](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/5) | draft |
+| 4 | `phase-4-refine-huffman` | `phase-3-generic` | [#5](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/5) | ready (2026-12-16) |
 | 5 | `phase-5-symbols-text` | `phase-4-refine-huffman` | — | none |
 | 6 | `phase-6-halftone` | `phase-5-symbols-text` | — | none |
 | 7 | `phase-7-api` | `phase-6-halftone` | — | none |
@@ -130,8 +130,8 @@ Plan.md §7 row 4, §5.2; T.88 6.3, 7.4.7, Annex B. Exit: **M4**: C4 and C8 prov
 | 4.6b | Huffman mirror encoder (value → code bits + range bits, OOB) for any table B.3 accepts, and C4 second half: spec decode inverts encode for every value a table can code | 4.5 | `JBIG2Encode/Huffman.lean`, `JBIG2Spec/HuffmanRoundTrip.lean` | new | done (2026-12-16) |
 | 4.7 | Segment wiring: generic refinement region segments (7.4.7: refine a referred intermediate region, or the page area when no region is referred), intermediate generic regions, code table segments, the store of intermediate regions with retention, in the control procedure | 4.2, 4.6a, 3.10 | `JBIG2/RefineSegment.lean`, `JBIG2/Decode.lean`, `JBIG2/Page.lean`, `Tests/Decode.lean` | wt | done (2026-12-16) |
 | 4.8 | Generated streams: a file writer for the reference encoder (segments + sequential file, on 1.7) and a suite that writes random refinement and Huffman-table streams, decodes them with spec and implementation, and through `scripts/diff-generated.py` with jbig2dec when installed | 4.3, 4.6a, 4.6b, 4.7, 1.7a, 1.7b | `JBIG2Encode/File.lean`, `Tests/Generated.lean`, `scripts/diff-generated.py` | new | done (2026-12-16) |
-| 4.9 | M4 check | 4.1–4.5, 4.5b, 4.6a, 4.6b, 4.7, 4.8 | — | solo | todo |
-Exit criterion checked: [ ]
+| 4.9 | M4 check | 4.1–4.5, 4.5b, 4.6a, 4.6b, 4.7, 4.8 | — | solo | done (2026-12-16) |
+Exit criterion checked: [x] (2026-12-16: C4 `JBIG2.Spec.HuffmanEquiv.c4_huffman_fast_eq`, `JBIG2.Spec.HuffmanRoundTrip.c4_huffman_roundTrip`/`c4_huffman_fast_roundTrip`; C8 `JBIG2.Spec.RefineEquiv.c8_refine_fast_rel`/`c8_decodeRegion`/`c8_decodeRegion_complete`, `JBIG2.Spec.RefineRoundTrip.c8_refine_roundTrip`; axioms ⊆ {propext, Classical.choice, Quot.sound}. Corpus within types {36,38,39,40,42,43,48–53,62}: 111 streams — 77 bit-identical to jbig2dec, 0 unexplained, 34 recorded deviations (jbig2dec 0.20 lacks type 36 and refines against the whole page — checked through equivalent streams; 4 jbig2dec cannot decode; 5 hayro lenient streams rejected by strict rules). Generated streams: 500 files, spec = implementation on every region and code table, 0 unexplained jbig2dec differences. CI green at e88b9c2)
 
 ## Phase 5 — Symbols and text
 Plan.md §7 row 5, §5.2 "Symbol dictionaries and text regions"; T.88 6.4, 6.5, 7.4.2, 7.4.3. Exit: **M5**: C9 proved for the arithmetic path without refinement, the rest tested against the spec; every corpus stream without halftones is bit-identical to jbig2dec.
@@ -385,3 +385,5 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — phase 3 milestone: PR #4 marked ready for review
 * 2026-12-16 — wave 19 (phase 4, PR #5): 4.7 (wt, merged; diff-pages 111 streams: 77 identical, 34 known, 0 unexplained), 5.1 (from phase 5); none returned; commits "wave 19 (part): 5.1 — text region spec", "wave 19: 4.7 — refinement, intermediate region and code table segments"
 * 2026-12-16 — wave 20 (phase 4, PR #5): 4.8 (generated streams: 500 files, 0 failures, 0 unexplained jbig2dec differences), 5.2, 5.3 (from phase 5); none returned; commit "wave 20: 4.8, 5.2, 5.3 — generated streams, symbol dictionary spec, fast text decoder"
+* 2026-12-16 — wave 21 (phase 4, PR #5): 4.9 (solo, M4 check); commit "wave 21: 4.9 — M4 reached"
+* 2026-12-16 — phase 4 milestone: PR #5 marked ready for review
