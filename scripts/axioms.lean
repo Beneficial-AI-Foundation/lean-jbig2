@@ -1352,3 +1352,14 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.Diagnostic.TextHuff.decodeWith_sim
 #print axioms JBIG2.Spec.Diagnostic.TextHuff.decodeHuffman_sim
 #print axioms JBIG2.Spec.Diagnostic.TextHuff.region_eq
+
+-- Wave 44
+#print axioms JBIG2.Spec.decodeTextSegment_eq
+#print axioms JBIG2.Spec.Diagnostic.DictArith.source_sim
+#print axioms JBIG2.Spec.Diagnostic.DictArith.decode_sim
+#print axioms JBIG2.Spec.Diagnostic.DictArith.run_eq
+#print axioms JBIG2.Spec.Diagnostic.DictArith.decodeArith_eq
+#print axioms JBIG2.Spec.Diagnostic.Collective.uncompressed_sim
+#print axioms JBIG2.Spec.Diagnostic.Collective.mmrCollective_sim
+#print axioms JBIG2.Spec.Diagnostic.Collective.huffCollective_sim
+#print axioms JBIG2.Spec.Diagnostic.Collective.collective_sim
