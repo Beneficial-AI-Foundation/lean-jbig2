@@ -2015,3 +2015,27 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.textPayload_bound
 #print axioms JBIG2.Resources.meterTextSegment_bound
 #print axioms JBIG2.Resources.text_segment_ok
+
+-- Wave 82
+#print axioms JBIG2.Resources.DictResult.bytes
+#print axioms JBIG2.Resources.meterDictionary_eq
+#print axioms JBIG2.Resources.DictContract.dictionary
+#print axioms JBIG2.Resources.meterDictArith_eq
+#print axioms JBIG2.Resources.meterDictHuffman_eq
+#print axioms JBIG2.Resources.meterDictArith_bound
+#print axioms JBIG2.Resources.meterDictHuffman_bound
+#print axioms JBIG2.Resources.DictResult.retained_bytes
+#print axioms JBIG2.Resources.dict_body_reject
+#print axioms JBIG2.Resources.PageInv.localFits
+#print axioms JBIG2.Resources.PageInv.final
+#print axioms JBIG2.Resources.pageNew_bound
+#print axioms JBIG2.Resources.PageInv.rows
+#print axioms JBIG2.Resources.pageRows_bound
+#print axioms JBIG2.Resources.meterPagePlace_eq
+#print axioms JBIG2.Resources.PageUpdate.combine
+#print axioms JBIG2.Resources.pagePlace_bound
+#print axioms JBIG2.Resources.meterPageStripe_eq
+#print axioms JBIG2.Resources.PageInv.stripeUpdate
+#print axioms JBIG2.Resources.pageStripe_bound
+#print axioms JBIG2.Resources.meterPageFinish_eq
+#print axioms JBIG2.Resources.pageFinish_bound

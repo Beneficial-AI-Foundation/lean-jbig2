@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Dictionary
+import JBIG2Spec.Resources.Page
 import JBIG2Spec.Resources.DictHeight
 import JBIG2Spec.Resources.TextSegment
 import JBIG2Spec.Resources.DictClass

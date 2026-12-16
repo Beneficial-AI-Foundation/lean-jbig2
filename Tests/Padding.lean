@@ -8,7 +8,7 @@ import JBIG2Encode.Huffman
 Section 7.1 requires writers to clear unused final bits and readers to
 ignore them. The internal raw-row and EOFB padding probes separately
 record the current tolerance of nonzero fill. Malformed row probes also
-record current behavior pending the disposition in 8.6m4b.
+check the recovery and rejection rules in `docs/audit/mmr.md`.
 
 All expectations use explicit pixels, cursor positions or complete errors.
 The public probes run both implementations in both option presets.
