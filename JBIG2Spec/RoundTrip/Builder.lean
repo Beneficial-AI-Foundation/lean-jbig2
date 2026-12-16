@@ -97,12 +97,12 @@ theorem symbol_framed (h : Encoded L fmt p (symbolSegs fmt p) out) :
   · exact ⟨nofun, nofun, nofun, eof_trailers fmt p 3⟩
 
 private theorem parse_file (h : Encoded L .sequential p segs out) (fr : Framed L segs) :
-    ∃ ss, parseFile L out = .ok ⟨some ⟨.sequential, false, some 1⟩, ss.toArray, 0, 0⟩ ∧
+    ∃ ss, parseFile L out = .ok ⟨some ⟨.sequential, false, some 1, false⟩, ss.toArray, 0, 0⟩ ∧
       DescribesAll { main := out } ss segs := by
   have hp := h.fits
   simp only [pageFits, decide_eq_true_eq] at hp
   rw [h.bytes]
-  apply parseFile_sequential (fh := ⟨.sequential, false, some 1⟩) _ _ rfl fr.good fr.eof fr.count
+  apply parseFile_sequential (fh := ⟨.sequential, false, some 1, false⟩) _ _ rfl fr.good fr.eof fr.count
   · intro n hn
     cases hn
     decide
@@ -118,14 +118,14 @@ private theorem parse_embedded (h : Encoded L .embedded p segs out) (fr : Framed
 
 /-- D.1. Read the emitted generic file with one declared page and no trailing data. -/
 theorem parseFile_encodeGeneric (h : encodeGeneric L .sequential p = some out) :
-    ∃ ss, parseFile L out = .ok ⟨some ⟨.sequential, false, some 1⟩, ss.toArray, 0, 0⟩ ∧
+    ∃ ss, parseFile L out = .ok ⟨some ⟨.sequential, false, some 1, false⟩, ss.toArray, 0, 0⟩ ∧
       DescribesAll { main := out } ss (genericSegs .sequential p) :=
   let enc := encodeGeneric_shape h
   parse_file enc (generic_framed enc)
 
 /-- D.1. Read the emitted dictionary and text file with one declared page. -/
 theorem parseFile_encodeSymbols (h : encodeSymbols L .sequential p = some out) :
-    ∃ ss, parseFile L out = .ok ⟨some ⟨.sequential, false, some 1⟩, ss.toArray, 0, 0⟩ ∧
+    ∃ ss, parseFile L out = .ok ⟨some ⟨.sequential, false, some 1, false⟩, ss.toArray, 0, 0⟩ ∧
       DescribesAll { main := out } ss (symbolSegs .sequential p) :=
   let enc := (encodeSymbols_shape h).1
   parse_file enc (symbol_framed enc)

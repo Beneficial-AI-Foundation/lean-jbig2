@@ -8,16 +8,16 @@ T.88 7.2) and the byte range of its data part in the buffer it came from. Clause
 are those of T.88 (08/2018) as quoted by secondary sources — the T.88 text was not available
 when this was written (`docs/standard.md` §1): the layout follows SerenityOS
 `JBIG2Loader.cpp`, jbig2dec `jbig2.c` and hayro-jbig2 `file.rs`/`segment.rs` at the commits
-pinned in `docs/standard.md` §1.2. Re-check against the text when it arrives.
+pinned in `docs/standard.md` §1.2. For the primary-text review see `docs/audit/file.md`.
 
 **File header (D.4).** 8-byte ID string `97 4A 42 32 0D 0A 1A 0A` (D.4.1); flags byte
 (D.4.2): bit 0 = sequential organisation (else random access), bit 1 = number of pages
-unknown, bit 2 = "uses templates with 12 AT pixels" (Amd 2, extended template), bit 3 =
-"contains coloured region segments" (Amd 3), bits 4–7 reserved; then, when bit 1 is 0, the
-4-byte number of pages (D.4.3). Decisions (`docs/standard.md` §3): bit 2 is in scope and is
-parsed and kept (`FileHeader.extTemplates`) — a declaration only; the generic region flags
-govern decoding (jbig2dec refuses it, SerenityOS and hayro accept). Bit 3 → `unsupported`
-(as jbig2dec; colour is out of scope, Plan.md §1). Reserved bits 4–7 non-zero → `malformed`
+unknown, bit 2 permits generic regions with 12 AT pixels and bit 3 permits coloured
+regions. Bits 4–7 are reserved. When bit 1 is 0 the four-byte page count follows
+(D.4.3). Both declarations are one-way. Keep them for serialization. Local flags
+govern decoding, including acceptance of undeclared extended templates on malformed
+input (6.1). Page transparency, coloured regions and palettes remain outside the
+bilevel scope (Plan.md §1). Reserved bits 4–7 non-zero → `malformed`
 (SerenityOS and hayro; jbig2dec only warns). A declared page count above `Limits.maxPages`
 → `limitExceeded .pages`. A wrong ID string → `malformed` at the header's offset.
 
@@ -90,10 +90,12 @@ inductive Organisation where
 structure FileHeader where
   /-- Flags bit 0 (D.4.2). -/
   organisation : Organisation
-  /-- Flags bit 2: "uses templates with 12 AT pixels" (Amd 2); informational. -/
+  /-- Flags bit 2 permits templates with 12 AT pixels (D.4.2). -/
   extTemplates : Bool
   /-- Number of pages (D.4.3); `none` when flags bit 1 says it is unknown. -/
   pageCount : Option Nat
+  /-- Flags bit 3 permits coloured regions (D.4.2). The page may still be bilevel. -/
+  colour : Bool := false
   deriving Repr, DecidableEq, Inhabited
 
 /-- First four bytes of the ID string (D.4.1), big-endian. -/
@@ -110,7 +112,7 @@ namespace FileHeader
 /-- The flags byte encoding this header (D.4.2). -/
 def flags (h : FileHeader) : Nat :=
   (if h.organisation = .sequential then 1 else 0) + (if h.pageCount.isNone then 2 else 0) +
-    (if h.extTemplates then 4 else 0)
+    (if h.extTemplates then 4 else 0) + (if h.colour then 8 else 0)
 
 /-- Size in bytes of the encoded header: 9, plus 4 when the page count is known. -/
 def encodedSize (h : FileHeader) : Nat := if h.pageCount.isSome then 13 else 9
@@ -134,8 +136,7 @@ def readPageCount (L : Limits) (unknown : Bool) (r : Reader) :
 
 /-- Parses the file header (D.4) at the reader's position. Errors: `truncated`; `malformed`
 (stage `file`) for a wrong ID string (offset of the header) or non-zero reserved flag bits
-4–7 (offset of the flags byte, `a` = the flags); `unsupported` for the colour bit 3 (same
-offset and `a`); `limitExceeded .pages`. -/
+4–7 (offset of the flags byte, `a` = the flags); `limitExceeded .pages`. -/
 def parseFileHeader (L : Limits) (r : Reader) : Except Error (FileHeader × Reader) := do
   let start := r.pos
   let (a, r) ← r.u32
@@ -143,10 +144,9 @@ def parseFileHeader (L : Limits) (r : Reader) : Except Error (FileHeader × Read
   if a ≠ fileIdHi ∨ b ≠ fileIdLo then throw (Error.malformed .file start)
   let (fl, r) ← r.u8
   if fl / 16 ≠ 0 then throw (Error.malformed .file (start + 8) fl)
-  if fl / 8 % 2 = 1 then throw (Error.unsupported .file (start + 8) fl)
   let (pageCount, r) ← readPageCount L (fl / 2 % 2 = 1) r
   pure ({ organisation := if fl % 2 = 1 then .sequential else .randomAccess,
-          extTemplates := fl / 4 % 2 = 1, pageCount }, r)
+          extTemplates := fl / 4 % 2 = 1, pageCount, colour := fl / 8 % 2 = 1 }, r)
 
 /-! ## Segments with data ranges -/
 
@@ -399,19 +399,17 @@ theorem parseFileHeader_spec {L : Limits} {r r' : Reader} {fh : FileHeader}
           · cases h
           · split at h
             · cases h
-            · split at h
-              · cases h
-              · rename_i p4 h4
-                obtain ⟨adv4, hpc⟩ := readPageCount_spec h4
-                simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-                obtain ⟨rfl, rfl⟩ := h
-                refine ⟨?_, hpc⟩
-                have := Adv.trans (Adv.trans (Adv.trans (⟨a1, b1, c1, d1⟩ : Adv r p1.2 4)
-                  ⟨a2, b2, c2, d2⟩) ⟨a3, b3, c3, d3⟩) adv4
-                unfold FileHeader.encodedSize
-                dsimp only
-                generalize p4.1 = pc at this ⊢
-                cases pc <;> simpa using this
+            · rename_i p4 h4
+              obtain ⟨adv4, hpc⟩ := readPageCount_spec h4
+              simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl⟩ := h
+              refine ⟨?_, hpc⟩
+              have := Adv.trans (Adv.trans (Adv.trans (⟨a1, b1, c1, d1⟩ : Adv r p1.2 4)
+                ⟨a2, b2, c2, d2⟩) ⟨a3, b3, c3, d3⟩) adv4
+              unfold FileHeader.encodedSize
+              dsimp only
+              generalize p4.1 = pc at this ⊢
+              cases pc <;> simpa using this
 
 /-- A successful `readData` advances by exactly the returned length. -/
 theorem readData_spec {hd : SegmentHeader} {r r' : Reader} {n : Nat}

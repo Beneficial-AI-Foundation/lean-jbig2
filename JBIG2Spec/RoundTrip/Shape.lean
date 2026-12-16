@@ -60,7 +60,7 @@ def symbolSegs (fmt : Format) (p : Page) : List File.Seg :=
 /-- One sequential page with a file header, or the same segment framing for PDF. -/
 def writerBytes (fmt : Format) (segs : List File.Seg) : ByteArray :=
   match fmt with
-  | .sequential => pack (File.sequentialFile ⟨.sequential, false, some 1⟩ segs)
+  | .sequential => pack (File.sequentialFile ⟨.sequential, false, some 1, false⟩ segs)
   | .embedded => pack (segs.map File.Seg.bytes).flatten
 
 /-- All common guards and the exact emitted bytes for the given list. -/

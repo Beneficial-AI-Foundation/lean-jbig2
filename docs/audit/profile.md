@@ -4,7 +4,7 @@
 the profile list length and read each identifier. They ignore profile claims
 and comment text. They reject unknown extensions required for decoding
 and colour content. Segment retention rules still apply to extensions.
-The file's colour flag alone also causes rejection, even for bilevel pixels.
+The file's colour declaration alone is compatible with bilevel pixels.
 The Annex K inventory below identifies two misleading samples.
 
 Initial review on 2026-12-16 at `867d1fc2815db4144bca254d060df0084456815a`.
@@ -168,7 +168,7 @@ payload entirely. A selected-page success cannot validate every extension.
 
 | Requirement | Checked path and disposition |
 | --- | --- |
-| D.4.2 p. 106, file flags | Coloured regions require bit 3. The converse is unstated. [File](../../JBIG2/File.lean) `parseFileHeader` rejects the flag alone at byte 8 after checking reserved bits. [Tests/File](../../Tests/File.lean) expects `unsupported` for 09. An otherwise bilevel file with 09 and no coloured pages is also refused. The separate D.4.2 declaration review (8.6r2) tracks that case. |
+| D.4.2 p. 106, file flags | Coloured regions require bit 3. The converse is unstated. [File](../../JBIG2/File.lean) keeps the flag, which has no independent pixel effect. [Tests/File](../../Tests/File.lean) checks a bilevel file with 09 and the independent rejection of actual colour features. See the [declaration review](file.md#extended-templates). |
 | 7.4.8.5 p. 78, page bit 7 | Zero excludes coloured segments. One makes the background transparent irrespective of bit 2, even without coloured regions. `decodePageFlags` and `Tests.Region` reject the bit alone. Appropriate for a bilevel result without alpha. |
 | 7.4.1.5 p. 55, Figure 31 | COLEXTFLAG is bit 3 and requires external REPLACE (Note 3). [Region](../../JBIG2/Region.lean) `decodeRegionFlags` rejects 0C as unsupported and 08 as malformed detail 3. `decodeRegionFlags_ok`, `Tests.Region` and `Tests.SegmentData` check the boundary. |
 | 6.2.7 pp. 20–21, Table 37 pp. 74–75, 6.4.5 pp. 28–30, 6.4.12 pp. 32–33, Table 34 p. 68 | Generic colour appends a four-byte foreground ID. Text locates its suffix by a final four-byte section size and uses T.45 for one ID per instance. Both use transparent backgrounds and default plus additional colours. Excluded before decoding by `parseRegionInfo`. No T.45 or palette rendering claim. |

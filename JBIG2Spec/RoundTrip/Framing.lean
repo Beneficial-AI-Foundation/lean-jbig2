@@ -115,9 +115,9 @@ theorem parseFile_builder {L : Limits} {b : File.Builder} {pages : Nat}
     (good : ∀ seg ∈ b.segs.toList, GoodSegment L seg) (eof : EOFLast b.segs.toList)
     (bound : b.segs.size ≤ L.maxSegments) :
     ∃ ss, parseFile L (b.file pages) =
-        .ok ⟨some ⟨.sequential, false, some pages⟩, ss.toArray, 0, 0⟩ ∧
+        .ok ⟨some ⟨.sequential, false, some pages, false⟩, ss.toArray, 0, 0⟩ ∧
       DescribesAll { main := b.file pages } ss b.segs.toList := by
-  apply parseFile_sequential (fh := ⟨.sequential, false, some pages⟩) _ _ rfl good eof
+  apply parseFile_sequential (fh := ⟨.sequential, false, some pages, false⟩) _ _ rfl good eof
   · simpa using bound
   · intro n hn
     cases hn
