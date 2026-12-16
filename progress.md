@@ -23,6 +23,7 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
+* Wave 24 (2026-12-16): 5.6b (wt), 5.9 (new), 6.3 (new), 6.4 (new)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
@@ -145,10 +146,10 @@ Plan.md §7 row 5, §5.2 "Symbol dictionaries and text regions"; T.88 6.4, 6.5, 
 | 5.5a | Reference text region encoder (arithmetic and Huffman, refinement of instances, every corner, transposition, operator): instances → (context, decision) pairs in `JBIG2.Text`'s combined context layout / Huffman bits, and the round trip spec decode ∘ encode for the arithmetic path without refinement | 5.1, 4.3, 4.6b, 2.6 | `JBIG2Encode/Text.lean`, `JBIG2Spec/TextRoundTrip.lean` | new | done (2026-12-16) |
 | 5.5b | Reference symbol dictionary encoder (arithmetic and Huffman, direct, refinement and aggregate symbols via 5.5a, collective bitmaps, export runs) and its round trip for the arithmetic path without refinement/aggregation | 5.2, 5.5a, 3.5 | `JBIG2Encode/SymbolDict.lean`, `JBIG2Spec/SymbolDictRoundTrip.lean` | new | done (2026-12-16) |
 | 5.6 | Segment wiring: the variable parts of 7.4.2 and 7.4.3 (Huffman table selection incl. referred user tables in order, the symbol-ID code-length table of 7.4.3.1.7), symbol counts summed over referred dictionaries in `Nat` and checked against `Limits`, the symbol code length, context retention between dictionaries; symbol dictionary and text region segments in the control procedure | 5.3, 5.4, 4.7 | `JBIG2/SymbolSegment.lean`, `JBIG2/TextSegment.lean`, `JBIG2/Decode.lean`, `Tests/Decode.lean` | wt | done (2026-12-16) |
-| 5.6b | Fix: `SymbolDict.checkCollective` checks the collective bitmap with the page-side limit; a valid Huffman dictionary whose collective bitmap is 2,359,296 px wide (serenity `bitmap-symbol-symhuff-texthuff-manysyms`) is rejected — check area (and `maxDecodedBytes`/symbol side per cut symbol) instead, as for the region; remove the known deviation from `scripts/diff-pages.py` and the decode suite | 5.6 | `JBIG2/SymbolDict.lean`, `scripts/diff-pages.py`, `Tests/Decode.lean` | wt | todo |
+| 5.6b | Fix: `SymbolDict.checkCollective` checks the collective bitmap with the page-side limit; a valid Huffman dictionary whose collective bitmap is 2,359,296 px wide (serenity `bitmap-symbol-symhuff-texthuff-manysyms`) is rejected — check area (and `maxDecodedBytes`/symbol side per cut symbol) instead, as for the region; remove the known deviation from `scripts/diff-pages.py` and the decode suite | 5.6 | `JBIG2/SymbolDict.lean`, `scripts/diff-pages.py`, `Tests/Decode.lean` | wt | doing (2026-12-16) |
 | 5.7 | C9 for text regions, arithmetic without refinement: fast = spec on every input, errors included | 5.3, 2.8a, 2.8b, 3.2 | `JBIG2Spec/TextEquiv.lean` | new | done (2026-12-16) |
 | 5.8 | C9 for symbol dictionaries, arithmetic without refinement or aggregation | 5.4, 3.6, 2.8a, 2.8b | `JBIG2Spec/SymbolDictEquiv.lean` | new | done (2026-12-16) |
-| 5.9 | Generated streams: reference-encoder files covering every mode of 5.5, decoded by spec, implementation and jbig2dec; `scripts/gen-jbig2enc.py` producing generic, symbol and refinement streams from rendered pages when `jbig2` (jbig2enc) is installed, added to the differential set | 5.5a, 5.5b, 5.6, 4.8 | `Tests/GeneratedText.lean`, `scripts/gen-jbig2enc.py` | new | todo |
+| 5.9 | Generated streams: reference-encoder files covering every mode of 5.5, decoded by spec, implementation and jbig2dec; `scripts/gen-jbig2enc.py` producing generic, symbol and refinement streams from rendered pages when `jbig2` (jbig2enc) is installed, added to the differential set | 5.5a, 5.5b, 5.6, 4.8 | `Tests/GeneratedText.lean`, `scripts/gen-jbig2enc.py` | new | doing (2026-12-16) |
 | 5.10 | M5 check | 5.1–5.4, 5.5a, 5.5b, 5.6, 5.6b, 5.7–5.9 | — | solo | todo |
 Exit criterion checked: [ ]
 
@@ -158,8 +159,8 @@ Plan.md §7 row 6, §5.2 "Halftones"; T.88 6.6, 6.7, 7.4.4, 7.4.5, Annex C. Exit
 |---|---|---|---|---|---|
 | 6.1 | Specs: pattern dictionary (6.7: one generic bitmap cut into patterns), grey-scale image decoding (Annex C: Gray-coded bit planes by generic regions, arithmetic or MMR), halftone region (6.6: the grid in 8.8 fixed point, the skip mask of 6.6.5.1, pattern placement with its operator) | 3.3, 3.7a | `JBIG2Spec/PatternDict.lean`, `JBIG2Spec/GrayScale.lean`, `JBIG2Spec/Halftone.lean` | new | done (2026-12-16) |
 | 6.2 | Fast pattern dictionary and halftone region decoders; the grid's work and the grey-scale planes bounded by `Limits` before allocation; tests fast = spec on random data | 6.1, 3.2, 3.4, 3.8a | `JBIG2/PatternDict.lean`, `JBIG2/Halftone.lean`, `Tests/Halftone.lean` | new | done (2026-12-16) |
-| 6.3 | Reference encoders for pattern dictionaries and halftone regions | 6.1, 3.5 | `JBIG2Encode/Halftone.lean` | new | todo |
-| 6.4 | C10: fast = spec for the three procedures | 6.2, 3.6 | `JBIG2Spec/HalftoneEquiv.lean` | new | todo |
+| 6.3 | Reference encoders for pattern dictionaries and halftone regions | 6.1, 3.5 | `JBIG2Encode/Halftone.lean` | new | doing (2026-12-16) |
+| 6.4 | C10: fast = spec for the three procedures | 6.2, 3.6 | `JBIG2Spec/HalftoneEquiv.lean` | new | doing (2026-12-16) |
 | 6.5 | Segment wiring: pattern dictionary and halftone region segments in the control procedure | 6.2, 5.6 | `JBIG2/HalftoneSegment.lean`, `JBIG2/Decode.lean`, `Tests/Decode.lean` | wt | todo |
 | 6.6 | The Annex H.1 example as a suite: every page against jbig2dec's output and the reference images published with the stream; every conformance group of 0.6 against its reference bitmaps or checksums; generated halftone files (6.3) through spec, implementation and jbig2dec | 6.3, 6.5, 4.8 | `Tests/AnnexH.lean`, `Tests/GeneratedHalftone.lean` | new | todo |
 | 6.7 | M6 check | 6.1–6.6 | — | solo | todo |
