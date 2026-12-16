@@ -1,3 +1,7 @@
+import JBIG2Spec.RoundTrip.Payload
+import JBIG2Spec.RoundTrip.GenericSegment
+import JBIG2Spec.RoundTrip.TextSegment
+import JBIG2Spec.RoundTrip.ReadSegment
 import JBIG2Spec.RoundTrip.Dictionary
 import JBIG2Spec.RoundTrip.Paint
 import JBIG2Spec.RoundTrip.Text

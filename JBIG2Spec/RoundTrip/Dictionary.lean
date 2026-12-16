@@ -1,5 +1,5 @@
 import JBIG2Spec.Decode.Symbols
-import JBIG2Spec.HalftoneEquiv
+import JBIG2Spec.RoundTrip.Payload
 import JBIG2Encode.Encode
 import JBIG2Spec.SymbolDictRoundTrip
 import JBIG2Spec.SymbolDictEquiv.Region
@@ -99,14 +99,6 @@ theorem dictionary_budget {p : Page} {L : Limits} (hp : pageFits L p = true)
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w, h, area, _⟩ := hp
   exact ⟨hc, ht, hw, hh, (checkBitmapSize_ok_iff _ _ _ _ _).mpr ⟨w, h, area⟩, ha⟩
 
-private theorem reader_segment {r : Reader} {bytes : List UInt8} (h : Rd r bytes) :
-    Spec.MQEquiv.segment r.data r.pos r.stop = bytes := by
-  have hr := Spec.HalftoneEquiv.rd_segment r
-  apply List.ext_getElem
-  · exact (rd_remaining hr).symm.trans (rd_remaining h)
-  · intro i hi hj
-    exact Option.some.inj ((hr.2 i hi).symm.trans (h.2 i hj))
-
 /-- Parse the serialised header and decode the arithmetic payload with limits. -/
 theorem dictionary_region {src : Spec.Bitmap} {L : Limits} {r : Reader}
     (hf : src.WF) (hw : src.width < 2^32) (hh : src.height < unknownPageHeight)
@@ -120,7 +112,7 @@ theorem dictionary_region {src : Spec.Bitmap} {L : Limits} {r : Reader}
     Spec.SegmentDataRoundTrip.rd_symbolDictHeader dictionaryHeader_wf hd
   have hs := dictionary_roundTrip hf hw hh
   unfold dictionaryData at hs
-  rw [List.drop_left, ← reader_segment hnext] at hs
+  rw [List.drop_left, ← segment_of_rd hnext] at hs
   obtain ⟨res, st, hreg, he⟩ := Spec.SymbolDictEquiv.c9_symbolDict_decodeRegion_complete
     L dictionaryHeader #[] next rfl rfl (dictionary_checkDict hb.perDict hb.total next.pos) hs
     (by simp only [List.mem_singleton]; rintro _ rfl; exact ⟨hb.width, hb.height, hb.size⟩)

@@ -1415,3 +1415,15 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Encode.RoundTrip.textPlan_compose
 #print axioms JBIG2.Encode.RoundTrip.textPayload_roundTrip
 #print axioms JBIG2.Encode.RoundTrip.textData_roundTrip
+
+-- Wave 50
+#print axioms JBIG2.Encode.RoundTrip.segment_of_rd
+#print axioms JBIG2.Encode.RoundTrip.genericHeader_wf
+#print axioms JBIG2.Encode.RoundTrip.genericCoded_roundTrip
+#print axioms JBIG2.Encode.RoundTrip.generic_segment
+#print axioms JBIG2.Encode.RoundTrip.generic_source
+#print axioms JBIG2.Encode.RoundTrip.textHeader_wf
+#print axioms JBIG2.Encode.RoundTrip.text_region
+#print axioms JBIG2.Encode.RoundTrip.text_segment
+#print axioms JBIG2.Encode.RoundTrip.text_source
+#print axioms JBIG2.Encode.RoundTrip.readSegment_rd
