@@ -500,6 +500,7 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
     Except Error Next := do
   let r ← inp.dataReader n.seg
   let off := n.seg.dataStart
+  let L := L.forSegment n.seg.dataLen
   match n.type with
   | .pageInfo =>
     let (pi, _) ← parsePageInfo L (r.withStage .page)

@@ -18,5 +18,5 @@ Toolchain `leanprover/lean4:v4.36.0`; no Lake dependencies.
 
 ## License
 
-Not yet chosen. Test streams and other corpus files are not part of this repository: they
+The project uses the [MIT License](LICENSE). Test streams and other corpus files are not part of this repository: they
 are fetched by SHA-256 under their own terms.

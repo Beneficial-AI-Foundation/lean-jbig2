@@ -47,6 +47,11 @@ def runLimits : IO Nat := do
   f := f + (← expect "default grid cells = 2^24" (d.maxGridCells == 16777216))
   f := f + (← expect "default decoded bytes = 2^30" (d.maxDecodedBytes == 1073741824))
   f := f + (← expect "default work = 2^34" (d.maxWork == 17179869184))
+  let custom := { d with maxWork := 100, workBase := 10, workPerByte := 3 }
+  f := f + (← expect "segment work base, relative allowance and absolute cap"
+    ((custom.forSegment 0).maxWork == 10 && (custom.forSegment 29).maxWork == 97 &&
+     (custom.forSegment 30).maxWork == 100 && (custom.forSegment (1 <<< 64)).maxWork == 100 &&
+     ({ custom with maxWork := 1 }.forSegment 0).maxWork == 1))
   f := f + (← expect "default = {}" (d == ({} : Limits)))
   f := f + (← expect "tight ≤ default for every kind"
     (allKinds.all fun k => t.get k ≤ d.get k))

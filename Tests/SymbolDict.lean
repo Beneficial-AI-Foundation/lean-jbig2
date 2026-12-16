@@ -1,3 +1,4 @@
+import JBIG2.Decode
 import JBIG2.SymbolDict
 import JBIG2.File
 import JBIG2Spec.SymbolDict.Checks
@@ -564,7 +565,7 @@ def corpusCheck : IO Nat := do
 /-- Task 6.9: hayro's `malformed_symbol_dictionary_garbage_data.jbig2` (3 KB) declares 2000
 new symbols; its garbage MQ data decodes them as one height class of height 4141 and widths
 1…2001 (Σ w·h ≈ 8.3·10⁹ pixels, 1.04 GB of symbols) before failing (`malformed`, `b` = 4). That
-is within `Limits.default` (maxWork 2³⁴): ~77 s compiled (jbig2dec: ~22 s). The dictionary's
+fits the absolute cap alone (maxWork 2³⁴): ~77 s compiled (jbig2dec: ~22 s). The dictionary's
 work check refuses it as soon as the sum passes `maxWork`: with `maxWork` = 2²⁶ it must fail
 with `limitExceeded .work` within the time bound. -/
 def garbageCheck : IO Nat := do
@@ -581,6 +582,15 @@ def garbageCheck : IO Nat := do
   let .ok r := inp.dataReader seg | expect "garbage data: data reader" false
   let .ok (hdr, r) := parseSymbolDictHeader r | expect "garbage data: header" false
   let L : Limits := { maxWork := 1 <<< 26 }
+  let bound := (Limits.default.forSegment seg.dataLen).maxWork
+  let start ← IO.monoMsNow
+  let decoded ← IO.lazyPure fun _ => decodeFile Limits.default data
+  let elapsed := (← IO.monoMsNow) - start
+  IO.println s!"  symboldict: default segment budget {bound}, {elapsed} ms"
+  let relative ← expect "default decoder applies segment budget" (match decoded with
+    | .error e => e.kind == .limitExceeded .work && e.stage == .symbolDict &&
+        e.b == bound && e.a > bound && bound < L.maxWork
+    | .ok _ => false)
   let t0 ← IO.monoMsNow
   let res ← IO.lazyPure fun _ => SymbolDict.decodeRegion L hdr #[] r
   let ok := match res with
@@ -591,7 +601,7 @@ def garbageCheck : IO Nat := do
   IO.println (s!"  symboldict: garbage-data dictionary (SDNUMNEWSYMS {hdr.numNewSyms}) " ++
     s!"refused at maxWork 2^26 in {t1 - t0} ms")
   let got := match res with | .error e => s!"{repr e}" | .ok _ => "ok"
-  let mut f ← expect s!"garbage data: limitExceeded .work at maxWork 2^26 ({got})" ok
+  let mut f := relative + (← expect s!"garbage data: limitExceeded .work at maxWork 2^26 ({got})" ok)
   f := f + (← expect s!"garbage data: refused within 2000 ms ({t1 - t0} ms)" (t1 - t0 < 2000))
   return f
 

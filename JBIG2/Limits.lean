@@ -93,9 +93,24 @@ structure Limits where
   fit; bounds time (Plan.md §8 item 9: MMR data that never advances, CVE-2009-1183;
   unbounded nesting, CVE-2019-9543/9545). -/
   maxWork : Nat := 1 <<< 34
+  /-- Fixed work allowance for small or highly compressed segments. -/
+  workBase : Nat := 1 <<< 25
+  /-- Additional work units per byte of segment data, subject to maxWork. -/
+  workPerByte : Nat := 8192
   deriving Repr, DecidableEq, Inhabited
 
 namespace Limits
+
+/-- Apply once at dispatch, using the measured data length of this segment alone. -/
+def forSegment (L : Limits) (bytes : Nat) : Limits :=
+  { L with maxWork := min L.maxWork (L.workBase + bytes * L.workPerByte) }
+
+/-- A stage request must fit both budgets, including at equality. -/
+theorem work_fits (L : Limits) (bytes work : Nat) :
+    work ≤ (L.forSegment bytes).maxWork ↔
+      work ≤ L.maxWork ∧ work ≤ L.workBase + bytes * L.workPerByte := by
+  simp only [forSegment]
+  omega
 
 /-- The default limits (each field's default; see the field docstrings). -/
 def default : Limits := {}

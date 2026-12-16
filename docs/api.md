@@ -134,7 +134,14 @@ fuzzing. The fields a PDF consumer maps its own budgets onto are:
   `stride × height`.
 * `maxRetainedBytes` bounds bitmaps and dictionaries kept between segments, plus the open
   page.
-* `maxWork` bounds the work units of one stage.
+* At segment dispatch, `decodeFile` and `decodeEmbedded` set the stage work limit to
+  `min(maxWork, workBase + workPerByte × segmentDataBytes)`. Defaults are 2³⁴,
+  2²⁵ and 8,192 respectively. The base accommodates small, highly compressed inputs.
+  Only the current segment's data counts, so unrelated pages and globals cannot
+  increase its allowance. Direct stage callers can use `Limits.forSegment` themselves.
+  Current work checks count new symbol pixels in a dictionary and halftone work.
+  A refusal reports `limitExceeded .work` with the effective bound in `b`.
+  These checks do not impose a wall-clock deadline or a cumulative document budget.
 
 The remaining fields bound counts: `maxPages`, `maxSegments`, `maxReferredSegments`,
 `maxSymbolsPerDict`, `maxSymbolsTotal`, `maxSymbolSide`, `maxTextInstances`,

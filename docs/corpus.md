@@ -55,7 +55,7 @@ was also checked against the git blob SHA-1 of the pinned tree (recorded as
 | `serenity` | [SerenityOS/serenity](https://github.com/SerenityOS/serenity) `5ed6498235ddb6ef5aef8a80a5f0d3863b70e0e5` (2026-12-15), `Tests/LibGfx/test-inputs/jbig2/` | BSD-2-Clause | 254 | available |
 | `hayro-jbig2` | [LaurenzV/hayro](https://github.com/LaurenzV/hayro) `82b252bc7431a7ba9e196620ae2a278d33e8905d` (2026-12-15), `hayro-jbig2/tests/` | Apache-2.0 OR MIT (crate licence; assets carry no separate notice) | 216 | available |
 | `pdf_jbig2` | 12 GitHub repositories, each pinned by commit (see [below](#pdf_jbig2--the-pdf-corpus)) | per source | 153 PDFs + 2 streams; 160 embedded and 11 globals streams extracted | available |
-| `t88-annex-k` | ITU-T T.88 (08/2018) Annex K attachment `T-REC-T.88-201808-I!!SOFT-ZST-E` | unknown (not read) | 0 | **unavailable** |
+| `t88-annex-k` | ITU-T T.88 (08/2018) Annex K attachment `T-REC-T.88-201808-I!!SOFT-ZST-E` | see [provenance](standard.md#11-verified-downloads) | 0 | fetched locally, pending manifest integration |
 
 Totals: 662 downloaded files and 40 extracted ZIP members (17,087,605 bytes; the
 `pdf_jbig2` group adds 155 files, 4,345,461 bytes), plus 171 files extracted from PDFs
@@ -279,18 +279,11 @@ hash is recorded but is not an expected result there.
   (= the stream extracted from `jbig2decode.pdf`).
 * `artifex-tests/jbig2/t89-halftone.pdf` has no JBIG2 image (it documents the T.89 set).
 
-### `t88-annex-k` — T.88 Annex K conformance data (unavailable)
+### `t88-annex-k` — T.88 Annex K conformance data
 
-T.88 (08/2018) Annex K is "electronic conformance data and sample software", published as
-the free ZIP `T-REC-T.88-201808-I!!SOFT-ZST-E` (about 7.9 MB) on
-<https://www.itu.int/rec/T-REC-T.88-201808-I/en>. On 2026-12-16 both that page and the
-download URL returned HTTP 403 from the sandbox's egress proxy ("Approval required for
-www.itu.int:443"). The group is in the manifest with `status: unavailable`, the attempts,
-and `files: []`; its **contents are not known** and are not listed. To complete it: fetch
-the ZIP where the host is reachable (or have the human approve `www.itu.int`), list its
-members with sizes and SHA-256 under the group, decide which are test data, read the
-attachment's terms, and allow the ITU host in `ALLOWED_URL_PREFIXES` of
-`scripts/fetch-corpus.py` (or mirror nothing and keep it a manual download).
+The official package was obtained on 2026-12-16. See [download records](standard.md#11-verified-downloads)
+for provenance and the local cache. The automated manifest still reports this group as
+unavailable until the nested archive is integrated. The counts above exclude these files.
 
 ## Benchmark set (Plan §8.6)
 

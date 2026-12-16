@@ -5,11 +5,11 @@ what the stream does, which clause it breaks, what other decoders do with it, an
 decoder would have to accept to produce the published reference image. The strict decoder
 (`JBIG2.decodeFile` with the default options) refuses every stream listed here. It refuses
 them on purpose, and the test suite checks the exact refusal (`Tests/AnnexH.lean`,
-`refDeviations`). Task 7.4 decides which of these tolerances, if any, the lenient options
-should offer.
+`refDeviations`). The project also rejects both streams in lenient mode.
+Support for this draft encoding is unplanned unless a human explicitly requests it.
 
 Clause numbers are those of T.88 (08/2018), as quoted by SerenityOS (`docs/standard.md` §1).
-The text of T.88 has not been obtained, so every reading below rests on those quotations
+The 2018 text is now available. Pending audit, the analysis below relies on those quotations
 (tags [S], [J], [H] of `docs/standard.md` §1.2).
 
 ## 1. `042_13.jb2` and `042_14.jb2`: one-instance refinement coded as a text region
@@ -109,15 +109,14 @@ This covers arithmetic and Huffman coding alike. Nothing else in these streams i
 non-conforming apart from the EndOfFile segment's page association (SerenityOS's quirk),
 which we already accept.
 
-**Notes for 7.4.** The tolerance cannot be a global switch, because it breaks 30 conforming
+**Deferred compatibility analysis.** The tolerance cannot be a global switch, because it breaks 30 conforming
 streams (evidence 3). A lenient decoder could apply it as a **fallback**. When the strict
 decode of a symbol dictionary segment with SDREFAGG = 1 fails, decode that segment again from
 its start with the draft reading. Keep the second result only if it succeeds, and only if it
 exports exactly SDNUMEXSYMS symbols. For these two streams the strict decode fails within
 6 bytes. A stream in the draft coding could, however, also decode wrongly without any error
 under the strict reading. No detection rule is complete. The cost is a second decode of the
-segment, and only for segments that already fail. Whether to offer this is task 7.4's
-decision. Until then both streams stay on `refDeviations` (`Tests/AnnexH.lean`) and on the
+segment, and only for segments that already fail. Both streams stay on `refDeviations` (`Tests/AnnexH.lean`) and on the
 `.refuse` list of `Tests/Pdf.lean`.
 
 **Status (2026-12-16, task 6.10).** No decoder change: the strict decoder follows T.88. The
