@@ -114,8 +114,7 @@ private theorem text_step (hp : pageFits L p = true) (hp' : pageFits P p = true)
         ((afterText P p).decoded + (afterText P p).buffered) .page t.seg.dataStart = .ok () := by
       rw [(afterText_fields P p).2.1, Nat.zero_add, (afterText_fields P p).1]
       apply (Limits.check_ok_iff ..).mpr
-      simp only [pageFits, decide_eq_true_eq] at hp
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bytes⟩ := hp
+      have bytes := (pageFits_bytes hp).1
       exact bytes
     unfold afterText at check
     simp only [check]

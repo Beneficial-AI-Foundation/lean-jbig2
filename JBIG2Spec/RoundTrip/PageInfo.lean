@@ -1,4 +1,4 @@
-import JBIG2Encode.Encode
+import JBIG2Spec.RoundTrip.Page
 import JBIG2Spec.RoundTrip.ReadSegment
 import JBIG2Spec.Decode.Control
 
@@ -73,7 +73,7 @@ theorem pageInfo_check (hp : pageFits L p = true) (known : p.info.height ≠ unk
     (L.forSegment len).check .decodedBytes (Control.packedBytes p.info.width p.info.height)
       .page off = .ok () := by
   simp only [pageFits, decide_eq_true_eq] at hp
-  obtain ⟨_, _, _, w, _, _, _, _, h, _, _, _, _, _, _, _, _, _, bytes⟩ := hp
+  obtain ⟨_, _, _, w, _, _, _, _, h, _, _, _, _, _, _, _, _, _, bytes, _⟩ := hp
   rw [w, h.resolve_right (fun a => known a.1)]
   exact (Limits.check_ok_iff ..).mpr bytes
 
@@ -109,8 +109,7 @@ theorem pageInfo_budget (hp : pageFits L p = true)
     st.buffered = (if p.info.height = unknownPageHeight then 0
       else Control.packedBytes p.bitmap.width p.bitmap.height) ∧
     st.buffered ≤ L.maxDecodedBytes := by
-  simp only [pageFits, decide_eq_true_eq] at hp
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bytes⟩ := hp
+  have bytes := (pageFits_bytes hp).1
   simp only [Spec.Control.State.openNew, Nat.zero_add, hb, true_and]
   split
   · exact Nat.zero_le _

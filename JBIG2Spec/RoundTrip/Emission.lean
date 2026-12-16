@@ -97,8 +97,7 @@ private theorem emit_final (hp : pageFits L p = true)
   have hd : (finalPage pageLimits p).defaultPixel = p.defaultPixel :=
     finalPage_defaultPixel (L := L) hp
   have he : L.check .decodedBytes p.bitmap.toSpec.bytes .page off = .ok () := by
-    simp only [pageFits, decide_eq_true_eq] at hp
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hb⟩ := hp
+    have hb := (pageFits_bytes hp).1
     exact (Limits.check_ok_iff ..).mpr hb
   simp only [emitPage, hf, bind, Except.bind, pure, Except.pure, pages, decoded, Nat.zero_add,
     he, hd]

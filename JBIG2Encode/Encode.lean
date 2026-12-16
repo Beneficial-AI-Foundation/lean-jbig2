@@ -48,7 +48,9 @@ def canPaint (p : Page) : Bool :=
     p.bitmap.toSpec.rows.all (fun row => row.all (· == white))
 
 /-- Check the dimensions before traversing the bitmap. The real region height
-must fit a known height field, even when the page height is unknown. -/
+must fit a known height field, even when the page height is unknown.
+After painting, the full raster is buffered until emission. It must fit
+both the retained and decoded byte limits. -/
 def pageFits (L : Limits) (p : Page) : Bool :=
   let i := p.info
   let b := p.bitmap
@@ -61,7 +63,8 @@ def pageFits (L : Limits) (p : Page) : Bool :=
     p.defaultPixel = i.flags.defaultPixel ∧ i.flags.defaultOp ≠ .replace ∧
     b.width ≤ L.maxPageSide ∧ b.height ≤ L.maxPageSide ∧
     b.width * b.height ≤ L.maxPageArea ∧
-    Control.packedBytes b.width b.height ≤ L.maxDecodedBytes)
+    Control.packedBytes b.width b.height ≤ L.maxDecodedBytes ∧
+    Control.packedBytes b.width b.height ≤ L.maxRetainedBytes)
 
 /-- Complete the page after its region. PDF omits both end markers and the
 file header. Check the segment count and known lengths before serialising. -/

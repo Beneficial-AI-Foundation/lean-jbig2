@@ -138,8 +138,7 @@ private theorem stripe_walk {P : Limits} (hp : pageFits L p = true) (hP : pageFi
     have hc : (L.forSegment s.dataLen).check .decodedBytes (next.decoded + next.buffered)
         .page s.dataStart = .ok () := by
       rw [hn.1, hn.2.2, Nat.zero_add]
-      simp only [pageFits, decide_eq_true_eq] at hp
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hbytes⟩ := hp
+      have hbytes := (pageFits_bytes hp).1
       exact (Limits.check_ok_iff ..).mpr hbytes
     rw [Spec.Control.updatePage, hpg]
     unfold next at hc
