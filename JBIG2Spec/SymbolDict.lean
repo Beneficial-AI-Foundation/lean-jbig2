@@ -56,9 +56,9 @@ The caller checks SDNUMNEWSYMS against `Limits.maxSymbolsPerDict` before calling
    TOTWIDTH += SYMWIDTH, and unless SDHUFF = 1 ∧ SDREFAGG = 0 decode the SYMWIDTH × HCHEIGHT
    bitmap (6.5.8); NSYMSDECODED += 1. With SDHUFF = 1 ∧ SDREFAGG = 0 the collective bitmap of the
    class (TOTWIDTH × HCHEIGHT) is decoded and split left to right by the symbol widths.
-5. Export (6.5.10): EXINDEX = 0, CUREXFLAG = 0; while EXINDEX < SDNUMINSYMS + SDNUMNEWSYMS decode
-   EXRUNLENGTH, set that many flags to CUREXFLAG, EXINDEX += EXRUNLENGTH, flip CUREXFLAG. The
-   exported symbols are the flagged ones of SDINSYMS ++ SDNEWSYMS, in order.
+5. Export (6.5.10): start at EXINDEX = 0, CUREXFLAG = 0. Decode EXRUNLENGTH, set that many
+   flags to CUREXFLAG, advance EXINDEX and flip CUREXFLAG. Stop when EXINDEX equals the
+   total. Export the flagged symbols of SDINSYMS ++ SDNEWSYMS in order.
 
 6.5.8.2: REFAGGNINST (IAAI / SDHUFFAGGINST); = 1: decode ID, RDX, RDY and refine SBSYMS[ID]
 (Table 18: GRW = SYMWIDTH, GRH = HCHEIGHT, GRTEMPLATE = SDRTEMPLATE, GRREFERENCEDX = RDX,
@@ -86,8 +86,9 @@ REFCORNER = TOPLEFT, SBDSOFFSET = 0, SBREFINE = 1, SBRTEMPLATE = SDRTEMPLATE, SB
   caps the run). Zero-length runs toggle the flag. Redundant runs consume the same
   structural work budget as other runs (see `exportRunLimit`).
 * Number of exported symbols ≠ SDNUMEXSYMS: error (SerenityOS, hayro; jbig2dec caps).
-* The export loop is a `while` (jbig2dec, hayro): no run is decoded when SDNUMINSYMS +
-  SDNUMNEWSYMS = 0. SerenityOS uses a `do … while` and reads one run.
+* Step 5 of 6.5.10 tests completion after the first run. With no input or new symbols,
+  exactly one zero must be decoded. A missing Huffman code truncates. With no arithmetic
+  bytes, implicit MQ fill yields a negative IAEX, rejected as a malformed run.
 * Uncompressed collective bitmap: the row padding bits are ignored (jbig2dec, hayro;
   SerenityOS refuses non-zero padding). Not enough bytes: error.
 * Huffman one-instance refinement: fresh `INITDEC` on the BMSIZE bytes (SerenityOS, hayro;
@@ -393,14 +394,16 @@ def exportRunLimit (total : Nat) : Nat := 2 * total + 2 + 1024
 runs. A negative run or one past SDNUMINSYMS + SDNUMNEWSYMS (`total`) is an error. -/
 def exportLoop {σ : Type} (src : Source σ) (total : Nat) :
     Nat → Nat → Bool → List Bool → σ → Option (List Bool × σ)
-  | 0, index, _, flags, s => if total ≤ index then some (flags, s) else none
+  | 0, _, _, _, _ => none
   | fuel + 1, index, cur, flags, s =>
-    if total ≤ index then some (flags, s) else
     match src.value .iaex s with
     | none => none
     | some (run, s) =>
       if run < 0 ∨ total < index + run.toNat then none
-      else exportLoop src total fuel (index + run.toNat) (!cur) (flags ++ List.replicate run.toNat cur) s
+      else
+        let flags := flags ++ List.replicate run.toNat cur
+        if index + run.toNat = total then some (flags, s)
+        else exportLoop src total fuel (index + run.toNat) (!cur) flags s
 
 /-- 6.5.10 steps 6–8: the symbols whose flag is 1, in order. -/
 def selectExported : List Bitmap → List Bool → List Bitmap

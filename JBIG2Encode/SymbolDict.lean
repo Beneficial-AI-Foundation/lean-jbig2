@@ -26,7 +26,7 @@ the new symbols before it) or `aggregate plan` (SDREFAGG = 1, REFAGGNINST ≥ 2:
 region plan over those symbols with the parameters of Table 17, `aggParams`; the symbol's bitmap
 must be its composition). HCDH and DW are the differences of consecutive heights and widths
 (the first of each from 0); the export flags are coded as run lengths (`exportRuns`,
-CUREXFLAG starting at 0; none when SDNUMINSYMS + SDNUMNEWSYMS = 0).
+CUREXFLAG starting at 0, one zero run when SDNUMINSYMS + SDNUMNEWSYMS = 0).
 
 `items` lists the coded values in decoding order (`Item`) for both coders; `result` is what
 `Spec.SymbolDict.decode` returns for the plan (exported symbols, new symbols, sizes).
@@ -200,11 +200,9 @@ def runsAux (cur : Bool) (n : Nat) : List Bool → List Nat
   | [] => [n]
   | f :: fs => if f = cur then runsAux cur (n + 1) fs else n :: runsAux (!cur) 1 fs
 
-/-- EXRUNLENGTH values of export flags (the first run is of 0s, possibly empty; nothing for
-no symbols). -/
-def exportRuns : List Bool → List Nat
-  | [] => []
-  | fs => runsAux false 0 fs
+/-- EXRUNLENGTH values starting with a run of zeros. Step 2 of 6.5.10
+precedes the termination check, so an empty flag list emits one zero. -/
+def exportRuns (fs : List Bool) : List Nat := runsAux false 0 fs
 
 /-- **The items of a plan**, in decoding order: the height classes, then the export runs. -/
 def items (p : Params) (plan : Plan) : List Item :=

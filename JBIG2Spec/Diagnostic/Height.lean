@@ -51,17 +51,16 @@ def heightLoop (limits : Option Limits) (sp : Params) (src : Source τ) :
 overshooting run reports the index at which it began. -/
 def exportLoop (src : Source τ) (total : Nat) :
     Nat → Nat → Bool → List Bool → τ → Except Error (List Bool × τ)
-  | 0, index, _, flags, s =>
-    if total ≤ index then .ok (flags, s)
-    else
-      let bound := exportRunLimit total
-      .error (Error.limitExceeded .work .symbolDict (src.offset s) (bound + 1) bound)
+  | 0, _, _, _, s =>
+    let bound := exportRunLimit total
+    .error (Error.limitExceeded .work .symbolDict (src.offset s) (bound + 1) bound)
   | fuel + 1, index, cur, flags, s => do
-    if total ≤ index then return (flags, s)
     let (run, s) ← src.value .iaex s
     if run < 0 ∨ total < index + run.toNat then
       throw (Error.malformed .symbolDict (src.offset s) index 9)
-    exportLoop src total fuel (index + run.toNat) (!cur) (flags ++ List.replicate run.toNat cur) s
+    let flags := flags ++ List.replicate run.toNat cur
+    if index + run.toNat = total then return (flags, s)
+    exportLoop src total fuel (index + run.toNat) (!cur) flags s
 
 /-- Select exported symbols in order, checking SDNUMEXSYMS against their count. -/
 def finish (sp : Params) (st : Loop) (flags : List Bool) (offset : Nat) : Except Error Result :=
@@ -149,23 +148,23 @@ theorem exportLoop_sim (hs : SourceSim p fs ss R) (total fuel index : Nat)
   induction fuel generalizing index cur idx flags a b with
   | zero =>
     rw [JBIG2.SymbolDict.exportLoop, exportLoop, hs.offset hr]
-    split
-    · exact ⟨hidx, hr⟩
-    · rfl
+    rfl
   | succ fuel ih =>
     rw [JBIG2.SymbolDict.exportLoop, exportLoop]
-    split
-    · exact ⟨hidx, hr⟩
     rcases read_step (value_sim hs .iaex trivial hr) with
       ⟨e, x, y⟩ | ⟨run, a₁, b₁, x, y, h₁⟩
     · rw [x, y]; rfl
     simp only [x, y, bind, Except.bind, hs.offset h₁]
     split
     · rfl
-    · apply ih
-      · cases cur <;> simp [pushRange_toList, flagIdx_append, flagIdx_replicate, hidx, hlen]
-      · simp [hlen]
-      · exact h₁
+    · have placed : (if cur then JBIG2.SymbolDict.pushRange idx index run.toNat else idx).toList =
+          flagIdx 0 (flags ++ List.replicate run.toNat cur) := by
+        cases cur <;> simp [pushRange_toList, flagIdx_append, flagIdx_replicate, hidx, hlen]
+      by_cases done : index + run.toNat = total
+      · simp only [done, ↓reduceIte]
+        exact ⟨placed, h₁⟩
+      · simp only [done, ↓reduceIte]
+        exact ih _ _ _ _ placed (by simp [hlen]) h₁
 
 /-- `finish` (the result and the SDNUMEXSYMS check) is simulated. -/
 theorem finish_sim (p : JBIG2.SymbolDict.Params) {st : JBIG2.SymbolDict.Loop}

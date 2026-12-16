@@ -249,9 +249,7 @@ theorem exportLoop_items {src : Source σ} {R : σ → List Item → Prop} (hS :
     refine ⟨s1, ?_, hR⟩
     simp only [List.length_nil, Nat.add_zero] at he
     unfold SymbolDict.exportLoop
-    simp only [show ¬(total ≤ index) by omega, ↓reduceIte, e1, Int.toNat_natCast,
-      show ¬((n : Int) < 0 ∨ total < index + n) by omega, List.append_nil]
-    cases f <;> (unfold SymbolDict.exportLoop; simp [show total ≤ index + n by omega])
+    simp [e1, he]
   | g :: fs, cur, n, index, acc, fuel, s, rest, he, hlt, hf, hR => by
     simp only [List.length_cons] at he hf
     by_cases hg : g = cur
@@ -269,8 +267,8 @@ theorem exportLoop_items {src : Source σ} {R : σ → List Item → Prop} (hS :
         (acc ++ List.replicate n cur) f s1 rest (by omega) (by omega) (by omega) hR
       refine ⟨s2, ?_, hR⟩
       unfold SymbolDict.exportLoop
-      simp only [show ¬(total ≤ index) by omega, ↓reduceIte, e1, Int.toNat_natCast,
-        show ¬((n : Int) < 0 ∨ total < index + n) by omega]
+      simp only [↓reduceIte, e1, Int.toNat_natCast,
+        show ¬((n : Int) < 0 ∨ total < index + n) by omega, show index + n ≠ total by omega]
       rw [e2]
       have : g = !cur := by cases g <;> cases cur <;> simp_all
       subst this
@@ -314,9 +312,12 @@ theorem decode_items {src : Source σ} {R : σ → List Item → Prop} (hS : Ser
     cases hfl : plan.exportFlags with
     | nil =>
       rw [hfl] at hf hR
-      refine ⟨s1, ?_, by simpa [exportRuns] using hR⟩
+      simp only [exportRuns, runsAux, List.map_cons, List.map_nil, List.cons_append,
+        List.nil_append] at hR
+      obtain ⟨s2, e, hR⟩ := value_of hS hR
+      refine ⟨s2, ?_, hR⟩
       unfold SymbolDict.exportLoop
-      simp [← hf, exportRunLimit]
+      simp [← hf, exportRunLimit, e]
     | cons g gs =>
       rw [hfl] at hf hR
       obtain ⟨s2, e, hR⟩ := exportLoop_items hS p.total (g :: gs) false 0 0 []
