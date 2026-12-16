@@ -202,9 +202,9 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.2d | Complete C9 for symbol dictionaries with refinement and aggregation, both coding paths. Split before selection. | 8.2b, 8.2c, 5.8 | JBIG2Spec/SymbolDictEquiv/ | new | split (into 8.2d1–8.2d7) |
 | 8.2d1 | C9 dictionary symbol refinement and aggregate simulation. Define a source simulation extending SymbolDictEquiv.SourceSim, including symbolId, refine and aggregate, with room for differing aggregate contexts and limits. Prove refineOne and symbolBitmap equivalence to checked and unlimited specs, using independent guards for checkInstances and a checked aggregate back end for nested text refinement. Design for reusable loop proofs. | 8.2b, 8.2c, 5.8 | JBIG2Spec/SymbolDictEquiv/Symbol.lean | new | done (2026-12-16) |
 | 8.2d2 | Prove the C9 collective bitmap splitting lemmas for columns, splitColumns and sumWidths via toSpec, then finishClass equivalence including an independent checkCollective size guard and a collective source simulation hypothesis. Include arbitrary failure. | 8.2c, 5.8 | JBIG2Spec/SymbolDictEquiv/Columns.lean | new | done (2026-12-16) |
-| 8.2d3 | Lift checked class handling to classLoop, heightLoop and decode for all modes with exact symbol and work guards. Relate the unlimited version to the original spec. | 8.2d1, 8.2d2 | JBIG2Spec/SymbolDictEquiv/Loop.lean | new | todo |
-| 8.2d4 | Discharge concrete arithmetic dictionary source simulation with refinement, aggregation, C3, C8 and text refinement contexts. | 8.2d1 | JBIG2Spec/SymbolDictEquiv/Arithmetic.lean | new | todo |
-| 8.2d5 | Prove Huffman collective bitmap source simulation, both raw and MMR, with exact reader position. | 8.2c | JBIG2Spec/SymbolDictEquiv/Collective.lean | new | todo |
+| 8.2d3 | Lift checked class handling to classLoop, heightLoop and decode for all modes with exact symbol and work guards. Relate the unlimited version to the original spec. | 8.2d1, 8.2d2 | JBIG2Spec/SymbolDictEquiv/Loop.lean | new | done (2026-12-16) |
+| 8.2d4 | Discharge concrete arithmetic dictionary source simulation with refinement, aggregation, C3, C8 and text refinement contexts. | 8.2d1 | JBIG2Spec/SymbolDictEquiv/Arithmetic.lean | new | done (2026-12-16) |
+| 8.2d5 | Prove Huffman collective bitmap source simulation, both raw and MMR, with exact reader position. | 8.2c | JBIG2Spec/SymbolDictEquiv/Collective.lean | new | done (2026-12-16) |
 | 8.2d6 | Prove Huffman dictionary source simulation including one-instance and aggregate refinement and table well-formedness. | 8.2d1, 8.2d5 | JBIG2Spec/SymbolDictEquiv/Huffman.lean | new | todo |
 | 8.2d7 | Apply loop theorems to derive full dictionary decoder and region equivalence in both modes. | 8.2d3, 8.2d4, 8.2d6 | JBIG2Spec/SymbolDictEquiv/Region.lean | new | todo |
 | 8.2e | Assemble C9 for all text and dictionary paths on every input including errors and limits. | 8.2d | JBIG2Spec/C9.lean | new | todo |
@@ -407,6 +407,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 37: PatternDictionary.toSpec_bytes preserves retention. MMR plane offsets are stop minus remaining bits divided by eight. Symbol.checked adds the aggregate count guard to Symbol.arithSource or Symbol.huffSource which guard nested refinement. Columns.CollectiveSim needs sufficient columns, with no prior bitmaps on collective finishClass.
 
+* Wave 38: Checked.decode_sim takes Symbol.SourceSim and conditional Columns.CollectiveSim, applies Symbol.checked internally. Arithmetic.region_sim gets code length from checkDict. Collective.collective_sim uses TextEquiv.HuffRel and WellCoded on bmSize.
+
 ## Decisions and deviations from the design document
 
 * 2026-12-16 — 7.4: accept the 38 strict matches to published BMPs, allow issue17871_top_right and issue17871_bottom_right only with deadRefs, reject jbig2_file_header, bug_867501 and both legacy variants in both modes, and require the consumer to reject bug_674771 on dimension mismatch. See docs/deviations-from-spec.md §2 for all 45 individual results. No decoder defect identified.
@@ -484,3 +486,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — phase 7 milestone: PR #8 marked ready for review after both jobs of run 49830959890 passed at eb4a344.
 * 2026-12-16 — wave 36 (phase 8, PR #9): 8.1b1 8.1b2 8.2c2 done. All 30 suites and 1025 axiom checks passed. None returned. Commit "wave 36: page make-up, generic and refinement segments, Huffman refinement".
 * 2026-12-16 — wave 37 (phase 8, PR #9): 8.1b3 8.2d1 8.2d2 done. 30 suites, 1047 axiom checks passed. None returned. Commit "wave 37: halftone segment equality and symbol dictionary simulations".
+* 2026-12-16 — wave 38 (phase 8, PR #9): 8.2d3 8.2d4 8.2d5 done. 30 suites and 1066 theorem checks passed. None returned. Commit "wave 38: checked dictionary loops and arithmetic and collective source proofs".

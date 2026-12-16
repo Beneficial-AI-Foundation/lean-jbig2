@@ -1,3 +1,6 @@
+import JBIG2Spec.SymbolDictEquiv.Arithmetic
+import JBIG2Spec.SymbolDictEquiv.Loop
+import JBIG2Spec.SymbolDictEquiv.Collective
 import JBIG2Spec.Decode.Halftone
 import JBIG2Spec.SymbolDictEquiv.Symbol
 import JBIG2Spec.SymbolDictEquiv.Columns

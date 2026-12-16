@@ -1200,3 +1200,24 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.refineOne_checked
 #print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.symbolBitmap_sim
 #print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.symbolBitmap_noLimits
+
+-- Wave 38
+#print axioms JBIG2.Spec.SymbolDictEquiv.Arithmetic.fresh_rel
+#print axioms JBIG2.Spec.SymbolDictEquiv.Arithmetic.contextCount_le
+#print axioms JBIG2.Spec.SymbolDictEquiv.Arithmetic.arith_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Arithmetic.collective_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Arithmetic.region_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Arithmetic.symbolBitmap_noLimits
+#print axioms JBIG2.Spec.SymbolDictEquiv.Checked.fits_iff
+#print axioms JBIG2.Spec.SymbolDictEquiv.Checked.classLoop_none
+#print axioms JBIG2.Spec.SymbolDictEquiv.Checked.heightLoop_none
+#print axioms JBIG2.Spec.SymbolDictEquiv.Checked.decode_none
+#print axioms JBIG2.Spec.SymbolDictEquiv.Checked.addSymbol_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Checked.classLoop_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Checked.heightLoop_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Checked.decode_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Checked.decode_noLimits
+#print axioms JBIG2.Spec.SymbolDictEquiv.Collective.uncompressed_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Collective.mmrCollective_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Collective.huffCollective_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Collective.collective_sim
