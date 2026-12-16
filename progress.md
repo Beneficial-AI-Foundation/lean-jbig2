@@ -30,7 +30,7 @@ Design document: Plan.md
 | 0 | `phase-0-infra` | `origin/main` | [#1](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/1) | ready (2026-12-16) |
 | 1 | `phase-1-segments` | `phase-0-infra` | [#2](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/2) | ready (2026-12-16) |
 | 2 | `phase-2-arith` | `phase-1-segments` | [#3](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/3) | ready (2026-12-16) |
-| 3 | `phase-3-generic` | `phase-2-arith` | [#4](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/4) | draft |
+| 3 | `phase-3-generic` | `phase-2-arith` | [#4](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/4) | ready (2026-12-16) |
 | 4 | `phase-4-refine-huffman` | `phase-3-generic` | — | none |
 | 5 | `phase-5-symbols-text` | `phase-4-refine-huffman` | — | none |
 | 6 | `phase-6-halftone` | `phase-5-symbols-text` | — | none |
@@ -112,8 +112,8 @@ Plan.md §7 row 3, §5.2 "Generic regions", "MMR", §6; T.88 6.2, 7.4.6, 7.4.8, 
 | 3.9 | Generic region segments (7.4.6: header + data → region bitmap, incl. the row count of an unknown-length region) and page make-up (clause 8): page bitmap from page information under `Limits`, default pixel value, the combination-operator override rule, stripes and pages of unknown height, placing an immediate region with 3.2 | 3.2, 3.4, 3.8a, 1.5, 1.6 | `JBIG2/GenericSegment.lean`, `JBIG2/Page.lean`, `Tests/Page.lean` | new | done (2026-12-16) |
 | 3.10 | First `JBIG2.decodeFile` (the control procedure of 7.1 over the validated `Structure`: page information, immediate generic regions, end of stripe, page and file; other coded types return `unsupported` until their phase), exe `page-dump` (one PBM per page), `scripts/diff-pages.py` (against `scripts/decode-ref.py`, restricted to the streams whose segment types are supported, using 1.8's type sets) | 3.9, 1.8a, 1.8b, 0.7 | `JBIG2/Decode.lean`, `Tests/PageDump.lean`, `Tests/Decode.lean`, `scripts/diff-pages.py` | new | done (2026-12-16) |
 | 3.c1 | CI: the `page` suite counted every corpus stream as a failure on the runners (79 failures) because a missing `jbig2dec` "ran" with a nonzero exit code; probe `jbig2dec --version` once and skip when it fails; install jbig2dec in CI (apt / brew) so the comparisons run there | — | `Tests/Page.lean`, `.github/workflows/ci.yml` | solo | done (2026-12-16) |
-| 3.11 | M3 check | 3.1–3.6, 3.7a, 3.7b, 3.8a, 3.8b, 3.9, 3.10 | — | solo | todo |
-Exit criterion checked: [ ]
+| 3.11 | M3 check | 3.1–3.6, 3.7a, 3.7b, 3.8a, 3.8b, 3.9, 3.10 | — | solo | done (2026-12-16) |
+Exit criterion checked: [x] (2026-12-16: C5 `JBIG2.Bitmap.c5_combine`; C6 `JBIG2.Spec.GenericRoundTrip.c6_generic_roundTrip` + `JBIG2.Spec.GenericEquiv.c6_generic_fast_rel`/`c6_decodeRegion`/`c6_decodeRegion_complete`; C7 `JBIG2.Spec.MmrEquiv.c7_mmr_fast_eq`/`c7_mmr_spec_roundTrip`/`c7_mmr_roundTrip`; axioms ⊆ {propext, Classical.choice, Quot.sound}. `scripts/diff-pages.py` and CI suites `page`/`decode` with jbig2dec 0.20: 82 generic-only corpus streams — 75 bit-identical, 0 unexplained; 7 recorded deviations: 4 jbig2dec cannot decode (3 extended template, `generic_unknown_length_custom_at`; our page equals jbig2dec's page of an equivalent stream), 3 hayro `lenient_*` streams rejected by strict rules (tolerance decided in 7.4). CI green at a4b2533)
 
 ## Phase 4 — Refinement and Huffman
 Plan.md §7 row 4, §5.2; T.88 6.3, 7.4.7, Annex B. Exit: **M4**: C4 and C8 proved; every corpus stream within the segment types supported so far is bit-identical to jbig2dec; random refinement and Huffman streams from the reference encoder decode identically in spec and implementation.
@@ -373,3 +373,5 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 16 (phase 3, PR #4): 3.8b (C7 complete), 3.9 (75/82 generic-only corpus pages = jbig2dec; 4 jbig2dec cannot decode, 3 lenient rejected), 4.2, 4.3 (wt, merged; C8 inversion); none returned; commit "wave 16: 3.8b, 3.9, 4.2, 4.3 — C7, pages, fast refinement, C8 inversion"
 * 2026-12-16 — 3.c1 (CI): page suite probes jbig2dec; CI installs jbig2dec; commit "3.c1: CI — page suite skips when jbig2dec is unusable; install jbig2dec in CI"
 * 2026-12-16 — wave 17 (phase 3, PR #4): 3.10 (diff-pages: 75 identical, 7 known, 0 unexplained), 4.4 (C8 complete), 4.6b (C4 complete); orchestrator fixed a wrong SHA-1 test vector; none returned; commit "wave 17: 3.10, 4.4, 4.6b — decodeFile and page diff, C8, C4"
+* 2026-12-16 — wave 18 (phase 3, PR #4): 3.11 (solo, M3 check, with 7 recorded deviations); commit "wave 18: 3.11 — M3 reached"
+* 2026-12-16 — phase 3 milestone: PR #4 marked ready for review
