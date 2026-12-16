@@ -8,6 +8,7 @@ import JBIG2Spec.HuffmanTables
 import JBIG2Spec.HuffmanEquiv
 import JBIG2Spec.MmrTables
 import JBIG2Spec.Mmr
+import JBIG2Spec.MmrEquiv
 import JBIG2Spec.MQ
 import JBIG2Spec.MQTable
 import JBIG2Spec.MQEquiv

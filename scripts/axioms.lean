@@ -712,3 +712,33 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.RefineRoundTrip.decode_encode
 #print axioms JBIG2.Spec.RefineRoundTrip.c8_refine_roundTrip
 #print axioms JBIG2.Encode.Refine.encodeBytes
+
+-- wave 16: JBIG2/Refine.lean
+#print axioms JBIG2.Refine.validate_toSpec
+
+-- wave 16: JBIG2/Page.lean
+#print axioms JBIG2.Bitmap.height_growTo
+#print axioms JBIG2.Bitmap.height_cropTo
+
+-- wave 16: JBIG2Spec/MmrEquiv.lean (C7)
+#print axioms JBIG2.Spec.MmrEquiv.peekPad_eq
+#print axioms JBIG2.Spec.MmrEquiv.Fwd.refl
+#print axioms JBIG2.Spec.MmrEquiv.Fwd.trans
+#print axioms JBIG2.Spec.MmrEquiv.Base.fwd
+#print axioms JBIG2.Spec.MmrEquiv.readCode_rel
+#print axioms JBIG2.Spec.MmrEquiv.readRun_rel
+#print axioms JBIG2.Spec.MmrEquiv.refB1B2_spec
+#print axioms JBIG2.Spec.MmrEquiv.changesOf_eq
+#print axioms JBIG2.Spec.MmrEquiv.get_paint
+#print axioms JBIG2.Spec.MmrEquiv.rowOf_paint
+#print axioms JBIG2.Spec.MmrEquiv.decodeRow_eq
+#print axioms JBIG2.Spec.MmrEquiv.decodeRows_eq
+#print axioms JBIG2.Spec.MmrEquiv.ERel.mono
+#print axioms JBIG2.Spec.MmrEquiv.decodeRow_rel
+#print axioms JBIG2.Spec.MmrEquiv.decodeRows_rel
+#print axioms JBIG2.Spec.MmrEquiv.skipEofb_rel
+#print axioms JBIG2.Spec.MmrEquiv.c7_mmr_fast_eq
+#print axioms JBIG2.Spec.MmrEquiv.bitsOfList_packBits
+#print axioms JBIG2.Spec.MmrEquiv.c7_mmr_spec_roundTrip_tail
+#print axioms JBIG2.Spec.MmrEquiv.c7_mmr_spec_roundTrip
+#print axioms JBIG2.Spec.MmrEquiv.c7_mmr_roundTrip
