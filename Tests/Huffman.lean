@@ -224,7 +224,14 @@ def run : IO Nat := do
     some [⟨1, 4, 0, .normal⟩, ⟨2, 3, 16, .normal⟩, ⟨3, 4, 24, .normal⟩, ⟨0, 32, -1, .lower⟩,
       ⟨3, 32, 40, .upper⟩]))
   fails := fails + (← checkParsed "user table 2" d2 cases 12)
-  -- HTLOW ≥ HTHIGH: no normal lines.
+  -- Robustness only. The former writer sample had HTHIGH = 30, so the final
+  -- normal line (23…30) and upper line overlapped by one value.
+  let overlap := tableData true 3 4 (-5) 30 [(2, 2), (2, 3), (3, 4), (4, 3)] 5 5 4
+  fails := fails + (← expect "overlapping upper line" (tableOf Limits.default overlap ==
+    some [⟨2, 2, -5, .normal⟩, ⟨2, 3, -1, .normal⟩, ⟨3, 4, 7, .normal⟩,
+      ⟨4, 3, 23, .normal⟩, ⟨5, 32, -6, .lower⟩, ⟨5, 32, 30, .upper⟩, ⟨4, 0, 0, .oob⟩]))
+  fails := fails + (← checkParsed "B.2.3 overshoot by one" overlap cases 14)
+  -- Robustness only. HTLOW ≥ HTHIGH: no normal lines.
   let d3 := tableData false 2 2 5 5 [] 1 1 0
   fails := fails + (← expect "HTLOW = HTHIGH" (tableOf Limits.default d3 ==
     some [⟨1, 32, 4, .lower⟩, ⟨1, 32, 5, .upper⟩]))
@@ -316,7 +323,7 @@ def run : IO Nat := do
   fails := fails + (← checkParsed "htlow min" hayroHtlowMin cases 202)
   fails := fails + (← expect "htlow min lower line" ((tableOf Limits.default hayroHtlowMin).map
     (fun t => t.any (fun l => l.kind == .lower && l.rangeLow == -2147483649)) == some true))
-  fails := fails + (← checkParsed "past hthigh" hayroPastHigh cases 203)
+  fails := fails + (← checkParsed "robustness past hthigh" hayroPastHigh cases 203)
   return fails
 
 end JBIG2.Tests.Huffman

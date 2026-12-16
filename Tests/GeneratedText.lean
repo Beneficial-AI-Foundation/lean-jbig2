@@ -742,9 +742,16 @@ def TextGen.desc (g : TextGen) : String :=
     {f.transposed}, logstrips {f.logStrips}, dsoffset {f.dsOffset}, {g.p.symbols.length} \
     symbols, {g.hd.numInstances} instances)"
 
+/-- B.2.3 applies to every custom table, including the fallback table. -/
+private def exactBounds (refs : List RefSpec) : Bool :=
+  refs.all fun
+    | .dict _ => true
+    | .table u => u.exactHigh
+
 /-- Check 2 on one segment: `none` when it passes, else what failed. -/
 def checkItem : Item → Option String
   | .dict g refs =>
+    if !exactBounds refs then some "dictionary table violates B.2.3" else
     let ex := g.exported
     let res := Encode.SymbolDict.result g.p g.plan
     let spec := match g.tb with
@@ -764,6 +771,7 @@ def checkItem : Item → Option String
       | .error _ => false
     if spec && fast then none else some s!"{g.desc}: spec {spec}, fast {fast}"
   | .text g refs =>
+    if !exactBounds refs then some "text table violates B.2.3" else
     let exp := g.expected
     let spec := match g.tb with
       | none => Spec.Text.decodeArithFresh g.p g.coded == some exp
