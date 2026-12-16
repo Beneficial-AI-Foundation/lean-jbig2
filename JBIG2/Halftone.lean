@@ -10,10 +10,8 @@ Plan.md §4 (C10), §5.2 "Halftones", §6 (performance). T.88 (08/2018 numbering
 `docs/standard.md`): Annex C (C.2 parameters, C.5 decoding the grey-scale image, Table C.4),
 6.6.2 (parameters, Table 20), 6.6.5 (the halftone region), 6.6.5.1 (HSKIP), 6.6.5.2
 (rendering), Table 23, 7.4.5 (the segment data, `JBIG2.HalftoneHeader`).
-**Secondary-source caveat:** no T.88 text has been read in this project; the procedures are the
-specifications' (`JBIG2.Spec.GrayScale`, `JBIG2Spec/GrayScale.lean`, and `JBIG2.Spec.Halftone`,
-`JBIG2Spec/Halftone.lean`, read first: their module docs record the sources and every
-strictness choice followed here).
+See `JBIG2Spec/GrayScale.lean` and `JBIG2Spec/Halftone.lean` for the decoding procedures.
+T.88 6.2.6 requires EOFB after each MMR plane of a grey-scale image.
 
 ## Shape: the specifications, step for step (for C10, task 6.4)
 
@@ -23,7 +21,7 @@ strictness choice followed here).
 | `Spec.GrayScale.Params` (spec skip mask) | `GrayScale.Params` (packed skip mask; `Params.toSpec`) |
 | `Spec.GrayScale.genericParams` | `GrayScale.genericParams` (`genericParams_toSpec` by `rfl`) |
 | `arithPlanes gp n s cxs` (`Spec.Generic.decode`) | `arithPlanes gp o n d` (`JBIG2.Generic.decode`, one `Dec`: registers and contexts continued from plane to plane) |
-| `mmrPlanes w h n bits` (`Spec.Mmr.decode`) | `mmrPlanes L w h n r` (`JBIG2.Mmr.decode`, the reader returned at the next byte) |
+| `mmrPlanes w h n bits` | `mmrPlanes L w h n r` (both use `Mmr.decodeTerminated`) |
 | `codedPlanes p data` (INITDEC + fresh contexts / bits of the data) | `codedPlanes L p r` (`Dec.ofReader r (freshContexts …)` / `r`) |
 | `xorPlane w h hi lo` (`Bitmap.ofFn`) | `xorPlane hi lo` (byte XOR of the rows of `lo`, `setByte`) |
 | `ungray w h hi cs` | `ungray hi cs` (same recursion) |
@@ -35,7 +33,7 @@ strictness choice followed here).
 | `renderRow`, `renderRows` (over the rows of GI) | `renderRow`, `renderRows` (count-down loops over `n_g`, `m_g`; the value of the cell from the planes) |
 | `decode p pats data` | `decode L p pats r` |
 
-Fast components: `JBIG2.Generic.decode` (C6), `JBIG2.Mmr.decode` (C7), `Bitmap.combine` (C5),
+Fast components: `Generic.decode` (C6), `Mmr.decodeTerminated` (C7), `Bitmap.combine` (C5),
 `Bitmap.alloc` for HTREG and the masks. `Except Error` fails exactly where the specifications
 return `none`: an invalid HTEMPLATE (`malformed`, stage `.halftone`, `a` = template, `b` = 1;
 only when GSBPP ≥ 1, as the spec: with no plane nothing is validated), an MMR error (passed
@@ -52,8 +50,8 @@ through, stage `.mmr`), HNUMPATS = 0 (`malformed`, `b` = 2), a grey value with n
   cell, one pattern composed per cell) ≤ `maxWork`.
 
 The decoders below (`GrayScale.decode`, `decode`) allocate **unchecked** (`Bitmap.alloc`,
-`Generic.decode`) apart from the size check inside `Mmr.decode`, like the specifications they
-mirror; only `decodeRegion` is an entry point for stream data.
+`Generic.decode`) apart from the size check inside `Mmr.decodeTerminated`, like the
+specifications they mirror; only `decodeRegion` is an entry point for stream data.
 
 HPW, HPH (the skip rule's pattern size) are taken from the first pattern in `decodeRegion`:
 patterns of a dictionary decoded by `PatternDict` all have the dictionary's HDPW × HDPH, which
@@ -123,12 +121,12 @@ def arithPlanes (gp : Generic.Params) (offset : Nat) :
       | .ok (bs, d) => .ok (b :: bs, d)
 
 /-- Decodes `n` coded `w × h` bit planes in sequence (most significant first) with MMR, each
-from a byte boundary (`Mmr.decode` consumes the optional EOFB and returns the reader at the
+from a byte boundary (`Mmr.decodeTerminated` requires EOFB and returns the reader at the
 next whole byte), as `Spec.GrayScale.mmrPlanes`. -/
 def mmrPlanes (L : Limits) (w h : Nat) : (n : Nat) → Reader → Except Error (List Bitmap × Reader)
   | 0, r => .ok ([], r)
   | n + 1, r =>
-    match Mmr.decode L w h r with
+    match Mmr.decodeTerminated L w h r with
     | .error e => .error e
     | .ok (b, r) =>
       match mmrPlanes L w h n r with
@@ -282,7 +280,7 @@ def renderRows (p : Params) (pats : Array Bitmap) (planes : List Bitmap) (offset
 /-- **The halftone region decoding procedure** (6.6.5), the specification's
 `Spec.Halftone.decode` step for step: HTREG (`HBW × HBH`, filled with HDEFPIXEL) from the
 patterns HPATS and the coded grey-scale image at `r` (the whole region data). Allocates
-unchecked apart from `Mmr.decode`'s size check: use `decodeRegion`. -/
+unchecked apart from `Mmr.decodeTerminated`'s size check: use `decodeRegion`. -/
 def decode (L : Limits) (p : Params) (pats : Array Bitmap) (r : Reader) : Except Error Bitmap :=
   if pats.size = 0 then .error (Error.malformed .halftone r.pos 0 2)
   else

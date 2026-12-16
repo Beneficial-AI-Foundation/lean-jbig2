@@ -41,7 +41,7 @@ The coded data of a segment is, on the specification side, `MQEquiv.segment r.da
    `c10_halftone_decodeRegion`, completeness `c10_halftone_decodeRegion_complete`.
 
 The only hypothesis of the procedure-level headlines is, on the MMR path, that the bitmap
-size passes `checkBitmapSize` (the fast `Mmr.decode` checks it; the specification has no
+size passes `checkBitmapSize` (both fast MMR decoders check it; the specification has no
 limit); `decodeRegion` checks exactly that size first, so the region-level theorems have no
 hypothesis beyond the limits (and, for a halftone region, that the patterns have the size of
 the dictionary header, which `patternDict_decodeRegion_dims` gives for a decoded dictionary).
@@ -380,15 +380,15 @@ theorem mmrPlanes_rel (L : Limits) (w h : Nat) (hL : ∀ o, checkBitmapSize L w 
         (Spec.GrayScale.mmrPlanes w h n (BitReader.ofReader r .mmr).remBits)
   | 0, r => by simp [JBIG2.GrayScale.mmrPlanes, Spec.GrayScale.mmrPlanes, Dims]
   | n + 1, r => by
-    have h7 := MmrEquiv.c7_mmr_fast_eq L w h r (hL r.pos)
+    have h7 := MmrEquiv.c7_mmr_fast_eq_terminated L w h r (hL r.pos)
     unfold JBIG2.GrayScale.mmrPlanes Spec.GrayScale.mmrPlanes
-    generalize hB : Spec.Mmr.decode w h _ = B at h7 ⊢
-    generalize JBIG2.Mmr.decode L w h r = A at h7 ⊢
+    generalize hB : Spec.Mmr.decodeTerminated w h _ = B at h7 ⊢
+    generalize JBIG2.Mmr.decodeTerminated L w h r = A at h7 ⊢
     rcases A with e | ⟨bm, r'⟩ <;> rcases B with e' | ⟨B', rest⟩ <;>
       simp only [MmrEquiv.ERel] at h7
     · simp
     · obtain ⟨g1, g2, -, -⟩ := h7
-      have hd := mmr_decode_dims hB
+      have hd := mmr_decode_dims (Spec.Mmr.decodeTerminated_decode hB)
       have ih := mmrPlanes_rel L w h hL n r'
       rw [g2] at ih
       simp only
@@ -633,7 +633,7 @@ theorem value_eq (planes : List JBIG2.Bitmap) (x y : Nat) :
 /-- **C10, grey-scale image (procedure level).** The fast decoder and the specification on the
 reader's coded bytes both fail or both succeed, the specification's GSVALS being, row by row,
 the fast `value planes x y` of the fast true planes. Hypothesis: on the MMR path the planes
-pass the size check of `Mmr.decode` (`Halftone.decodeRegion` checks the grid first). -/
+pass the size check of `Mmr.decodeTerminated` (`Halftone.decodeRegion` checks the grid first). -/
 theorem c10_grayScale_fast_rel (L : Limits) (p : JBIG2.GrayScale.Params) (r : JBIG2.Reader)
     (hL : p.mmr = true → checkBitmapSize L p.width p.height .mmr r.pos = .ok ()) :
     ERel (fun (planes : List JBIG2.Bitmap) gi =>
@@ -850,7 +850,7 @@ theorem renderRows_rel (p : Params) (pats : Array JBIG2.Bitmap) (planes : List J
 
 /-- **C10, halftone region (procedure level).** The fast decoder and the specification (on the
 patterns abstracted and the reader's coded bytes) both fail or both succeed with equal regions
-through `toSpec`. Hypothesis: on the MMR path the grid passes the size check of `Mmr.decode`
+through `toSpec`. On the MMR path the grid must pass the size check of `Mmr.decodeTerminated`
 (`decodeRegion` checks it first). -/
 theorem c10_halftone_fast_rel (L : Limits) (p : Params) (pats : Array JBIG2.Bitmap)
     (r : JBIG2.Reader)

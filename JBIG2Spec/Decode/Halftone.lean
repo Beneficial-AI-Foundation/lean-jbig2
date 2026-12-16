@@ -115,7 +115,7 @@ theorem decodePatternDictSegment_eq (L : Limits) (data : Reader) :
 private def mmrPlanesE (w h stop : Nat) : Nat → List Bool → Except Error (List Bitmap)
   | 0, _ => .ok []
   | n + 1, bits =>
-    match Mmr.decode w h bits with
+    match Mmr.decodeTerminated w h bits with
     | .error e => .error { e with offset := e.offset + (stop - bits.length / 8) }
     | .ok (b, rest) => (mmrPlanesE w h stop n rest).map (b :: ·)
 
@@ -126,15 +126,15 @@ private theorem mmrPlanesE_eq (L : Limits) (w h : Nat)
   induction n generalizing r with
   | zero => rfl
   | succ n ih =>
-    have he := MmrEquiv.c7_mmr_fast_eq L w h r (hc r.pos)
+    have he := MmrEquiv.c7_mmr_fast_eq_terminated L w h r (hc r.pos)
     have hp : r.stop - (BitReader.ofReader r .mmr).remBits.length / 8 = r.pos := by
       rw [BitReader.length_remBits]
       have := r.pos_le
       simp only [BitReader.bitsLeft, BitReader.ofReader]
       omega
     rw [JBIG2.GrayScale.mmrPlanes, mmrPlanesE]
-    generalize JBIG2.Mmr.decode L w h r = X at he ⊢
-    generalize Mmr.decode w h (BitReader.ofReader r .mmr).remBits = Y at he ⊢
+    generalize JBIG2.Mmr.decodeTerminated L w h r = X at he ⊢
+    generalize Mmr.decodeTerminated w h (BitReader.ofReader r .mmr).remBits = Y at he ⊢
     rcases X with e | ⟨b, r'⟩ <;> rcases Y with e' | ⟨B, rest⟩ <;>
       simp only [MmrEquiv.ERel] at he
     · rw [he, hp]; rfl
