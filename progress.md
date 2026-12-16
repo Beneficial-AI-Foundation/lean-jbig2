@@ -23,6 +23,7 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
+* Wave 5 (2026-12-16): 1.1 (new), 2.1 (new)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
@@ -60,7 +61,7 @@ Exit criterion checked: [x] (2026-12-16: CI run 49686235790 green on ubuntu-late
 Plan.md §7 row 1, §3, §5.2 "Segments and pages"; T.88 7.2–7.4, Annex D. Exit: **M1**: every corpus stream parses to a segment list identical to an independent walker's; parse ∘ serialise round trip proved for segment headers and the fixed-layout data headers.
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 1.1 | Byte reader (big-endian `u8`/`u16`/`u32`, signed 32-bit, sub-ranges, bounds proved, progress lemmas) and an MSB-first bit reader for Huffman and MMR data (peek, skip, byte alignment), generic enough that decoders can be stated over a bit list (Plan §5.1) | 0.2 | `JBIG2/Bytes.lean`, `Tests/Bytes.lean` | new | todo |
+| 1.1 | Byte reader (big-endian `u8`/`u16`/`u32`, signed 32-bit, sub-ranges, bounds proved, progress lemmas) and an MSB-first bit reader for Huffman and MMR data (peek, skip, byte alignment), generic enough that decoders can be stated over a bit list (Plan §5.1) | 0.2 | `JBIG2/Bytes.lean`, `Tests/Bytes.lean` | new | doing (2026-12-16) |
 | 1.2 | Segment header parser (7.2): segment number, flags, type (7.3 as an enumeration with reserved values kept), referred-to count in short and long form with retention bits, referred-to numbers of 1, 2 or 4 bytes by segment number, page association of 1 or 4 bytes, data length incl. the unknown-length value | 1.1 | `JBIG2/Segment.lean`, `Tests/Segment.lean` | new | todo |
 | 1.3 | Organisations (Annex D): file header (D.4: ID string, flags incl. the 2018 bits for extended templates and colour, page count), sequential and random-access layout, embedded organisation with an optional globals stream placed first; the end of an unknown-length immediate generic region (7.2.7); result: segments with header and a data byte range | 1.2 | `JBIG2/File.lean`, `Tests/File.lean` | new | todo |
 | 1.4 | Region segment information field (7.4.1), page information (7.4.8), end of stripe (7.4.10), end of page and end of file, profiles (7.4.12, parsed and kept), extension (7.4.14: skipped unless marked necessary, then `unsupported`) as typed records | 1.1 | `JBIG2/Region.lean`, `JBIG2/PageInfo.lean`, `Tests/Region.lean` | new | todo |
@@ -75,7 +76,7 @@ Exit criterion checked: [ ]
 Plan.md §7 row 2, §5.2 "Arithmetic coder and integers", §10 "The MQ coder is ported"; T.88 Annex E, G, A. Exit: **M2**: C1, C2 and C3 proved; the arithmetic test sequence of Annex H.2 decodes; 10⁶ random round trips; decoder throughput measured.
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 2.1 | `JBIG2Spec.MQ`: port of jpeg2000-lean@e8114f5 `Spec/MQ.lean` (Qe table, `INITDEC`/`DECODE`/`RENORMD`/`BYTEIN` over `Nat`/`List UInt8`), re-read line by line against T.88 Annex E and G; contexts indexed by any `Nat` below a given count (no fixed 19); the Annex H.2 test sequence as a `#guard`; record in the module doc what differs from T.800 Annex C, if anything | 0.2 | `JBIG2Spec/MQ.lean` | new | todo |
+| 2.1 | `JBIG2Spec.MQ`: port of jpeg2000-lean@e8114f5 `Spec/MQ.lean` (Qe table, `INITDEC`/`DECODE`/`RENORMD`/`BYTEIN` over `Nat`/`List UInt8`), re-read line by line against T.88 Annex E and G; contexts indexed by any `Nat` below a given count (no fixed 19); the Annex H.2 test sequence as a `#guard`; record in the module doc what differs from T.800 Annex C, if anything | 0.2 | `JBIG2Spec/MQ.lean` | new | doing (2026-12-16) |
 | 2.2 | Reference MQ encoder: port of `Encode/MQ.lean` with the T.88 flush and end marker | 2.1 | `JBIG2Encode/MQ.lean` | new | todo |
 | 2.3 | Fast MQ decoder: port of `JPEG2000/MQ.lean` in its post-speed-phase form (`Dec.step`, packed 256-entry table indexed by the context byte, context bytes in a `ByteArray` of any size up to 2¹⁶ and beyond, no GMP, bounded reads); no Tier-1 specifics | 2.1 | `JBIG2/MQ.lean` | new | todo |
 | 2.4 | C1: port of `Spec/MQRoundTrip.lean` — `mqDecode (mqEncode s) = s` | 2.1, 2.2 | `JBIG2Spec/MQRoundTrip.lean` | new | todo |
