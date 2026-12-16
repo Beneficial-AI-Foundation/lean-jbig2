@@ -1,6 +1,7 @@
 import JBIG2.SegmentData
 import JBIG2.File
 import JBIG2Encode.File
+import JBIG2Encode.Halftone
 import JBIG2Spec.Decode
 
 /-!
@@ -184,6 +185,37 @@ def runText : IO Nat := do
 
 /-! ## Pattern dictionary and halftone region -/
 
+-- One embedded pixel, two patterns (white and black), one coded cell
+-- selecting black. The dictionary is retained until the halftone uses it.
+-- Exercise every syntactically defined flags byte in both public decoders.
+private def embeddedHalftone (d h : Nat) (opt : DecodeOptions) : Bool :=
+  let pats := [Spec.Bitmap.new 1 1 false, Spec.Bitmap.new 1 1 true]
+  let pd : PatternDictHeader := ⟨d % 2 == 1, d / 2, 1, 1, 1⟩
+  let op := (CombOp.ofNat? (h / 16 % 8)).getD .or
+  let fill := h >= 128
+  let flags : HalftoneFlags := ⟨h % 2 == 1, h / 2 % 4, h / 8 % 2 == 1, op, fill⟩
+  let ht : HalftoneHeader := ⟨⟨1, 1, 0, 0, .or⟩, flags, 1, 1, 0, 0, 256, 0⟩
+  let seg (i kind : Nat) (refs body : List UInt8) :=
+    be32 i ++ [kind.toUInt8] ++ refs ++ [1] ++ be32 body.length ++ body
+  let info := seg 0 48 [0] (be32 1 ++ be32 1 ++ be32 0 ++ be32 0 ++ [0, 0, 0])
+  let dict := seg 1 16 [1] (Encode.Halftone.patternDictData pd pats)
+  let region := seg 2 22 [0x20, 1] (Encode.Halftone.halftoneData ht pd pats [[1]])
+  let data := pack (info ++ dict ++ region)
+  let fast := (decodeEmbedded Limits.default none data opt).map Page.toSpec
+  let spec := Spec.decodeEmbedded Limits.default none data opt
+  let rejected (off v : Nat) :=
+    let expected := some (Error.malformed .segment off v 7)
+    err? fast == expected && err? spec == expected
+  if d % 2 == 1 && d != 1 then rejected (info.length + 11) d
+  else if h % 2 == 1 && h % 16 != 1 then rejected (info.length + dict.length + 12 + 17) h
+  else
+    let pixel := match op with
+      | .or | .replace => true
+      | .and | .xnor => fill
+      | .xor => !fill
+    let expected := some (Spec.Bitmap.new 1 1 pixel)
+    fast.toOption.map (·.bitmap) == expected && spec.toOption.map (·.bitmap) == expected
+
 /-- Pattern dictionary headers (7.4.4.1). -/
 def runPattern : IO Nat := do
   let mut f := 0
@@ -191,6 +223,15 @@ def runPattern : IO Nat := do
   f := f + (← expect "pattern fields" (val? ok == some
     { mmr := true, template := 2, width := 8, height := 255, grayMax := 65536 }))
   f := f + (← expect "pattern size 7" (posAfter? ok == some 7))
+  -- Raw 05 round-trips, but segment validation precedes size limits and data reads.
+  let body := rdr [0x05, 8, 255, 0, 1, 0, 0] .patternDict
+  let expected := some (Error.malformed .patternDict 0 5 7)
+  f := f + (← expect "pattern 05 checked before body"
+    (err? (decodePatternDictSegment Limits.default body) == expected &&
+      err? (Spec.decodePatternDictSegment Limits.default body) == expected))
+  for d in List.range 8 do
+    f := f + (← expect s!"embedded pattern strict {d}" (embeddedHalftone d 1 .strict))
+    f := f + (← expect s!"embedded pattern lenient {d}" (embeddedHalftone d 1 .lenient))
   for v in [0x08, 0x10, 0x80, 0xF8] do
     f := f + (← expect s!"pattern reserved {v}"
       (err? (parsePatternDictHeader (rdr [UInt8.ofNat v, 4, 4, 0, 0, 0, 15])) ==
@@ -219,6 +260,17 @@ def runHalftone : IO Nat := do
       gridWidth := 8, gridHeight := 9, gridX := -2, gridY := 2147483647, vecX := 1024,
       vecY := 65535 }))
   f := f + (← expect "halftone size 38" (posAfter? ok == some 38))
+  -- Raw CB round-trips. Rejection precedes dictionary inspection and plane reads.
+  let body := rdr (regionBytes ++ halftoneTail 0xCB) .halftone
+  let pd : PatternDictionary := ⟨default, #[]⟩
+  let expected := some (Error.malformed .halftone 17 0xCB 7)
+  f := f + (← expect "halftone CB checked before body"
+    (err? (decodeHalftoneSegment Limits.default body pd) == expected &&
+      err? (Spec.decodeHalftoneSegment Limits.default body pd.toSpec) == expected))
+  for h in List.range 256 do
+    if h / 16 % 8 < 5 then
+      f := f + (← expect s!"embedded halftone strict {h}" (embeddedHalftone 1 h .strict))
+      f := f + (← expect s!"embedded halftone lenient {h}" (embeddedHalftone 1 h .lenient))
   for v in [0x50, 0x60, 0x70, 0xF0] do
     f := f + (← expect s!"halftone combop undefined {v}"
       (err? (parseHalftoneHeader (rdr (regionBytes ++ halftoneTail (UInt8.ofNat v)))) ==

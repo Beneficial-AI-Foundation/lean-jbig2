@@ -76,11 +76,11 @@ effect. Such fields are kept raw, so the round trip needs no extra condition for
   palette segment (type 54) → `parseColourPalette` = `unsupported` (as SerenityOS; jbig2dec
   does not know the type).
 * Pattern dictionary flags (7.4.4.1.1): bits 3–7 reserved → `malformed`. HDPW = 0 or
-  HDPH = 0 → `malformed` (SerenityOS; hayro). Left to 6.5: HDMMR = 1 ⇒ HDTEMPLATE = 0.
+  HDPH = 0 → `malformed` (SerenityOS; hayro). Segment dispatch requires HDTEMPLATE = 0 with HDMMR.
 * Halftone region flags (7.4.5.1.1): all bits defined (HMMR, HTEMPLATE, HENABLESKIP, HCOMBOP 3
   bits, HDEFPIXEL); HCOMBOP 5–7 (undefined operators) → `malformed`. HGX, HGY are signed
-  32-bit; HRX, HRY are unsigned 16-bit 8.8 fixed point, kept raw. Left to 6.5: HMMR = 1 ⇒
-  HTEMPLATE = 0.
+  32-bit; HRX, HRY are unsigned 16-bit 8.8 fixed point, kept raw. Segment dispatch requires
+  HTEMPLATE = HENABLESKIP = 0 with HMMR.
 * Generic region flags (7.4.6.2): bits 5–7 reserved → `malformed`. Keep EXTTEMPLATE
   (bit 4) exactly as transmitted. Table 2 note e uses it only for arithmetic template 0.
   The AT field (7.4.6.3) occupies 0 bytes for MMR, 2 for arithmetic templates 1–3,

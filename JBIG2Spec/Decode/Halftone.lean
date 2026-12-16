@@ -61,6 +61,7 @@ private def patternsE (L : Limits) (hd : PatternDictHeader) (r : Reader) :
 /-- Pattern dictionary segment (7.4.4) including pattern count and size limits. -/
 def decodePatternDictSegment (L : Limits) (data : Reader) : Except Error PatternDictionary := do
   let (hd, r) ← parsePatternDictHeader data
+  hd.checkMMR data
   let pats ← patternsE L hd r
   pure ⟨hd, pats⟩
 
@@ -107,6 +108,9 @@ theorem decodePatternDictSegment_eq (L : Limits) (data : Reader) :
   cases parsePatternDictHeader data with
   | error => rfl
   | ok z =>
+    simp only
+    cases z.1.checkMMR data
+    · rfl
     simp only
     cases JBIG2.PatternDict.decodeRegion L z.1 z.2 <;> rfl
 
@@ -305,6 +309,7 @@ For a decoded dictionary these are the dimensions recorded in its header. -/
 def decodeHalftoneSegment (L : Limits) (data : Reader) (pd : PatternDictionary) :
     Except Error (RegionInfo × Bitmap) := do
   let (hd, r) ← parseHalftoneHeader data
+  hd.flags.checkMMR data
   let b ← checkedHalftone L hd pd r
   pure (hd.region, b)
 
@@ -351,6 +356,9 @@ theorem decodeHalftoneSegment_eq (L : Limits) (data : Reader) (pd : JBIG2.Patter
   cases parseHalftoneHeader data with
   | error => rfl
   | ok z =>
+    simp only
+    cases z.1.flags.checkMMR data
+    · rfl
     simp only
     cases JBIG2.Halftone.decodeRegion L z.1 pd.patterns z.2 <;> rfl
 
