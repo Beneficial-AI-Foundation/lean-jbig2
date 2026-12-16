@@ -1,0 +1,116 @@
+# CI (task 0.4), adapted from jpeg2000-lean@e8114f5 .github/workflows/ci.yml: same pinned
+# actions and elan pin. Gate (CLAUDE.md): lake build, lake build tests, lake exe tests, the
+# hygiene guard and its self-test; plus a Python syntax lint and the corpus fetch + verify.
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+# Cancel superseded runs for the same ref.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    # A pull request from a branch of this repository is already built by its push run;
+    # pull_request runs only for pull requests from forks.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      # Pinned: leanprover/elan tag v4.4.0 (commit 3cc76985a1becb3c03cd65c1c5007e6f186ae474).
+      ELAN_INIT_REF: 3cc76985a1becb3c03cd65c1c5007e6f186ae474
+    steps:
+      # actions/checkout v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      # Cheap checks first: no toolchain needed.
+      - name: Lint Python scripts
+        env:
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
+        run: |
+          find scripts -name '*.py' -print0 | xargs -0 -r python3 -m py_compile
+
+      - name: Hygiene scanner self-test
+        run: python3 -I scripts/hygiene.py --self-test
+
+      # actions/cache v4.2.0
+      - name: Cache elan toolchains and Lake build
+        uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57
+        with:
+          path: |
+            ~/.elan
+            .lake
+          key: lean-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.lean') }}-${{ hashFiles('**/*.lean', '!.lake/**') }}
+          restore-keys: |
+            lean-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.lean') }}-
+            lean-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install elan and the pinned toolchain
+        run: |
+          curl -sSfL "https://raw.githubusercontent.com/leanprover/elan/${ELAN_INIT_REF}/elan-init.sh" -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install "$(cat lean-toolchain)"
+          "$HOME/.elan/bin/lean" --version
+          "$HOME/.elan/bin/lake" --version
+
+      - name: Build libraries
+        run: lake build
+
+      - name: Build test executable
+        run: lake build tests
+
+      # Corpus (manifest pins size and SHA-256 of every file); fetched before the tests so
+      # corpus-backed suites run instead of skipping. Annex K verification covers the
+      # official ITU ZIP, the nested conformance ZIP and its 26 data files.
+      # actions/cache v4.2.0
+      - name: Cache corpus
+        uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57
+        with:
+          path: corpus/files
+          key: corpus-${{ hashFiles('corpus/manifest.json') }}
+
+      - name: Fetch corpus (missing files only)
+        run: python3 -I scripts/fetch-corpus.py
+
+      - name: Verify every corpus file
+        run: python3 -I scripts/fetch-corpus.py --check
+
+      # Embedded streams and globals extracted from the pdf_jbig2 PDFs (task 0.8), each checked
+      # against its SHA-256 in the manifest. Uses qpdf when present, else a pure-Python reader
+      # (which skips the one encrypted PDF).
+      - name: Extract and verify PDF-embedded streams
+        run: python3 -I scripts/extract-pdf-jbig2.py --manifest
+
+      # Reference decoder for the page / region comparisons in the tests (they skip without it).
+      - name: Install jbig2dec
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update -q && sudo apt-get install -y -q jbig2dec
+          else
+            brew install jbig2dec
+          fi
+          jbig2dec --version
+
+      # JBIG2_CORPUS=1: the decode suite walks the whole corpus (~3.5 min) instead of its
+      # default sample (task 6.8).
+      - name: Tests
+        env:
+          JBIG2_CORPUS: "1"
+        run: lake exe tests
+
+      # Source scan + axioms audit (reads the built .olean files).
+      - name: Proof hygiene guard
+        run: scripts/check-hygiene.sh
