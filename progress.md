@@ -27,7 +27,7 @@ Design document: Plan.md
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
 |---|---|---|---|---|
-| 0 | `phase-0-infra` | `origin/main` | [#1](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/1) | draft |
+| 0 | `phase-0-infra` | `origin/main` | [#1](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/1) | ready (2026-12-16) |
 | 1 | `phase-1-segments` | `phase-0-infra` | — | none |
 | 2 | `phase-2-arith` | `phase-1-segments` | — | none |
 | 3 | `phase-3-generic` | `phase-2-arith` | — | none |
@@ -53,8 +53,8 @@ Plan.md §7 row 0, §3 ground rules, §8, §12, §13 "First steps". Exit: **M0**
 | 0.6 | Corpus: `corpus/manifest.json` with one group per source of Plan §8.2 (`annex-h.jbig2` from jbig2dec; the 27 `042_*`/`amb_*` streams, base bitmaps and zips of `ArtifexSoftware/tests` `jbig2/`; jbig2dec's decoded-page checksums from `test_jbig2dec.py`; the T.88 Annex K attachment, its contents listed; SerenityOS `Tests/LibGfx/test-inputs/jbig2`; hayro-jbig2 `tests/`), a benchmark set per Plan §8.6, each file with source URL, pinned commit, SHA-256, licence, role; `scripts/fetch-corpus.py` adapted from jpeg2000-lean@e8114f5 (stdlib only, verifies every hash, `--check`); `docs/corpus.md` (sources, licences, what is committed and what is fetch-only; a source that cannot be fetched or whose licence forbids use is recorded, not silently dropped) | — | `corpus/manifest.json`, `scripts/fetch-corpus.py`, `docs/corpus.md` | new | done (2026-12-16) |
 | 0.7 | Oracles and baseline: `scripts/decode-ref.py` (runs `jbig2dec` on a file, or with `-e` on an embedded stream and its globals, to PBM; runs a second decoder of independent lineage when installed — poppler `pdfimages` for PDFs, hayro-jbig2, or PDFium through pdf.js; skips cleanly when a tool is missing; records tool versions), `scripts/bench-jbig2dec.sh` (median of N runs over the benchmark set, machine info), first numbers in `docs/performance.md` as the Plan §6 target; the choice of second oracle recorded (Plan §10 open question) | 0.6 | `scripts/decode-ref.py`, `scripts/bench-jbig2dec.sh`, `docs/performance.md` | new | done (2026-12-16) |
 | 0.8 | PDF corpus: `scripts/extract-pdf-jbig2.py` (stdlib + `qpdf` when present; for every `/JBIG2Decode` image writes the embedded stream after preceding filters, its `/JBIG2Globals` stream, and the dictionary's width, height, `/Decode`, `/ImageMask`), a `pdf_jbig2` group in the manifest from public PDFs pinned by commit (pdf.js `test/pdfs`, PDFBox, `ArtifexSoftware/tests`, pdfium_tests `third_party/jbig2`, scanned public documents; source PDFs as role `pdf-source`), `docs/corpus.md` section | 0.6 | `scripts/extract-pdf-jbig2.py`, `corpus/manifest.json`, `docs/corpus.md` | wt | done (2026-12-16) |
-| 0.9 | M0 check: CI green on the PR, `fetch-corpus.py --check` passes, baselines in `docs/performance.md` | 0.1–0.8 | — | solo | todo |
-Exit criterion checked: [ ]
+| 0.9 | M0 check: CI green on the PR, `fetch-corpus.py --check` passes, baselines in `docs/performance.md` | 0.1–0.8 | — | solo | done (2026-12-16) |
+Exit criterion checked: [x] (2026-12-16: CI run 49686235790 green on ubuntu-latest and macos-latest at 641a4b3; `fetch-corpus.py --check` 702 files verified, 0 failed; extraction check 159/160 streams + 11 globals, the encrypted PDF skipped without qpdf; baselines in `docs/performance.md`)
 
 ## Phase 1 — Containers and segments
 Plan.md §7 row 1, §3, §5.2 "Segments and pages"; T.88 7.2–7.4, Annex D. Exit: **M1**: every corpus stream parses to a segment list identical to an independent walker's; parse ∘ serialise round trip proved for segment headers and the fixed-layout data headers.
@@ -283,3 +283,5 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 1 (phase 0, PR #1): 0.1 (solo); none returned; commit "wave 1: 0.1 — Lake skeleton, CLAUDE.md, README stub"
 * 2026-12-16 — wave 2 (phase 0, PR #1): 0.2, 0.3, 0.5, 0.6; none returned (0.5 without the T.88 text — Blocked); commit "wave 2: 0.2, 0.3, 0.5, 0.6 — limits and errors, hygiene guard, standard notes, corpus"
 * 2026-12-16 — wave 3 (phase 0, PR #1): 0.4, 0.7, 0.8 (wt, merged); none returned; orchestrator wired embedded benchmark entries into `bench-jbig2dec.sh` and the extraction check into CI; commit "wave 3: 0.4, 0.7, 0.8 — CI, oracles and baseline, PDF corpus"
+* 2026-12-16 — wave 4 (phase 0, PR #1): 0.9 (solo, M0 check: CI green, corpus verified, baselines recorded); commit "wave 4: 0.9 — M0 reached"
+* 2026-12-16 — phase 0 milestone: PR #1 marked ready for review
