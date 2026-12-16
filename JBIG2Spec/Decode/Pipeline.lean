@@ -35,13 +35,13 @@ def decodeFileWith (d : Control.Payloads) (L : Limits) (bytes : ByteArray)
   checkSelection s opt.pages
   decodeStructureWith d L opt { main := bytes } s
 
-/-- Embedded organisation (D.3). Parse globals first and select the image's
-page, preserving offsets relative to the buffer of the failing segment. -/
+/-- Embedded organisation (D.3). Parse globals first, then validate both buffers
+together in segment-number order (7.1). Preserve each segment's original offsets. -/
 def decodeEmbeddedWith (d : Control.Payloads) (L : Limits) (globals : Option ByteArray)
     (data : ByteArray) (opt : DecodeOptions := {}) : Except Error Page := do
   let inp : Input := { main := data, globals := globals.getD ByteArray.empty }
   let pf ← parseEmbedded L inp
-  let s ← validate L pf opt.graph
+  let s ← validate L pf.orderEmbedded opt.graph
   let n ← embeddedPage opt s
   let pages ← decodeStructureWith d L { opt with pages := .only n } inp s
   match pages.toList with
@@ -123,7 +123,7 @@ theorem c11_embedded_of_payloads (hd : Control.PayloadsSim d) (L : Limits)
   | error => rfl
   | ok pf =>
     dsimp only
-    cases validate L pf opt.graph with
+    cases validate L pf.orderEmbedded opt.graph with
     | error => rfl
     | ok s =>
       dsimp only
