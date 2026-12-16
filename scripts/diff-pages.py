@@ -19,11 +19,12 @@ and compare.  Outcomes per stream: same hash; both fail; a known deviation (KNOW
 with its reason; when it names a stream coding the same image, our hash must equal
 jbig2dec's hash of that stream); otherwise an unexplained difference.
 
-The supported set defaults to the types decoded so far: {0, 4, 6, 7, 36, 38, 39, 40, 42, 43,
-48, 49, 50, 51, 52, 53, 62} (symbol dictionaries and text regions, task 5.6; generic regions,
+The supported set defaults to every type the decoder supports: {0, 4, 6, 7, 16, 20, 22, 23,
+36, 38, 39, 40, 42, 43, 48, 49, 50, 51, 52, 53, 62} (pattern dictionaries and halftone
+regions, task 6.5; symbol dictionaries and text regions, task 5.6; generic regions,
 intermediate included; refinement regions; page information, end of page / stripe / file,
-profiles, code tables, extension; task 4.7).
-`--types N,...` widens it as later phases add segment types.
+profiles, code tables, extension; task 4.7). Only the colour palette (54, out of scope) is
+left out. `--types N,...` adds types (for experiments).
 Embedded (PDF) streams are not compared yet: `page-dump` reads files only until task 7.1.
 
 Usage (from the repository root, stdlib only; needs `lake build page-dump` first):
@@ -47,7 +48,7 @@ FILES = os.path.join(ROOT, "corpus", "files")
 WALKER = [sys.executable, "-I", os.path.join(ROOT, "scripts", "walk-segments.py")]
 DECODE_REF = [sys.executable, "-I", os.path.join(ROOT, "scripts", "decode-ref.py")]
 FILE_GROUPS = ["jbig2dec", "artifex-tests", "serenity", "hayro-jbig2"]
-DEFAULT_TYPES = {0, 4, 6, 7, 36, 38, 39, 40, 42, 43, 48, 49, 50, 51, 52, 53, 62}
+DEFAULT_TYPES = {0, 4, 6, 7, 16, 20, 22, 23, 36, 38, 39, 40, 42, 43, 48, 49, 50, 51, 52, 53, 62}
 HASH_RE = re.compile(r"^[0-9a-f]{40}$")
 
 # File name -> (reason, stream of the same directory coding the same image or None).
@@ -76,6 +77,17 @@ LENIENT_ID = ("hayro lenient: a symbol ID >= SBNUMSYMS is malformed here (text b
 LENIENT_OOB = ("hayro lenient: a strip without its final OOB is refused here (5.1 strictness: "
                "an instance beyond SBNUMINSTANCES; jbig2dec stops at SBNUMINSTANCES); 7.4 "
                "decides")
+# Pattern dictionaries and halftone regions (task 6.5).
+HDEFPIXEL = ("jbig2dec 0.20 fills a halftone region with HDEFPIXEL = 1 with the byte 0x01 "
+             "(memset) instead of all ones (progress.md Gotchas 6.1)")
+NYI20 = ("jbig2dec 0.20 does not keep an intermediate halftone region (20): the immediate "
+         "refinement (42) referring to it fails ('failed to find reference bitmap')")
+WIDEPAT = ("jbig2dec 0.20 stores the pattern dictionary's AT pixel A1 = (-HDPW, 0) in an int8 "
+           "and refuses HDPW > 128 ('template pixel is out of field'); accepted here (6.1)")
+DEADREFS = ("T.89 striped stream: every halftone region refers to the pattern dictionary with "
+            "retention bit 0 (7.2.4), so the second region refers to a released segment "
+            "(segmentGraph deadReference; progress.md Gotchas 1.6); Tests/Decode.lean decodes "
+            "it with deadRefs := true and compares with jbig2dec; 7.4 decides the default")
 KNOWN = {
     # hayro-jbig2: every refine_* stream codes `truchet`, = jbig2dec's generic_template0
     "composite_and_xnor_refine.jbig2": (NYI36, "composite_and_xnor.jbig2"),
@@ -186,6 +198,46 @@ KNOWN = {
         ("hayro malformed: a user-table value past 32 bits; Huffman values are unbounded Int "
          "here (JBIG2/Huffman.lean), hayro refuses them, jbig2dec refuses the table "
          "(off-by-one)", None),
+    # task 6.5: pattern dictionaries and halftone regions. hayro's halftone_* streams code
+    # one of two reference images (jbig2dec decodes them from halftone.jbig2 and
+    # halftone_tiles_replace.jbig2); SerenityOS's bitmap-halftone-* code bitmap.jbig2.
+    **{n + ".jbig2": (HDEFPIXEL, other) for n, other in [
+        ("halftone_tiles_and", "halftone_tiles_replace.jbig2"),
+        ("halftone_tiles_xnor", "halftone_tiles_replace.jbig2"),
+        ("halftone_combination_operators", "halftone_tiles_replace.jbig2"),
+        ("composite_page_default_pixel_and", "composite_page_default_pixel_replace.jbig2"),
+        ("bitmap-halftone-composite", "bitmap.jbig2")]},
+    "halftone_then_refine.jbig2": (NYI20, "halftone.jbig2"),
+    "halftone_then_refine_default_pixel.jbig2": (NYI20 + "; " + HDEFPIXEL, "halftone.jbig2"),
+    "bitmap-halftone-refine.jbig2": (NYI20, "bitmap.jbig2"),
+    "halftone_pattern_width_129.jbig2": (WIDEPAT, "halftone_pattern_width_128.jbig2"),
+    "halftone_pattern_width_255.jbig2": (WIDEPAT, "halftone_pattern_width_128.jbig2"),
+    "halftone_single_pattern.jbig2":
+        ("jbig2dec 0.20 decodes one bit plane when HNUMPATS = 1 (HBPP = 0, no coded data): "
+         "'failed to read first byte ... initializing arithmetic decoder'",
+         "halftone_single_pattern_mmr.jbig2"),
+    "memory_halftone_grid.jbig2":
+        ("hayro memory: a 1024 x 1024 grid (2^20 cells <= maxGridCells 2^24) of 1 x 1 patterns "
+         "with no coded data; decoded here (the MQ decoder reads 0xFF past the end, as for "
+         "every region; Limits.tight refuses it), jbig2dec refuses an arithmetic decoder on "
+         "empty data, hayro its 48 KiB memory budget", None),
+    "lenient_gray_value_out_of_range.jbig2":
+        ("hayro lenient: a grey value > GRAYMAX is malformed here (halftone b = 3, the spec "
+         "6.1; SerenityOS and hayro strict mode agree), jbig2dec clamps it; 7.4 decides",
+         None),
+    "lenient_end_of_page_of_previous_page.jbig2":
+        ("hayro lenient: an end of page segment of an earlier page (segmentGraph); 7.4 "
+         "decides", None),
+    "lenient_page_count_mismatch.jbig2":
+        ("hayro lenient: the file header's page count differs from the pages (pageCount, "
+         "segmentGraph); 7.4 decides", None),
+    "lenient_page_without_end_of_page.jbig2":
+        ("hayro lenient: a page without its end of page segment (missingEndOfPage, "
+         "segmentGraph); 7.4 decides", None),
+    **{f"{n}-stripe.jb2": (DEADREFS, None) for n in [
+        "200-10-0", "200-10-45", "200-2-0", "200-20-0", "200-20-45", "200-3-0", "200-3-45",
+        "200-4-0", "200-4-45", "200-5-0", "200-5-45", "200-6-0", "200-6-45", "200-8-0",
+        "200-8-45"]},
 }
 
 # Streams on which jbig2dec 0.20 does not terminate (minutes of CPU, killed by the timeout):

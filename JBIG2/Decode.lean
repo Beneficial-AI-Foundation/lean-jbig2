@@ -4,9 +4,10 @@ import JBIG2.GenericSegment
 import JBIG2.RefineSegment
 import JBIG2.Huffman
 import JBIG2.TextSegment
+import JBIG2.HalftoneSegment
 
 /-!
-# The control procedure: stream → pages (Plan.md §3, §5.2 "Segments and pages", §9; T.88 7.1, clause 8; tasks 3.10, 4.7, 5.6)
+# The control procedure: stream → pages (Plan.md §3, §5.2 "Segments and pages", §9; T.88 7.1, clause 8; tasks 3.10, 4.7, 5.6, 6.5)
 
 `JBIG2.decodeFile L bytes` decodes a JBIG2 file (sequential or random-access organisation,
 T.88 Annex D.1, D.2) into its pages:
@@ -68,6 +69,16 @@ buffers of the embedded organisation.
   `decodeTextSegment` (`JBIG2/TextSegment.lean`) with the referred dictionaries and
   tables in order; an immediate result is placed with `PageState.placeRegion` (8.2 step
   5a), an intermediate one (4) stored like 36 (5b), for a refinement to refer to.
+* **Pattern dictionary** (16, 7.4.4; task 6.5): `decodePatternDictSegment`
+  (`JBIG2/HalftoneSegment.lean`); the dictionary (header and patterns) is **stored** like a
+  symbol dictionary (it may be global). It refers to nothing and needs no open page.
+* **Halftone regions** (20 intermediate, 22 immediate, 23 immediate lossless; 7.4.5; task
+  6.5): `decodeHalftoneSegment` against the patterns of the one referred pattern dictionary
+  (`referredPatterns`; `validate` requires exactly one reference, to a pattern dictionary; a
+  referred dictionary that is not stored is `malformed`, stage `segment`, `a` = the
+  segment's number, `b` = the referred number); an immediate result is placed with
+  `PageState.placeRegion` and the region's external operator (8.2 step 5a), an intermediate
+  one (20) stored like 36 (5b), for a refinement to refer to.
 * **End of stripe** (50, 7.4.10): `parseEndOfStripe`, `PageState.endOfStripe`.
 * **End of page** (49, 7.4.9): `parseEndOfPage`; the page is finished (`PageState.finish`,
   final height of a striped page of unknown height) and emitted.
@@ -76,22 +87,20 @@ buffers of the embedded organisation.
 * **Profiles** (52, 7.4.12) and **extension** (62, 7.4.14, comments 7.4.15): parsed
   (`parseProfiles`, `parseExtension`: exact lengths; a necessary unknown extension is
   `unsupported`) and otherwise ignored.
-* **Every other type** — pattern dictionary (16), halftone regions (20, 22, 23), colour
-  palette (54): `Error.unsupported`, stage
-  `segment`, offset = the segment's header start, `a` = the type code, `b` = the segment
-  number. **These are phase gaps** (the ledger's tasks 6.x add them), not decisions: Plan.md §3 rule 5 (the fast decoder
-  accepts exactly what the specification accepts) is about the fast and the spec decoder
-  of one stage, and the spec control procedure (8.1) will have the same coverage as this
-  one at each phase. (A reserved type cannot reach the pass: `validate` rejects it; it
-  takes the same branch.)
+* **Every other type** — the colour palette (54, T.88 08/2018 clause 6.8, out of scope:
+  `docs/standard.md`): `Error.unsupported`, stage `segment`, offset = the segment's header
+  start, `a` = the type code, `b` = the segment number. (A reserved type cannot reach the
+  pass: `validate` rejects it; it takes the same branch.) With task 6.5 every other type of
+  T.88 is decoded.
 * After the last node, a page still open is finished and emitted (an embedded stream has
   no end of page segment; in a file organisation `validate` requires one).
 
 ## The store of retained results (7.2.4, 8.2; `State.store`)
 
-Results that later segments may refer to — intermediate region results (4, 36, 40; later
-20), code tables (53) and symbol dictionaries (0; later pattern dictionaries) — are kept in a map from **node index** to the
-result and its page number (0 for a global segment), `State.store`:
+Results that later segments may refer to — intermediate region results (4, 20, 36, 40),
+code tables (53), symbol dictionaries (0) and pattern dictionaries (16) — are kept in a map
+from **node index** to the result and its page number (0 for a global segment),
+`State.store`:
 
 * A result is stored only when its segment's own retention bit is 1 (7.2.4: "If the retain
   bit for this segment value is 0, then no segment may refer to this segment"), or when
@@ -110,7 +119,8 @@ result and its page number (0 for a global segment), `State.store`:
   .retainedBytes`, stage `page`, offset = the segment's data start). A dictionary counts
   the packed bytes of its exported symbols and of its retained contexts
   (`SymbolDictionary.bytes`; a symbol re-exported by a later dictionary is shared but
-  counted again: an over-estimate). Code tables are not counted: each is bounded by
+  counted again: an over-estimate); a pattern dictionary the packed bytes of its patterns
+  (`PatternDictionary.bytes`). Code tables are not counted: each is bounded by
   `Limits.maxHuffmanLines` (its lookup table by 2¹² entries) and their number by
   `Limits.maxSegments`.
 
@@ -179,12 +189,14 @@ namespace Control
 
 /-- A result kept for later segments (module doc, "The store"). -/
 inductive Stored where
-  /-- An intermediate region result (36, 40): its region information and bitmap. -/
+  /-- An intermediate region result (4, 20, 36, 40): its region information and bitmap. -/
   | region (ri : RegionInfo) (b : Bitmap)
   /-- A code table (53): the table (B.2) and its lookup table. -/
   | table (t : Spec.Huffman.Table) (ft : Huffman.FastTable)
   /-- A symbol dictionary (0): its exported symbols and retained contexts. -/
   | dict (d : SymbolDictionary)
+  /-- A pattern dictionary (16): its header and patterns. -/
+  | patterns (d : PatternDictionary)
 
 /-- The bytes a stored result counts towards `Limits.maxRetainedBytes` (bitmaps and retained
 contexts; module doc). -/
@@ -192,6 +204,7 @@ def Stored.bytes : Stored → Nat
   | .region _ b => b.data.size
   | .table _ _ => 0
   | .dict d => d.bytes
+  | .patterns d => d.bytes
 
 /-- The state of the control procedure between two segments: the page currently open (its
 number and page state), the pages emitted so far, the packed bytes of those pages, and the
@@ -306,6 +319,19 @@ def referredInputs (st : State) (n : Node) : Except Error (List Referred) :=
     | some (.table _ ft) => .ok (.table ft)
     | _ => .error (Error.malformed .segment n.seg.headerStart n.number num)
 
+/-- The pattern dictionary of a halftone region node (7.4.5.2): the stored dictionary of its
+one referred node (`validate`: exactly one, a pattern dictionary). Not stored, or no
+reference: `malformed`, stage `segment`, `a` = the segment's number, `b` = the referred number
+(0 when none; as `refineReference`). -/
+def referredPatterns (st : State) (n : Node) : Except Error PatternDictionary :=
+  match n.refs with
+  | j :: _ =>
+    match st.stored? j with
+    | some (.patterns d) => .ok d
+    | _ => .error (Error.malformed .segment n.seg.headerStart n.number
+        (n.seg.header.referred.headD 0))
+  | [] => .error (Error.malformed .segment n.seg.headerStart n.number 0)
+
 /-- Releases the referred segments of `n` whose retention bit in `n`'s header is 0 (7.2.4),
 unless `deadRefs` (module doc). -/
 def releaseReferred (opt : DecodeOptions) (st : State) (n : Node) : State :=
@@ -370,6 +396,18 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
     else
       let ps ← ps.placeRegion ri b off opt.lenientOp
       pure (.cont { st with cur := some (pageOf n, ps) })
+  | .patternDict =>
+    let d ← decodePatternDictSegment L r
+    pure (.cont (← st.put L i (pageOf n) (.patterns d) (keeps opt n) off))
+  | .intermediateHalftone | .immediateHalftone | .immediateLosslessHalftone =>
+    let ps ← openPage st n
+    let pd ← referredPatterns st n
+    let (ri, b) ← decodeHalftoneSegment L r pd
+    if n.type == .intermediateHalftone then
+      pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
+    else
+      let ps ← ps.placeRegion ri b off opt.lenientOp
+      pure (.cont { st with cur := some (pageOf n, ps) })
   | .tables =>
     let (t, ft, _) ← Huffman.parseCodeTable L r
     pure (.cont (← st.put L i (pageOf n) (.table t ft) (keeps opt n) off))
@@ -418,8 +456,7 @@ def decodeStructure (L : Limits) (opt : DecodeOptions) (inp : Input) (s : Struct
 
 /-- Decodes a JBIG2 file (sequential or random-access organisation, T.88 Annex D.1, D.2):
 `parseFile`, `validate`, then the control procedure `decodeStructure` (module doc). Returns
-the pages in stream order. Segment types this phase does not decode yet are
-`unsupported` (module doc). -/
+the pages in stream order. The colour palette segment (54) is `unsupported` (module doc). -/
 def decodeFile (L : Limits) (bytes : ByteArray) (opt : DecodeOptions := {}) :
     Except Error (Array Page) := do
   let pf ← parseFile L bytes

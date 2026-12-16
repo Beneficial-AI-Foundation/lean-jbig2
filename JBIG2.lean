@@ -25,6 +25,7 @@ import JBIG2.Refine
 import JBIG2.RefineSegment
 import JBIG2.SymbolSegment
 import JBIG2.TextSegment
+import JBIG2.HalftoneSegment
 
 /-!
 # JBIG2 — the decoder (umbrella module)
