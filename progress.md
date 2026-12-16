@@ -42,7 +42,7 @@ Leave Phases 10 and 11 for a future request.
 | 5 | `phase-5-symbols-text` | `phase-4-refine-huffman` | [#6](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/6) | ready (2026-12-16) |
 | 6 | `phase-6-halftone` | `phase-5-symbols-text` | [#7](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/7) | ready (2026-12-16) |
 | 7 | `phase-7-api` | `phase-6-halftone` | [#8](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/8) | ready (2026-12-16) |
-| 8 | `phase-8-equivalence` | `phase-7-api` | [#9](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/9) | draft |
+| 8 | `phase-8-equivalence` | `phase-7-api` | [#9](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/9) | awaiting-ci |
 | 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | — | none |
 | 10 | `phase-10-speed` | `phase-9-safe-pdf` | — | none |
 | 11 | `phase-11-hardening` | `phase-10-speed` | — | none |
@@ -423,8 +423,8 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6afinal2 | Reconcile deviations and standard cross-checks with strict and lenient fixes and audit, rerun full corpus and Annex H and K checks. | 8.6afinal1 | docs/deviations-from-spec.md, docs/annex-h-audit.md, docs/annex-k-audit.md | wt | done (2026-12-16) |
 | 8.6afinal3 | Review coverage of all clauses, resolve residual claims and sign off with audited revision and evidence. | 8.6afinal2 | docs/spec-audit.md, docs/audit/ | wt | done (2026-12-16) |
 | 8.7 | `docs/verification.md` (what is proved, what is tested, what is assumed, in plain words) and the README section pointing to it | 8.5, 8.6, 8.6a | `docs/verification.md`, `README.md` | wt | done (2026-12-16) |
-| 8.8 | M8 check (axioms and specification audit) | 8.0–8.7 including 8.6a | — | solo | todo |
-Exit criterion checked: [ ]
+| 8.8 | M8 check (axioms and specification audit) | 8.0–8.7 including 8.6a | — | solo | done (2026-12-16) |
+Exit criterion checked: [x] M8 passed locally on 2026-12-16 at 7e8e43e. lake build, lake build tests, lake exe tests (37 suites), scripts/check-hygiene.sh (2028 theorem checks, S2 closure of 6177 declarations), 105 hygiene self-tests, 730 corpus files and both Annex H and K scripts passed. Direct axiom inspection of four C9 cases, c11_file and c11_embedded, four C12 cases and both S3 decoder theorems returned only propext, Classical.choice and Quot.sound. T.88 (08/2018) audit signed at dbf52eb, full corpus replay at 6667854 with no decoder or test changes since. See docs/verification.md, docs/spec-audit.md and docs/resources.md.
 
 ## Phase 9 — safe-pdf integration
 Plan.md §7 row 9, §9. Exit: **M9**: safe-pdf renders every JBIG2 image of its corpus, matches MuPDF/pdf.js within the image tolerance, no placeholder boxes for JBIG2.
@@ -732,6 +732,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 95: docs/verification.md records the actual Lean claims and trust boundary, including shared parsing, visible-pixel equality, exact diagnostics and the excluded native costs. All 59 links verified.
 
+* Wave 96: M8 verified at 7e8e43e. Both CI push jobs must pass on the submitted revision before marking PR #9 ready. Phase 9 stacks on that revision.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -872,3 +874,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 93 (phase 8, PR #9): 8.6s3c5d3 done. 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 93: prove S3 for both public decoders through success and first error".
 * 2026-12-16 — wave 94 (phase 8, PR #9): 8.6s3c5e done. 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 94: document S3 resource formulas and operational limits".
 * 2026-12-16 — wave 95 (phase 8, PR #9): 8.7 done. 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 95: publish verification guide and auditable proof boundaries".
+* 2026-12-16 — wave 96 (phase 8, PR #9): 8.8 done. 37 suites, 2028 theorem checks, closure, 730 corpus files and both annex scripts passed. None returned. Commit "wave 96: verify M8 and submit the phase for final CI".
