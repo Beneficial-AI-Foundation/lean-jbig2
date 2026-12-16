@@ -473,6 +473,21 @@ def decode (L : Limits) (w h : Nat) (r : Reader) : Except Error (Bitmap × Reade
     | .error e => .error e
     | .ok (bm, b) => .ok (bm, (skipEofb b).toReader r.stage)
 
+/-- MMR with a required EOFB immediately after the last row (T.88 6.2.6).
+Report a short marker as truncated and a wrong marker as malformed with detail 6,
+both at the byte containing the start of the marker. Align only after the marker. -/
+def decodeTerminated (L : Limits) (w h : Nat) (r : Reader) : Except Error (Bitmap × Reader) :=
+  match checkBitmapSize L w h .mmr r.pos with
+  | .error e => .error e
+  | .ok () =>
+    match decodeRows w h 0 (Bitmap.alloc w h false) #[] (BitReader.ofReader r .mmr) with
+    | .error e => .error e
+    | .ok (bm, b) =>
+      if hlen : b.bpos + 24 ≤ 8 * b.stop then
+        if peekPad b 24 == 0x001001 then .ok (bm, (advance b 24 hlen).toReader r.stage)
+        else .error (Error.malformed .mmr (b.bpos / 8) (a := 6))
+      else .error (Error.truncated .mmr (b.bpos / 8))
+
 /-! ## Checks -/
 
 #guard modeTable.entries.size == 4096 && whiteTable.entries.size == 8192 &&
