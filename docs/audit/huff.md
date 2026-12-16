@@ -6,7 +6,7 @@ interval endpoint conflicts with its own encoding. The code uses the
 encodable endpoint. The implementation also accepts some inputs outside
 the restrictions of the standard, including values beyond signed 32 bits.
 
-Reviewed 2026-12-16 at `a9a4198f9712b56ce3e0f990f1abf86d5d9ff157` throughout
+Reviewed 2026-12-16 at `a9a4198f9712b56ce3e0f990f1abf86d5d9ff157` (fixture update below)
 against the [verified ITU-T T.88 (08/2018) PDF](../standard.md#11-verified-downloads),
 SHA-256 `dff16153d2b959d78e0018bfc0a054bd4ba136b0a156021b03e4743bfa6af2d6`.
 Add 12 to printed page numbers for one-based PDF pages. Annex B is
@@ -106,16 +106,22 @@ None of these observations requires changing the standard prefix codes.
 * **Writer fixture.** [File.serUserLines and serCodeTable](../../JBIG2Encode/File.lean)
   write fields in the required order, MSB first with final zero padding.
   [parseCodeTableHeader_ser](../../JBIG2Spec/SegmentDataRoundTrip.lean)
-  covers the header. The `sampleTable` guard checks parser agreement.
-  Its last normal line begins at 23 and spans eight values, ending at 30.
-  HTHIGH is 30, so the upper line overlaps that value. Set HTHIGH to
-  **31** for a conforming example. `UserTable.chainOk` allows overshoot
-  and `fieldsOk` checks widths. Together they cannot certify B.2.3.
-  [genUserTable](../../Tests/Generated.lean) chooses HTHIGH anywhere
-  from the last base plus one through the exact boundary. Only the
-  latter satisfies B.2.3. [genTable](../../Tests/GeneratedText.lean)
-  reuses that generator. Distinguish these robustness cases from
-  conforming examples when interpreting differential results.
+  covers the header. **Fixture correction 8.6h1, 2026-12-16.** The last
+  normal line of `sampleTable` starts at 23 and covers eight values through
+  30. HTHIGH changed from 30 to **31**. The guard now checks
+  `UserTable.exactHigh` alongside parser agreement, `chainOk` and `fieldsOk`.
+  [genUserTable](../../Tests/Generated.lean) adds every normal span to
+  HTLOW. The generated file checks independently compare HTHIGH with
+  the last base plus its span, including dictionary and text references
+  from [genTable](../../Tests/GeneratedText.lean). The former sample
+  survives as a one-value overlap in [Tests/Huffman](../../Tests/Huffman.lean).
+  `Tests.Generated.checkOvershoot` separately moves HTHIGH inside a
+  random final span and checks parser agreement and both decoders.
+  These malformed examples stay out of generated differential files.
+  Reproduce with `lake exe tests` (huffman, generated, generated-text).
+  This correction covers B.2.3. The sample still has an OOB code, so
+  its use as SBHUFFDT in [Tests/Decode](../../Tests/Decode.lean) is a
+  separate selector issue under 7.4.3.1.6.
 * **Custom selectors, pp. 56, 58, 61–63.** The parsers reject reserved
   selector 2 where forbidden and reserved high bits. They do not enforce
   all conditional zero fields, for example refinement selectors when

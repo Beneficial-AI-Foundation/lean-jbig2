@@ -50,6 +50,8 @@ striping one time in four (an end of stripe at the last row). Then 1–4 of:
   (Kraft sum 1, so B.3 accepts; a degenerate tree one time in four gives codes longer than
   the 12-bit lookup width, the slow path), sometimes a normal line with `PREFLEN = 0`,
   HTPS/HTRS the smallest widths that hold the values plus random slack.
+  HTHIGH is exactly one past the last normal value (B.2.3). Separate
+  robustness checks exercise overlaps without writing them to generated files.
 
 Region sizes are `1…40 × 1…30` at `(0…w+7, 0…h+7)` (clipping exercised). Refined bitmaps
 are mutations of the reference (scattered flips, a few changed rows, or none, so TPGRON
@@ -235,9 +237,9 @@ def genUserTable : Gen UserTable := do
   let ps := min 8 (bitsFor (prefs.foldl max 0) + (← below 3))
   let rs := min 8 (bitsFor (ranges.foldl max 0) + (← below 3))
   let low ← irange (-1000) 1000
-  let sumInit : Int := ((ranges.take (n - 1)).map fun r => (2 ^ r : Int)).foldl (· + ·) 0
-  let last := ranges.getLast?.getD 0
-  let high := low + sumInit + 1 + ((← below (2 ^ last)) : Int)
+  -- Keep the draw formerly used for HTHIGH to preserve subsequent seeded choices.
+  let _ ← nextU
+  let high := ranges.foldl (fun base r => base + 2 ^ r) low
   return { header := { oob, prefixSize := ps, rangeSize := rs, low, high },
            lines := (prefs.take n).zip ranges,
            lowerPref := prefs[n]?.getD 1, upperPref := prefs[n + 1]?.getD 1,
@@ -508,6 +510,28 @@ def jbig2decAgrees (bytes : ByteArray) (pages : Array Page) : IO (Option Bool) :
   return res.map fun (code, out, err) =>
     code == 0 && (err.splitOn "FATAL").length == 1 && out == pbmFile pages
 
+/-- Robustness only. Move HTHIGH inside the final normal line, keeping the same
+line count. Check the permissive parser and both decoders on the overlapping value.
+Use a separate PRNG state so these inputs never enter the differential corpus. -/
+private def checkOvershoot (seed : UInt64) : IO Nat := do
+  let mut st := seed
+  let mut fails := 0
+  for i in [0:40] do
+    let (u, next) := genUserTable.run st
+    st := next
+    let some last := u.normals.getLast? |
+      return fails + (← expect s!"overshoot {i} missing normal line" false)
+    if last.rangeLen > 0 then
+      let (offset, next) := (below (2 ^ last.rangeLen - 1)).run st
+      st := next
+      let high := last.rangeLow + 1 + (offset : Int)
+      let bad := { u with header := { u.header with high } }
+      fails := fails + (← expect s!"overshoot {i} boundary"
+        (u.exactHigh && bad.chainOk && !bad.exactHigh && high < u.header.high))
+      if let some why := checkItem (.table bad [some high, some (u.header.high - 1)]) then
+        fails := fails + (← expect s!"overshoot {i} {why}" false)
+  return fails
+
 /-- Runs the suite; returns the number of failures. -/
 def run : IO Nat := do
   let count ← envNat "JBIG2_GENERATED_CASES" 12
@@ -517,7 +541,7 @@ def run : IO Nat := do
   let tool ← haveJbig2dec
   let mut st : UInt64 := UInt64.ofNat (seed * 0x9E3779B97F4A7C15 + 0x2545F4914F6CDD1D)
   if st == 0 then st := 1
-  let mut f := 0
+  let mut f ← checkOvershoot st
   let mut nItems := 0
   let mut nTables := 0
   let mut nRefine := 0
@@ -530,7 +554,9 @@ def run : IO Nat := do
     for it in c.items do
       nItems := nItems + 1
       match it with
-      | .table .. => nTables := nTables + 1
+      | .table u _ =>
+        nTables := nTables + 1
+        f := f + (← expect s!"generated case {i} B.2.3" u.exactHigh)
       | .refine .. => nRefine := nRefine + 1
       | _ => pure ()
       if let some why := checkItem it then

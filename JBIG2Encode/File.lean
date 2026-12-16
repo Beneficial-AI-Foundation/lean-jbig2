@@ -42,11 +42,10 @@ regions `Encode.Generic`, MMR `Encode.Mmr`, refinement `Encode.Refine`):
 HTPS bits and `RANGELEN` in HTRS bits (`RANGELOW` is implicit: the first is HTLOW, each
 next one the previous plus `2^RANGELEN`); then the lower range line's `PREFLEN`, the upper
 range line's `PREFLEN` and, when HTOOB, the OOB line's `PREFLEN`, each in HTPS bits. The
-parser reads normal lines while `CURRANGELOW < HTHIGH`, so a `UserTable` parses back to
-`toTable` exactly when its normal lines form that chain: every line but the last starts
-below HTHIGH and the last one reaches it (`UserTable.chainOk`), and every field fits its
-width (`UserTable.fieldsOk`). `UserTable.toTable` is literally the parser's
-`JBIG2.Huffman.userTable` of the header and the chained normal lines.
+parser reads normal lines while `CURRANGELOW < HTHIGH`. The writer checks can distinguish
+the parser's stopping rule (`UserTable.chainOk`), field widths (`UserTable.fieldsOk`) and
+the exact endpoint required by B.2.3 (`UserTable.exactHigh`). `UserTable.toTable` applies
+`JBIG2.Huffman.userTable` to the header and the chained normal lines.
 
 For unknown-length MMR the final one bit of EOFB prevents the padded last byte from
 overlapping the `00 00` delimiter (7.2.7). The writer assumes well-formed input records.
@@ -225,7 +224,7 @@ def toTable (u : UserTable) : Spec.Huffman.Table :=
 def data (u : UserTable) : List UInt8 :=
   serCodeTable u.header u.normals u.lowerPref u.upperPref u.oobPref
 
-/-- The normal lines form the chain the parser reads (module doc): every line but the last
+/-- The normal lines form the chain the parser reads (module doc): every line
 starts below HTHIGH and the last one ends at or past it; no lines when HTLOW ≥ HTHIGH. -/
 def chainOk (u : UserTable) : Bool :=
   let ls := u.normals
@@ -234,6 +233,13 @@ def chainOk (u : UserTable) : Bool :=
   | some l =>
     ls.all (fun x => decide (x.rangeLow < u.header.high)) &&
       decide (u.header.high ≤ l.rangeLow + 2 ^ l.rangeLen)
+
+/-- B.2.3 requires HTHIGH to be one past the final normal value. Parser agreement
+alone allows an overlapping upper range or a table without normal lines. -/
+def exactHigh (u : UserTable) : Bool :=
+  match u.normals.getLast? with
+  | none => false
+  | some l => u.header.high == l.rangeLow + 2 ^ l.rangeLen
 
 /-- Every field fits its width: HTPS and HTRS in 1–8, each `PREFLEN` below `2^HTPS`, each
 `RANGELEN` below `2^HTRS`, HTLOW and HTHIGH signed 32-bit values. -/
@@ -250,13 +256,13 @@ end UserTable
 
 /-! ## Checks -/
 
-/-- A sample user table: HTPS 3, HTRS 4, HTLOW −5, HTHIGH 30, OOB; normal lines
+/-- A sample user table: HTPS 3, HTRS 4, HTLOW −5, HTHIGH 31, OOB; normal lines
 `(2, 2) (2, 3) (3, 4) (4, 3)` cover −5 … 30. -/
 def sampleTable : UserTable :=
-  { header := { oob := true, prefixSize := 3, rangeSize := 4, low := -5, high := 30 },
+  { header := { oob := true, prefixSize := 3, rangeSize := 4, low := -5, high := 31 },
     lines := [(2, 2), (2, 3), (3, 4), (4, 3)], lowerPref := 5, upperPref := 5, oobPref := 4 }
 
-#guard sampleTable.chainOk && sampleTable.fieldsOk
+#guard sampleTable.chainOk && sampleTable.fieldsOk && sampleTable.exactHigh
 #guard sampleTable.normals.map (·.rangeLow) == [-5, -1, 7, 23]
 -- the segment data parses back to the table (B.2), and B.3 assigns it codes
 #guard match JBIG2.Huffman.parseCodeTable Limits.default
