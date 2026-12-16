@@ -73,8 +73,8 @@ jobs:
         run: lake build tests
 
       # Corpus (manifest pins size and SHA-256 of every file); fetched before the tests so
-      # corpus-backed suites run instead of skipping. Groups marked unavailable (t88-annex-k)
-      # are reported, not failed.
+      # corpus-backed suites run instead of skipping. Annex K verification covers the
+      # official ITU ZIP, the nested conformance ZIP and its 26 data files.
       # actions/cache v4.2.0
       - name: Cache corpus
         uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57

@@ -42,8 +42,11 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST = os.path.join(REPO, "corpus", "manifest.json")
 DEFAULT_ROOT = os.path.join(REPO, "corpus", "files")
 USER_AGENT = "lean-jbig2-corpus-fetch/0.1"
-ALLOWED_URL_PREFIXES = ("https://raw.githubusercontent.com/",)
-FILE_FIELDS = ("path", "url", "commit", "sha256", "size", "licence", "roles")
+GITHUB_PREFIX = "https://raw.githubusercontent.com/"
+ITU_EDITION = "T-REC-T.88-201808-I"
+ITU_URL = ("https://www.itu.int/rec/dologin_pub.asp?id=" + ITU_EDITION
+           + "%21%21SOFT-ZST-E&lang=e&type=items")
+FILE_FIELDS = ("path", "url", "sha256", "size", "licence", "roles")
 MEMBER_FIELDS = ("name", "size", "sha256")
 
 
@@ -71,6 +74,29 @@ def local_path(root, rel):
     return os.path.join(root, *safe_rel(rel))
 
 
+def allowed_url(url):
+    return url.startswith(GITHUB_PREFIX) or url == ITU_URL
+
+
+def archive_members(entry):
+    """Visit all listed members, including those in nested archives."""
+    for member in entry.get("members", []):
+        yield member
+        yield from archive_members(member)
+
+
+def selected_members(entry, parent, selected):
+    """Include every enclosing ZIP before any selected descendant."""
+    for member in entry.get("members", []):
+        path = member.get("extract_to")
+        if path is None:
+            continue
+        children = list(selected_members(member, path, selected))
+        if children or selected(path, member.get("roles", [])):
+            yield parent, member
+            yield from children
+
+
 def validate(manifest):
     """Schema check of the manifest; returns a list of problems (empty if fine)."""
     problems = []
@@ -90,14 +116,21 @@ def validate(manifest):
                     problems.append("%s: missing %s" % (where, k))
             if not str(e.get("path", "")).startswith(gname + "/"):
                 problems.append("%s: path must start with the group name" % where)
-            if not str(e.get("url", "")).startswith(ALLOWED_URL_PREFIXES):
-                problems.append("%s: URL outside %s" % (where, ", ".join(ALLOWED_URL_PREFIXES)))
-            if e.get("commit") and e["commit"] not in e.get("url", ""):
+            url = e.get("url", "")
+            if not allowed_url(url):
+                problems.append("%s: URL outside allowed sources" % where)
+            if gname == "t88-annex-k":
+                if url != ITU_URL or e.get("edition") != ITU_EDITION:
+                    problems.append("%s: expected the pinned ITU attachment" % where)
+            elif not url.startswith(GITHUB_PREFIX) or not e.get("commit") or e["commit"] not in url:
                 problems.append("%s: URL is not pinned to the entry's commit" % where)
             for r in e.get("roles", []):
                 if r not in roles:
                     problems.append("%s: unknown role %s" % (where, r))
-            for m in e.get("members", []):
+            members = list(archive_members(e))
+            for m in members:
+                if m.get("members") and "extract_to" not in m:
+                    problems.append("%s: nested archive needs extract_to" % where)
                 for k in MEMBER_FIELDS:
                     if k not in m:
                         problems.append("%s member %s: missing %s" % (where, m.get("name"), k))
@@ -107,7 +140,7 @@ def validate(manifest):
                     for r in m.get("roles", []):
                         if r not in roles:
                             problems.append("%s member %s: unknown role %s" % (where, m["name"], r))
-            for p in [e.get("path")] + [m.get("extract_to") for m in e.get("members", [])]:
+            for p in [e.get("path")] + [m.get("extract_to") for m in members]:
                 if p is None:
                     continue
                 try:
@@ -136,8 +169,8 @@ def verify(path, size, sha256):
 def download(entry, dest):
     """Download entry to dest via a temp file; returns None or an error string."""
     url = entry["url"]
-    if not url.startswith(ALLOWED_URL_PREFIXES):
-        return "URL outside %s: %s" % (", ".join(ALLOWED_URL_PREFIXES), url)
+    if not allowed_url(url):
+        return "URL outside allowed sources: %s" % url
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     tmp = dest + ".part"
     last = None
@@ -249,7 +282,7 @@ def main(argv):
             return False
         return True
 
-    # files: (group, entry) selected themselves; members: (group, entry, member) selected.
+    # files: (group, entry) selected themselves; members: (group, archive path, member) selected.
     # A selected member pulls in its archive (needed to extract it).
     files, members, unavailable = [], [], []
     for gname, g in groups.items():
@@ -260,11 +293,10 @@ def main(argv):
             continue
         for e in g["files"]:
             want = selected(e["path"], e["roles"])
-            ms = [m for m in e.get("members", [])
-                  if "extract_to" in m and selected(m["extract_to"], m.get("roles", []))]
+            ms = list(selected_members(e, e["path"], selected))
             if want or ms:
                 files.append((gname, e))
-            members.extend((gname, e, m) for m in ms)
+            members.extend((gname, parent, m) for parent, m in ms)
 
     for gname, g in unavailable:
         print("UNAVAILABLE group %s: %s (see corpus/manifest.json and docs/corpus.md)"
@@ -273,9 +305,9 @@ def main(argv):
     if args.list:
         for gname, e in files:
             print("%-18s %-34s %10d  %s" % (gname, ",".join(e["roles"]), e["size"], e["path"]))
-        for gname, e, m in members:
+        for gname, parent, m in members:
             print("%-18s %-34s %10d  %s  (from %s)" % (gname, ",".join(m.get("roles", [])), m["size"],
-                                                      m["extract_to"], os.path.basename(e["path"])))
+                                                      m["extract_to"], os.path.basename(parent)))
         print("%d files, %d archive members, %d bytes"
               % (len(files), len(members), sum(e["size"] for _, e in files) + sum(m["size"] for _, _, m in members)))
         return 0
@@ -303,7 +335,7 @@ def main(argv):
             else:
                 fetched += 1
         failed = {p for p, _ in failures}
-        for _, e, m in members:
+        for _, parent, m in members:
             dest = local_path(root, m["extract_to"])
             bad = verify(dest, m["size"], m["sha256"])
             if bad is None:
@@ -311,12 +343,13 @@ def main(argv):
             if bad != "missing":
                 print("present but wrong (%s), re-extracting: %s" % (bad, m["extract_to"]))
                 os.unlink(dest)
-            if e["path"] in failed:
-                failures.append((m["extract_to"], "archive %s not available" % e["path"]))
-                continue
-            err = extract(local_path(root, e["path"]), m, dest)
+            if parent in failed:
+                err = "archive %s not available" % parent
+            else:
+                err = extract(local_path(root, parent), m, dest)
             if err is not None:
                 failures.append((m["extract_to"], err))
+                failed.add(m["extract_to"])
             else:
                 extracted += 1
 
