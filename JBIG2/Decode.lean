@@ -171,7 +171,9 @@ from **node index** to the result and its page number (0 for a global segment),
 * **Retained memory** (Plan.md §3 rule 3): the packed bytes of the stored bitmaps are
   summed (`State.retained`); before a result is stored, the sum with it **and the open
   pages' buffers** (`State.buffered`) is checked against `Limits.maxRetainedBytes` (`limitExceeded
-  .retainedBytes`, stage `page`, offset = the segment's data start). A dictionary counts
+  .retainedBytes`, stage `page`, offset = the segment's data start). After a continued
+  step releases its references, check the sum again to cover new or grown page buffers.
+  A skipped node can only release results. A dictionary counts
   the packed bytes of its exported symbols and of its retained contexts
   (`SymbolDictionary.bytes`; a symbol re-exported by a later dictionary is shared but
   counted again: an over-estimate); a pattern dictionary the packed bytes of its patterns
@@ -643,7 +645,8 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
 /-- The pass over the nodes in stream order, `i` the index of the first (structural
 recursion on the list). After each node its referred segments are released as their
 retention bits say (`releaseReferred`). A node of a page that `opt.pages` does not select
-is skipped (not decoded), but its retention bits still release what it refers to. -/
+is skipped (not decoded), but its retention bits still release what it refers to.
+Check the combined charge after release so a growing page can replace its last input. -/
 def walkWith (stages : Stages) (L : Limits) (opt : DecodeOptions) (inp : Input) : List Node → Nat → State →
     Except Error State
   | [], _, st => .ok st
@@ -652,7 +655,11 @@ def walkWith (stages : Stages) (L : Limits) (opt : DecodeOptions) (inp : Input) 
       match step L opt inp st i n stages with
       | .error e => .error e
       | .ok (.stop st') => .ok st'
-      | .ok (.cont st') => walkWith stages L opt inp rest (i + 1) (releaseReferred opt st' n)
+      | .ok (.cont st') =>
+        let next := releaseReferred opt st' n
+        match L.check .retainedBytes (next.retained + next.buffered) .page n.seg.dataStart with
+        | .error e => .error e
+        | .ok _ => walkWith stages L opt inp rest (i + 1) next
     else walkWith stages L opt inp rest (i + 1) (releaseReferred opt st n)
 
 /-- The production pass over the nodes in stream order. -/

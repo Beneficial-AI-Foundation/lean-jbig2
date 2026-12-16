@@ -300,7 +300,8 @@ def step (d : Payloads) (L : Limits) (opt : DecodeOptions) (inp : Input) (st : S
   | t => throw (Error.unsupported .segment n.seg.headerStart t.toCode n.number)
 
 /-- Traverse nodes in stream order. A skipped node still releases references,
-while the first end-of-file segment stops traversal. -/
+while the first end-of-file segment stops traversal. Check the retained
+results and open buffers together after a continued step releases references. -/
 def walk (d : Payloads) (L : Limits) (opt : DecodeOptions) (inp : Input) : List Node → Nat → State →
     Except Error State
   | [], _, st => .ok st
@@ -309,7 +310,11 @@ def walk (d : Payloads) (L : Limits) (opt : DecodeOptions) (inp : Input) : List 
       match step d L opt inp st i n with
       | .error e => .error e
       | .ok (.stop st') => .ok st'
-      | .ok (.cont st') => walk d L opt inp rest (i + 1) (releaseReferred opt st' n)
+      | .ok (.cont st') =>
+        let next := releaseReferred opt st' n
+        match L.check .retainedBytes (next.retained + next.buffered) .page n.seg.dataStart with
+        | .error e => .error e
+        | .ok _ => walk d L opt inp rest (i + 1) next
     else walk d L opt inp rest (i + 1) (releaseReferred opt st n)
 
 end JBIG2.Spec.Control
@@ -501,7 +506,12 @@ theorem walkWith_sim {d : Spec.Control.Payloads} (hd : PayloadsSim d) (L : Limit
         | cont s =>
           have hs : s.ValidCodes := ha
           simp only [Except.map, Next.toSpec, ← toSpec_releaseReferred]
-          exact ih _ _ (hs.releaseReferred opt n)
+          let next := releaseReferred opt s n
+          rw [show next.toSpec.retained = next.retained from rfl,
+            show next.toSpec.buffered = next.buffered from rfl]
+          cases hc : L.check .retainedBytes (next.retained + next.buffered) .page n.seg.dataStart with
+          | error => rfl
+          | ok => exact ih _ _ (hs.releaseReferred opt n)
     · rw [← toSpec_releaseReferred]
       exact ih _ _ (h.releaseReferred opt n)
 
