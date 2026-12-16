@@ -23,6 +23,7 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
+* Wave 22 (2026-12-16): 5.4 (new), 5.5a (new), 5.7 (new), 6.1 (new)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
@@ -140,20 +141,22 @@ Plan.md §7 row 5, §5.2 "Symbol dictionaries and text regions"; T.88 6.4, 6.5, 
 | 5.1 | Spec text region decoder (6.4) in `Int`: strips, the delta T / first S / delta S / instance T values, symbol IDs by `IAID` or Huffman, the refinement flag and refined instances (6.4.11), placement for the four reference corners with and without transposition, the instance combination operator, default pixel | 3.1, 4.1, 4.5, 2.6 | `JBIG2Spec/Text.lean` | new | done (2026-12-16) |
 | 5.2 | Spec symbol dictionary decoder (6.5): height classes, delta height and width, direct-coded symbols, refinement and aggregate symbols (6.5.8.2, by a nested 5.1 decode; the single-instance case), Huffman collective bitmaps (6.5.9: uncompressed or MMR), export flags (6.5.10), input symbols, retained contexts | 5.1, 3.3, 3.7a | `JBIG2Spec/SymbolDict.lean` | new | done (2026-12-16) |
 | 5.3 | Fast text region decoder: the control flow of 5.1 over the fast components; every coordinate computed without wrap under a bound from `Limits`; tests fast = spec on random data | 5.1, 3.2, 4.2, 4.6a, 2.7 | `JBIG2/Text.lean`, `Tests/Text.lean` | new | done (2026-12-16) |
-| 5.4 | Fast symbol dictionary decoder: symbols shared by reference, no copies on import or export; tests fast = spec on random data | 5.2, 5.3, 3.4, 3.8a | `JBIG2/SymbolDict.lean`, `Tests/SymbolDict.lean` | new | todo |
-| 5.5 | Reference encoders for symbol dictionaries and text regions: arithmetic and Huffman, with refinement and aggregation variants, every corner, transposition and operator | 5.2, 3.5, 4.3, 4.6b | `JBIG2Encode/Text.lean`, `JBIG2Encode/SymbolDict.lean` | new | todo |
+| 5.4 | Fast symbol dictionary decoder: symbols shared by reference, no copies on import or export; tests fast = spec on random data | 5.2, 5.3, 3.4, 3.8a | `JBIG2/SymbolDict.lean`, `Tests/SymbolDict.lean` | new | doing (2026-12-16) |
+| 5.5 | Reference encoders for symbol dictionaries and text regions: arithmetic and Huffman, with refinement and aggregation variants, every corner, transposition and operator | 5.2, 3.5, 4.3, 4.6b | `JBIG2Encode/Text.lean`, `JBIG2Encode/SymbolDict.lean` | new | split (into 5.5a, 5.5b) |
+| 5.5a | Reference text region encoder (arithmetic and Huffman, refinement of instances, every corner, transposition, operator): instances → (context, decision) pairs in `JBIG2.Text`'s combined context layout / Huffman bits, and the round trip spec decode ∘ encode for the arithmetic path without refinement | 5.1, 4.3, 4.6b, 2.6 | `JBIG2Encode/Text.lean`, `JBIG2Spec/TextRoundTrip.lean` | new | doing (2026-12-16) |
+| 5.5b | Reference symbol dictionary encoder (arithmetic and Huffman, direct, refinement and aggregate symbols via 5.5a, collective bitmaps, export runs) and its round trip for the arithmetic path without refinement/aggregation | 5.2, 5.5a, 3.5 | `JBIG2Encode/SymbolDict.lean`, `JBIG2Spec/SymbolDictRoundTrip.lean` | new | todo |
 | 5.6 | Segment wiring: the variable parts of 7.4.2 and 7.4.3 (Huffman table selection incl. referred user tables in order, the symbol-ID code-length table of 7.4.3.1.7), symbol counts summed over referred dictionaries in `Nat` and checked against `Limits`, the symbol code length, context retention between dictionaries; symbol dictionary and text region segments in the control procedure | 5.3, 5.4, 4.7 | `JBIG2/SymbolSegment.lean`, `JBIG2/TextSegment.lean`, `JBIG2/Decode.lean`, `Tests/Decode.lean` | wt | todo |
-| 5.7 | C9 for text regions, arithmetic without refinement: fast = spec on every input, errors included | 5.3, 2.8a, 2.8b, 3.2 | `JBIG2Spec/TextEquiv.lean` | new | todo |
+| 5.7 | C9 for text regions, arithmetic without refinement: fast = spec on every input, errors included | 5.3, 2.8a, 2.8b, 3.2 | `JBIG2Spec/TextEquiv.lean` | new | doing (2026-12-16) |
 | 5.8 | C9 for symbol dictionaries, arithmetic without refinement or aggregation | 5.4, 3.6, 2.8a, 2.8b | `JBIG2Spec/SymbolDictEquiv.lean` | new | todo |
-| 5.9 | Generated streams: reference-encoder files covering every mode of 5.5, decoded by spec, implementation and jbig2dec; `scripts/gen-jbig2enc.py` producing generic, symbol and refinement streams from rendered pages when `jbig2` (jbig2enc) is installed, added to the differential set | 5.5, 5.6, 4.8 | `Tests/GeneratedText.lean`, `scripts/gen-jbig2enc.py` | new | todo |
-| 5.10 | M5 check | 5.1–5.9 | — | solo | todo |
+| 5.9 | Generated streams: reference-encoder files covering every mode of 5.5, decoded by spec, implementation and jbig2dec; `scripts/gen-jbig2enc.py` producing generic, symbol and refinement streams from rendered pages when `jbig2` (jbig2enc) is installed, added to the differential set | 5.5a, 5.5b, 5.6, 4.8 | `Tests/GeneratedText.lean`, `scripts/gen-jbig2enc.py` | new | todo |
+| 5.10 | M5 check | 5.1–5.4, 5.5a, 5.5b, 5.6–5.9 | — | solo | todo |
 Exit criterion checked: [ ]
 
 ## Phase 6 — Halftones
 Plan.md §7 row 6, §5.2 "Halftones"; T.88 6.6, 6.7, 7.4.4, 7.4.5, Annex C. Exit: **M6**: C10 proved; every conformance stream and the Annex H.1 example decode bit-identically to jbig2dec and to the published reference bitmaps and checksums.
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 6.1 | Specs: pattern dictionary (6.7: one generic bitmap cut into patterns), grey-scale image decoding (Annex C: Gray-coded bit planes by generic regions, arithmetic or MMR), halftone region (6.6: the grid in 8.8 fixed point, the skip mask of 6.6.5.1, pattern placement with its operator) | 3.3, 3.7a | `JBIG2Spec/PatternDict.lean`, `JBIG2Spec/GrayScale.lean`, `JBIG2Spec/Halftone.lean` | new | todo |
+| 6.1 | Specs: pattern dictionary (6.7: one generic bitmap cut into patterns), grey-scale image decoding (Annex C: Gray-coded bit planes by generic regions, arithmetic or MMR), halftone region (6.6: the grid in 8.8 fixed point, the skip mask of 6.6.5.1, pattern placement with its operator) | 3.3, 3.7a | `JBIG2Spec/PatternDict.lean`, `JBIG2Spec/GrayScale.lean`, `JBIG2Spec/Halftone.lean` | new | doing (2026-12-16) |
 | 6.2 | Fast pattern dictionary and halftone region decoders; the grid's work and the grey-scale planes bounded by `Limits` before allocation; tests fast = spec on random data | 6.1, 3.2, 3.4, 3.8a | `JBIG2/PatternDict.lean`, `JBIG2/Halftone.lean`, `Tests/Halftone.lean` | new | todo |
 | 6.3 | Reference encoders for pattern dictionaries and halftone regions | 6.1, 3.5 | `JBIG2Encode/Halftone.lean` | new | todo |
 | 6.4 | C10: fast = spec for the three procedures | 6.2, 3.6 | `JBIG2Spec/HalftoneEquiv.lean` | new | todo |
@@ -180,7 +183,7 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.1 | `JBIG2Spec.decode`: the spec control procedure and page make-up composed from the stage specs; stage-parameterised skeletons of `decodeFile` and `decodeEmbedded` equal to the real functions by `rfl`; C11 from explicit stage hypotheses | 7.2 | `JBIG2Spec/Decode.lean`, `JBIG2Spec/Equiv.lean` | new | todo |
 | 8.2 | C9 completed: the refinement, aggregation and Huffman paths of text regions and symbol dictionaries | 5.7, 5.8, 4.4, 4.6a, 4.6b, 3.8b | `JBIG2Spec/TextEquiv/`, `JBIG2Spec/SymbolDictEquiv/` | new | todo |
 | 8.3 | C11 with no hypotheses: the segment-data, structure and page make-up equivalences; 8.1's stage hypotheses discharged from C2–C10 | 8.1, 8.2, 6.4 | `JBIG2Spec/C11.lean`, `JBIG2Spec/C11/` | new | todo |
-| 8.4 | Reference encoder end to end: a page as one generic region; a page as a symbol dictionary and a text region; sequential file and embedded output | 5.5, 4.8 | `JBIG2Encode/Encode.lean`, `Tests/Encode.lean` | new | todo |
+| 8.4 | Reference encoder end to end: a page as one generic region; a page as a symbol dictionary and a text region; sequential file and embedded output | 5.5a, 5.5b, 4.8 | `JBIG2Encode/Encode.lean`, `Tests/Encode.lean` | new | todo |
 | 8.5 | C12: `decode (encode page) = page` for both encoders of 8.4 | 8.3, 8.4 | `JBIG2Spec/RoundTrip.lean` | new | todo |
 | 8.6 | S2 (totality: `#print axioms` on the public entry points, the hygiene guard, a closure audit) and S3 (allocation and work bounded by functions of `Limits` and the input length, per stage and composed; `limitExceeded` when a declared size is over) | 8.1 | `JBIG2Spec/Resources.lean`, `docs/resources.md`, `scripts/closure.lean` | new | todo |
 | 8.7 | `docs/verification.md` (what is proved, what is tested, what is assumed, in plain words) and the README section pointing to it | 8.5, 8.6 | `docs/verification.md`, `README.md` | wt | todo |
