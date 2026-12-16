@@ -1,3 +1,5 @@
+import JBIG2Spec.Equiv
+import JBIG2Spec.TextEquiv.Refinement
 import JBIG2Spec.Bitmap
 import JBIG2Spec.CombineEquiv
 import JBIG2Spec.Generic

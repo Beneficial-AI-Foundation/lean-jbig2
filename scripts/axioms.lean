@@ -1118,3 +1118,19 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Page.checkDims_ok_iff
 #print axioms JBIG2.decodeEmbedded
 #print axioms JBIG2.decodeFile
+
+-- Phase 8: conditional C11 and C9 text refinement
+#print axioms JBIG2.decodeFile_fast
+#print axioms JBIG2.decodeEmbedded_fast
+#print axioms JBIG2.c11_file_of_stages
+#print axioms JBIG2.c11_embedded_of_stages
+#print axioms JBIG2.Spec.TextEquiv.Refinement.refineParams_toSpec
+#print axioms JBIG2.Spec.TextEquiv.Refinement.instanceBitmap_sim
+#print axioms JBIG2.Spec.TextEquiv.Refinement.instanceStep_sim
+#print axioms JBIG2.Spec.TextEquiv.Refinement.startStrip_sim
+#print axioms JBIG2.Spec.TextEquiv.Refinement.stripLoop_sim
+#print axioms JBIG2.Spec.TextEquiv.Refinement.decodeLoop_sim
+#print axioms JBIG2.Spec.TextEquiv.Refinement.decodeWith_sim
+#print axioms JBIG2.Spec.TextEquiv.Refinement.decodeWith_checked
+#print axioms JBIG2.Spec.TextEquiv.Refinement.decodeWith_noLimits
+#print axioms JBIG2.Spec.TextEquiv.Refinement.decodeWith_ok

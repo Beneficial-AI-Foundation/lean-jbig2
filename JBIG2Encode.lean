@@ -1,3 +1,4 @@
+import JBIG2Encode.Encode
 import JBIG2Encode.MQ
 import JBIG2Encode.Generic
 import JBIG2Encode.Halftone

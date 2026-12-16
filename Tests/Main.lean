@@ -1,3 +1,4 @@
+import Tests.Encode
 import JBIG2
 import JBIG2Spec
 import JBIG2Encode
@@ -77,6 +78,7 @@ def suites : List Suite :=
     { name := "annexh", run := JBIG2.Tests.AnnexH.run },
     { name := "generated-halftone", run := JBIG2.Tests.GeneratedHalftone.run },
     { name := "pdf", run := JBIG2.Tests.Pdf.run },
+    { name := "encode", run := JBIG2.Tests.Encode.run },
     { name := "control", run := JBIG2.Tests.Control.run } ]
 
 end JBIG2.Tests
