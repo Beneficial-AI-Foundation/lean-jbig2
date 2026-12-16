@@ -21,12 +21,11 @@ its region segment information field (7.4.1) and its region bitmap:
      3) unless `lenient`. The reference is `b` itself with **GRREFERENCEDX/DY = the referred
      location minus this location** (0 when they agree, as the strict rule requires; with
      `lenient` the difference, as hayro `decode_into` computes it; jbig2dec always uses 0).
-   * `page p` — the segment refers to no region (types 42, 43): 7.4.7.4 refines **the part
-     of the page buffer under the region**. The reference is `pageArea p ri`: a fresh
-     `GRW × GRH` bitmap of 0s onto which the page is combined with REPLACE at `(−x, −y)`
-     — the page pixels under the region, and **0 wherever the region lies outside the page
-     buffer** (for a page of unknown height: below the rows covered so far) — with DX = DY
-     = 0. This is hayro's `page_bitmap_area` and SerenityOS's `page.bits->subbitmap(rect)`.
+   * `page p fillBelow` — the segment refers to no region (types 42, 43). Under 7.4.7.4
+     and 8.2 steps 2–3 and 5c, the reference is the current page under the region,
+     with DX = DY = 0. For unknown height, rows beyond the allocated buffer still have
+     the page default within the page width. For known height, fill beyond the bottom
+     is zero. Pixels beyond the right edge are always zero.
      jbig2dec 0.20 refines against the **whole** page with DX = DY = 0, i.e. pixel `(i, j)`
      of the region is predicted from page pixel `(i, j)`, not `(x + i, y + j)` — equal only
      for a region at `(0, 0)` (Gotchas 4.2: the whole page with DX = −x does not reproduce
@@ -47,8 +46,8 @@ The caller places an immediate result on the page with the region's operator (8.
 Errors are data (Plan.md §3 rule 6). Termination: no recursion here; the decoders are
 structurally recursive.
 
-**Source caveat.** No text of T.88 has been read in this project (`docs/standard.md` §1).
-The rules come from SerenityOS `JBIG2Loader.cpp` (`decode_generic_refinement_region`, which
+For the page default see T.88 (08/2018) 7.4.8.5 and 8.2.
+Other sources include SerenityOS `JBIG2Loader.cpp` (`decode_generic_refinement_region`, which
 quotes 7.4.7.4–7.4.7.5), jbig2dec `jbig2_refinement.c` (`jbig2_refinement_region`) and
 hayro-jbig2 `lib.rs` (`page_bitmap_area`) / `decode/generic_refinement.rs` (`decode_into`)
 at the commits pinned in `docs/standard.md` §1.2, read only, nothing copied.
@@ -61,14 +60,19 @@ inductive RefineReference where
   /-- The stored result of the referred intermediate region segment: its region
   information and its bitmap. -/
   | region (ri : RegionInfo) (b : Bitmap)
-  /-- No region is referred to: the page buffer (the area under the region is refined). -/
-  | page (p : Bitmap)
+  /-- The current page buffer and the initial value of unallocated rows within its width. -/
+  | page (p : Bitmap) (fillBelow : Bool := false)
 
-/-- The part of the page buffer `p` under the region `ri`: a `ri.width × ri.height` bitmap
-whose pixel `(i, j)` is page pixel `(ri.x + i, ri.y + j)` inside the page buffer and 0
-outside it (module doc). Unchecked: the caller checks the size against `Limits` first. -/
-def pageArea (p : Bitmap) (ri : RegionInfo) : Bitmap :=
-  (Bitmap.alloc ri.width ri.height false).combine p (-(ri.x : Int)) (-(ri.y : Int)) .replace
+/-- Crop the page for refinement. The caller checks the region size first. Only a
+region crossing the right edge on a default-one page needs a clipped fill. Both allocations
+fit the region regardless of the page offsets. Existing page pixels replace the fill. -/
+def pageArea (p : Bitmap) (ri : RegionInfo) (fillBelow : Bool := false) : Bitmap :=
+  let base :=
+    if fillBelow && p.width < ri.x + ri.width then
+      let w := min ri.width (p.width - ri.x)
+      (Bitmap.alloc ri.width ri.height false).combine (Bitmap.alloc w ri.height true) 0 0 .replace
+    else Bitmap.alloc ri.width ri.height fillBelow
+  base.combine p (-(ri.x : Int)) (-(ri.y : Int)) .replace
 
 /-- The first field in which the referred region's information `ref` differs from the
 refining segment's `ri` (0 width, 1 height, 2 x, 3 y, 4 operator), if any (7.4.7.5). -/
@@ -95,11 +99,11 @@ def decodeRefineSegment (L : Limits) (data : Reader) (ref : RefineReference)
         if lenient then pure (b, (rri.x : Int) - ri.x, (rri.y : Int) - ri.y)
         else throw (Error.malformed .refine data.pos k 3)
       | none => pure (b, (0 : Int), (0 : Int))
-    | .page p => do
+    | .page p fillBelow => do
       if ri.op ≠ .replace && !lenient then
         throw (Error.malformed .refine data.pos ri.op.toNat 2)
       checkBitmapSize L ri.width ri.height .refine data.pos
-      pure (pageArea p ri, (0 : Int), (0 : Int))
+      pure (pageArea p ri fillBelow, (0 : Int), (0 : Int))
   let (b, _) ← Refine.decodeRegion L hdr reference dx dy r
   pure (ri, b)
 

@@ -48,9 +48,10 @@ def updatePage (L : Limits) (st : State) (n : Node) (ps : PageState) (offset : N
   pure next
 
 /-- Use the first referred region, or the page buffer for a refinement without references. -/
-def refineReference (st : State) (n : Node) (page : Bitmap) : Except Error RefineReference :=
+def refineReference (st : State) (n : Node) (page : Bitmap) (fillBelow : Bool := false) :
+    Except Error RefineReference :=
   match n.refs with
-  | [] => .ok (.page page)
+  | [] => .ok (.page page fillBelow)
   | j :: _ =>
     match st.stored? j with
     | some (.region ri b) => .ok (.region ri b)
@@ -128,9 +129,10 @@ theorem toSpec_updatePage (L : Limits) (st : State) (n : Node) (ps : PageState) 
   cases L.check .decodedBytes (next.decoded + next.buffered) .page offset <;> rfl
 
 /-- Refinement selects the same page or region, or fails on the same reference. -/
-theorem toSpec_refineReference (st : State) (n : Node) (page : Bitmap) :
-    (refineReference st n page).map RefineReference.toSpec =
-      Spec.Control.refineReference st.toSpec n page.toSpec := by
+theorem toSpec_refineReference (st : State) (n : Node) (page : Bitmap)
+    (fillBelow : Bool := false) :
+    (refineReference st n page fillBelow).map RefineReference.toSpec =
+      Spec.Control.refineReference st.toSpec n page.toSpec fillBelow := by
   unfold refineReference Spec.Control.refineReference
   cases n.refs with
   | nil => rfl
