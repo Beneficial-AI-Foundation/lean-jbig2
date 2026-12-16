@@ -92,9 +92,8 @@ None of these observations requires changing the standard prefix codes.
   B.1 prefix `111` followed by 32 ones yields 4295033103. The low-level
   encoder explicitly permits this in a guard. On the lower side B.15
   prefix `1111110` with 32 ones yields −4294967320. These are extensions
-  outside the stated domain. Decoder acceptance is a policy choice.
-  Restrict values to signed 32 bits when generating conforming Huffman data.
-  Review the encoder precondition separately from C4 inversion.
+  outside the stated domain. Keep exact arithmetic for recovery in both
+  modes and for C4 inversion. Callers must restrict generated data as below.
 * **Table boundaries, B.2 step 5 and B.2.2–3, pp. 93–94.** The printed
   test follows the line read. Lean checks before each read, so HTLOW ≥
   HTHIGH means no normal lines. Such bounds cannot describe a first and
@@ -121,7 +120,8 @@ None of these observations requires changing the standard prefix codes.
   Reproduce with `lake exe tests` (huffman, generated, generated-text).
   This correction covers B.2.3. The sample still has an OOB code, so
   its use as SBHUFFDT in [Tests/Decode](../../Tests/Decode.lean) is a
-  separate selector issue under 7.4.3.1.6.
+  malformed compatibility test under 7.4.3.1.6. The conforming DT variant
+  in `Tests.Selectors` removes the OOB flag and line.
 * **Custom selectors, pp. 56, 58, 61–63.** The parsers reject reserved
   selector 2 where forbidden and reserved high bits. They do not enforce
   all conditional zero fields, for example refinement selectors when
@@ -131,8 +131,9 @@ None of these observations requires changing the standard prefix codes.
   selectors must lack that capability. Selection does not check these
   conditions. An OOB line with prefix length zero gives no usable OOB
   code even when HTOOB is set. Decoding still checks actual values and
-  rejects OOB when a number is required. Review exact counts and active
-  OOB codes as validation policy.
+  rejects OOB when a number is required. Retain these early failures
+  and the tolerance of surplus references and unused codes under 6.1.
+  Neither preset certifies that an accepted table is valid for its slot.
 * **Invalid prefixes and insufficient data.** Three length-one entries
   oversubscribe the tree and cause `malformed` with details 53 and 7
   in `parseCodeTable`. A padded match requiring unavailable bits or an
@@ -140,6 +141,72 @@ None of these observations requires changing the standard prefix codes.
   `malformed`, including when padding finds no candidate.
   `Tests/Huffman.lean` covers incomplete trees, truncation, 255-bit
   prefixes and lower-range offsets.
+
+## Conforming callers and regression evidence (8.6h2c)
+
+* For numeric Huffman fields use the intersection of **−2147483648 to
+  2147483647**, the field domain and a line with an assigned code.
+  A normal or upper line adds an unsigned offset to its base. A lower
+  line subtracts it. Require 0 ≤ offset < 2^RANGELEN. For B.1 upper
+  the signed maximum uses offset 2147417839, for B.15 lower the signed
+  minimum uses 2147483623. `signed` in
+  [FieldPolicy](../../Tests/FieldPolicy.lean) compares explicit bits,
+  both decoded values and consumption (35 or 39 bits) at these endpoints,
+  one beyond each and at all-one offsets. Another step beyond the latter
+  fails to encode. A successful low-level encode proves representability
+  only. No narrowing, saturation or extra C4 premise is needed.
+* [Dictionary](symbol.md) Table 15 requires signed 32-bit HCDH and DW,
+  unsigned 32-bit heights, widths, total width, indices and counts.
+  REFAGGNINST must select a case (one or more), EXRUNLENGTH may be zero
+  but cannot pass the remaining export flags. BMSIZE zero selects raw
+  rows, positive sizes count MMR bytes. Refinement sizes count the actual
+  compressed bytes. Apply the B.2 bound to each Huffman-coded number
+  even when the destination is unsigned. See [text](text.md) for
+  Table 11 and the distinct raw-bit and arithmetic paths.
+* For a serialized user table require `UserTable.fieldsOk` (HTPS and
+  HTRS in 1…8, lengths fitting those widths, signed 32-bit endpoints),
+  `chainOk`, `exactHigh` (hence at least one normal line), and successful
+  B.3 assignment. A zero PREFLEN contributes no code. Supply exactly
+  one table reference per custom selector in DH, DW, BMSIZE, AGGINST
+  order or FS, DS, DT, RDW, RDH, RDX, RDY, RSIZE order, skipping
+  dictionary references. Set HTOOB and assign a nonzero OOB prefix
+  for DW and DS. Omit the flag and line elsewhere (B.2.1, 7.4.2.1.6,
+  7.4.3.1.6). Respect the conditional zero selectors even if unused.
+
+Run `lake exe tests` and check the `selectors` and `field-policy` results.
+[Selectors](../../Tests/Selectors.lean) checks all 128 variants of the
+seven unused final bits (ignored per 7.1). Flipping the preceding bit
+changes OOB PREFLEN from 2 to 3. With two leading bytes, incomplete
+normal and OOB fields truncate at byte 12. Three lines exceed a limit
+of two, and fit a limit of three. Its direct selector tests tag every
+slot, truncate each list and swap OOB capabilities. Direct surplus
+tests bypass graph caps. The public tests stay within them.
+
+The 23 public files compare both decoders in both presets against pixels
+or exact errors. DS and DT bind in reference order `[1,3,0]` across
+dictionary 3, DH and DW in order `[1,0]`. Missing DT or DW gives detail
+20, decoding OOB as DT or DH gives detail 1. In the tagged table,
+removing or disabling OOB leaves prefix `11` unmatched after 17 DS-path
+or 39 DW-path bits. The respective Huffman errors are at text data +45
+or dictionary data +14. Surplus references, extra table bytes and
+the overlapping upper range retain the expected image.
+
+**Generator evidence.** [GeneratedText](../../Tests/GeneratedText.lean)
+can choose inactive selectors. After `lake build tests`, run this with
+`lake env lean --stdin` at revision `2306993`.
+
+```lean
+import Tests.GeneratedText
+open JBIG2.Tests.GeneratedText
+#eval ((genDict [] true false).run' 0).map fun d => (d.hd.flags.huffAggInst, d.users.length)
+#eval ((genText [⟨1,1,[[true]]⟩] 32 32 .or true).run' 1).map fun t =>
+  (t.hd.flags.refine,t.hd.huffFlags.map (·.rdw), t.users.length)
+```
+
+Results `some (true, 4)` and `some (false, some 3, 1)` expose custom
+AGGINST without SDREFAGG and custom RDW without SBREFINE. Keep such
+cases as stress tests. A conforming generator must also omit the
+corresponding references when clearing these selectors.
 
 ## Reproduce the row comparison
 
@@ -200,7 +267,7 @@ PY
 ```
 
 The table comparison and example replays were independent calculations.
-I inspected Lean proofs, guards and tests without rerunning the Lean suite.
+The 8.6h2c review also ran the default Lean suite successfully.
 The worked examples illustrate the procedures. The encoder construction
 example on pp. 65–68 does not prescribe a unique way to choose lengths.
 No Annex B table or procedure is excluded. Bitmap payloads, MMR and

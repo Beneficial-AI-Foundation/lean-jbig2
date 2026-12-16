@@ -21,7 +21,10 @@ With `n = RANGELEN` of the line, a line codes `v` with offset `HTOFFSET = o < 2^
 * the **OOB** line codes no value; it codes OOB.
 
 A value beyond an upper or lower line's 32-bit offset has no code (the decoder could never
-return it).
+return it). These are representability bounds. To produce conforming T.88 data, intersect
+them with the signed range −2³¹ … 2³¹−1 (B.2) and the individual field restrictions. Use OOB
+only where the procedure calls for it. C4 also covers successful codes outside that domain.
+See `docs/audit/huff.md` for the caller requirements.
 
 ## Encoding (`encode`)
 
