@@ -23,6 +23,7 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
+* Wave 20 (2026-12-16): 4.8 (new), 5.2 (new), 5.3 (new)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
@@ -129,7 +130,7 @@ Plan.md §7 row 4, §5.2; T.88 6.3, 7.4.7, Annex B. Exit: **M4**: C4 and C8 prov
 | 4.6a | Fast Huffman decoder (lookup table with a proof field, over the bit reader), user code table segments (code table data per B.2: HTPS/HTRS-bit lines, lower/upper/OOB lines, under `Limits.maxHuffmanLines`, built with B.3), and C4 first half: fast = spec on every input | 4.5 | `JBIG2/Huffman.lean`, `JBIG2Spec/HuffmanEquiv.lean`, `Tests/Huffman.lean` | new | done (2026-12-16) |
 | 4.6b | Huffman mirror encoder (value → code bits + range bits, OOB) for any table B.3 accepts, and C4 second half: spec decode inverts encode for every value a table can code | 4.5 | `JBIG2Encode/Huffman.lean`, `JBIG2Spec/HuffmanRoundTrip.lean` | new | done (2026-12-16) |
 | 4.7 | Segment wiring: generic refinement region segments (7.4.7: refine a referred intermediate region, or the page area when no region is referred), intermediate generic regions, code table segments, the store of intermediate regions with retention, in the control procedure | 4.2, 4.6a, 3.10 | `JBIG2/RefineSegment.lean`, `JBIG2/Decode.lean`, `JBIG2/Page.lean`, `Tests/Decode.lean` | wt | done (2026-12-16) |
-| 4.8 | Generated streams: a file writer for the reference encoder (segments + sequential file, on 1.7) and a suite that writes random refinement and Huffman-table streams, decodes them with spec and implementation, and through `scripts/diff-generated.py` with jbig2dec when installed | 4.3, 4.6a, 4.6b, 4.7, 1.7a, 1.7b | `JBIG2Encode/File.lean`, `Tests/Generated.lean`, `scripts/diff-generated.py` | new | todo |
+| 4.8 | Generated streams: a file writer for the reference encoder (segments + sequential file, on 1.7) and a suite that writes random refinement and Huffman-table streams, decodes them with spec and implementation, and through `scripts/diff-generated.py` with jbig2dec when installed | 4.3, 4.6a, 4.6b, 4.7, 1.7a, 1.7b | `JBIG2Encode/File.lean`, `Tests/Generated.lean`, `scripts/diff-generated.py` | new | doing (2026-12-16) |
 | 4.9 | M4 check | 4.1–4.5, 4.5b, 4.6a, 4.6b, 4.7, 4.8 | — | solo | todo |
 Exit criterion checked: [ ]
 
@@ -138,8 +139,8 @@ Plan.md §7 row 5, §5.2 "Symbol dictionaries and text regions"; T.88 6.4, 6.5, 
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
 | 5.1 | Spec text region decoder (6.4) in `Int`: strips, the delta T / first S / delta S / instance T values, symbol IDs by `IAID` or Huffman, the refinement flag and refined instances (6.4.11), placement for the four reference corners with and without transposition, the instance combination operator, default pixel | 3.1, 4.1, 4.5, 2.6 | `JBIG2Spec/Text.lean` | new | done (2026-12-16) |
-| 5.2 | Spec symbol dictionary decoder (6.5): height classes, delta height and width, direct-coded symbols, refinement and aggregate symbols (6.5.8.2, by a nested 5.1 decode; the single-instance case), Huffman collective bitmaps (6.5.9: uncompressed or MMR), export flags (6.5.10), input symbols, retained contexts | 5.1, 3.3, 3.7a | `JBIG2Spec/SymbolDict.lean` | new | todo |
-| 5.3 | Fast text region decoder: the control flow of 5.1 over the fast components; every coordinate computed without wrap under a bound from `Limits`; tests fast = spec on random data | 5.1, 3.2, 4.2, 4.6a, 2.7 | `JBIG2/Text.lean`, `Tests/Text.lean` | new | todo |
+| 5.2 | Spec symbol dictionary decoder (6.5): height classes, delta height and width, direct-coded symbols, refinement and aggregate symbols (6.5.8.2, by a nested 5.1 decode; the single-instance case), Huffman collective bitmaps (6.5.9: uncompressed or MMR), export flags (6.5.10), input symbols, retained contexts | 5.1, 3.3, 3.7a | `JBIG2Spec/SymbolDict.lean` | new | doing (2026-12-16) |
+| 5.3 | Fast text region decoder: the control flow of 5.1 over the fast components; every coordinate computed without wrap under a bound from `Limits`; tests fast = spec on random data | 5.1, 3.2, 4.2, 4.6a, 2.7 | `JBIG2/Text.lean`, `Tests/Text.lean` | new | doing (2026-12-16) |
 | 5.4 | Fast symbol dictionary decoder: symbols shared by reference, no copies on import or export; tests fast = spec on random data | 5.2, 5.3, 3.4, 3.8a | `JBIG2/SymbolDict.lean`, `Tests/SymbolDict.lean` | new | todo |
 | 5.5 | Reference encoders for symbol dictionaries and text regions: arithmetic and Huffman, with refinement and aggregation variants, every corner, transposition and operator | 5.2, 3.5, 4.3, 4.6b | `JBIG2Encode/Text.lean`, `JBIG2Encode/SymbolDict.lean` | new | todo |
 | 5.6 | Segment wiring: the variable parts of 7.4.2 and 7.4.3 (Huffman table selection incl. referred user tables in order, the symbol-ID code-length table of 7.4.3.1.7), symbol counts summed over referred dictionaries in `Nat` and checked against `Limits`, the symbol code length, context retention between dictionaries; symbol dictionary and text region segments in the control procedure | 5.3, 5.4, 4.7 | `JBIG2/SymbolSegment.lean`, `JBIG2/TextSegment.lean`, `JBIG2/Decode.lean`, `Tests/Decode.lean` | wt | todo |
