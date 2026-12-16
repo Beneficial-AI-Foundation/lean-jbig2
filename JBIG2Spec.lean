@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Stored
+import JBIG2Spec.Resources.Buffers
 import JBIG2Spec.Resources.Symbols
 import JBIG2Spec.Resources.Store
 import JBIG2Spec.Resources.Dictionary
