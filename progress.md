@@ -311,8 +311,8 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6s3b9b | Meter exportLoop and finish including select sizes, malformed paths and retained output shape and lengths, for dictionary sources charging each IAEX call separately. | 8.6x3, 8.6x4 | JBIG2Spec/Resources/Export.lean | new | done (2026-12-16) |
 | 8.6s3b9c | Compose Text.stripLoop and decodeWith including start, instances, count guard and failure paths. | 8.6s3b9a | JBIG2Spec/Resources/TextLoop.lean | new | done (2026-12-16) |
 | 8.6s3b9d | Discharge text back-end contracts and entropy bounds for both coders including Huffman refinement slice, retained contexts and tables. | 8.6s3b9a, 8.6s3b5 | JBIG2Spec/Resources/TextSources.lean | new | done (2026-12-16) |
-| 8.6s3b9e | Compose concrete text region wrappers and guards, including code lengths, arbitrary partial input and context allocation. | 8.6s3b9c, 8.6s3b9d | JBIG2Spec/Resources/Text.lean | new | todo |
-| 8.6s3b9f | Bound raw and MMR collective decoding, splitting and failures including empty classes. | 8.6x, 8.6s3b4 | JBIG2Spec/Resources/Collective.lean | new | todo |
+| 8.6s3b9e | Compose concrete text region wrappers and guards, including code lengths, arbitrary partial input and context allocation. | 8.6s3b9c, 8.6s3b9d | JBIG2Spec/Resources/Text.lean | new | done (2026-12-16) |
+| 8.6s3b9f | Bound raw and MMR collective decoding, splitting and failures including empty classes. | 8.6x, 8.6s3b4 | JBIG2Spec/Resources/Collective.lean | new | done (2026-12-16) |
 | 8.6s3b9g | Bound dictionary symbol steps, single refinement, direct and aggregate text and width and height loops including work guards. Split first. | 8.6s3b9e, 8.6s3b9f | JBIG2Spec/Resources/Dictionary.lean | new | todo |
 | 8.6s3b9h | Compose dictionaries and text including selection, contexts, segment wrappers, symbol count limits. Split first. | 8.6s3b9b, 8.6s3b9g | JBIG2Spec/Resources/Symbols.lean | new | todo |
 | 8.6s3c | Compose stage bounds for pages, live and decoded bytes, all paths of the decoder with input-length and limits. Address rejection and state transitions. Split first. | 8.6s3b | JBIG2Spec/Resources.lean, docs/resources.md | new | todo |
@@ -370,7 +370,7 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6o3b | Build embedded regression suite for 90-byte image, late references and interleaved globals in docs/audit/file.md. Check both modes, both APIs, ordered and shuffled, including error offsets and duplicates. | 8.6o3a | Tests/EmbeddedOrder.lean | new | done (2026-12-16) |
 | 8.6o3c | Verify PDF corpus and audit results incl both reordered files, update API and stale descriptions on globals, EOP and EOF. | 8.6o3b | docs/api.md, docs/audit/file.md, docs/audit/syntax.md, JBIG2/Structure.lean | wt | done (2026-12-16) |
 | 8.6o4 | Resolve graph policy findings from syntax.md including duplicate references within header, deferred retention, page association, profiles, noncanonical lengths and padding, EOF and abandoned references. Test any valid-input defects, document restrictions and invalid-stream policy. Split first. | 8.6asyntax, 8.6afile, 8.6aprofile | structure checks and tests, docs/audit/syntax.md | wt | split (into 8.6o4a, 8.6o4b, 8.6o4c) |
-| 8.6o4a | Check duplicate target liveness at segment entry, apply clears after all references while preserving order and multiplicity, test both modes and preserve proofs. | 8.6asyntax | JBIG2/Structure.lean, JBIG2Spec/Resources/GraphStep.lean, Tests/Structure.lean and dependent proofs | wt | todo |
+| 8.6o4a | Check duplicate target liveness at segment entry, apply clears after all references while preserving order and multiplicity, test both modes and preserve proofs. | 8.6asyntax | JBIG2/Structure.lean, JBIG2Spec/Resources/GraphStep.lean, Tests/Structure.lean and dependent proofs | wt | done (2026-12-16) |
 | 8.6o4b | Test deferred retention, page association, profiles, lengths, padding, EOF and abandoned references under both policies. Identify valid-input bugs. | 8.6asyntax, 8.6afile, 8.6aprofile | Tests/GraphPolicy.lean | new | done (2026-12-16) |
 | 8.6o4c | Resolve any defects, document graph policies with evidence. | 8.6o4a, 8.6o4b | docs/audit/syntax.md, docs/audit/file.md, affected modules | wt | todo |
 | 8.6p1 | Address accepted invalid page flags, stripes, intermediate operators and page ordering in page.md. Verify tests and state strict and lenient dispositions under 6.1. | 8.6apage | docs/audit/page.md, Tests/Page.lean | wt | todo |
@@ -652,6 +652,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 77: All 31 MMR flags 01. Against 1101ef1 Hayro malformed dictionary diagnostics (offset/a/b) for reused_contexts_of_another_template changed 78/0/22 to malformed 66/0/9, empty_height_classes 75/0/7 to work 77/1026/1025 and empty_export_runs 102/0/9 to work 102/1029/1028. TextSources establishes both contracts with context size invariants.
 
+* Wave 78: Validate all uses against the incoming dead set before applying clears. Two traversals fit graphStepWork. Even a width-zero MMR collective consumes a mode per successful row, limiting row work by remaining bits.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -774,3 +776,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 75 (phase 8, PR #9): 8.6x3 8.6x4 8.6h2b done. 37 suites, 1640 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 75: consume the zero-total export run and check dictionary and field boundaries".
 * 2026-12-16 — wave 76 (phase 8, PR #9): 8.6x5 8.6s3b9a 8.6s3b9b done. 37 suites, 1655 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 76: reconcile dictionary audit and bound export and text instance operations".
 * 2026-12-16 — wave 77 (phase 8, PR #9): 8.6m3d 8.6s3b9c 8.6s3b9d done. 37 suites, full corpus 374 standalone and 160 embedded (0 unexplained), 1682 theorem checks, closure and 730 files passed. None returned. Commit "wave 77: verify MMR corpus flags and bound text loops and sources".
+* 2026-12-16 — wave 78 (phase 8, PR #9): 8.6o4a 8.6s3b9e 8.6s3b9f done. 37 suites, 1703 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 78: defer duplicate target releases and bound text and collective decoding".

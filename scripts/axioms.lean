@@ -1905,3 +1905,26 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.huffText_contract
 #print axioms JBIG2.Resources.FastBound.cells
 #print axioms JBIG2.Resources.TextTables.storage
+
+-- Wave 78
+#print axioms JBIG2.Resources.TextRegionBound.reject
+#print axioms JBIG2.Resources.TextRegionBound.run
+#print axioms JBIG2.Resources.text_code_error
+#print axioms JBIG2.Resources.meterTextRegion_eq
+#print axioms JBIG2.Resources.meterTextRegion_bounds
+#print axioms JBIG2.Resources.meterTextHuffman_eq
+#print axioms JBIG2.Resources.meterTextHuffman_bounds
+#print axioms JBIG2.Resources.text_strips
+#print axioms JBIG2.Resources.text_guard_reject
+#print axioms JBIG2.Resources.text_code_reject
+#print axioms JBIG2.Resources.text_region_ok
+#print axioms JBIG2.Resources.text_huffman_ok
+#print axioms JBIG2.Resources.collective_rows
+#print axioms JBIG2.Resources.collective_packed
+#print axioms JBIG2.Resources.collective_raw
+#print axioms JBIG2.Resources.collective_body
+#print axioms JBIG2.Resources.huffCollective_bound
+#print axioms JBIG2.Resources.columns_work
+#print axioms JBIG2.Resources.splitColumns_bound
+#print axioms JBIG2.Resources.collectiveClass_bound
+#print axioms JBIG2.Resources.collective_changes

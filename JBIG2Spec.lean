@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Text
+import JBIG2Spec.Resources.Collective
 import JBIG2Spec.Resources.TextLoop
 import JBIG2Spec.Resources.TextSources
 import JBIG2Spec.Resources.Export
