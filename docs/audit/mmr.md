@@ -3,8 +3,8 @@
 **Mandatory markers and MMR flag checks are corrected.** The mode and
 run tables match T.6. Every MMR block in the printed H.1 example ends
 at the expected offset. The reference file writer includes mandatory
-EOFB for unknown-length MMR (8.6m1). Padding and invalid row handling
-remain under review in 8.6m4b.
+EOFB for unknown-length MMR (8.6m1). The [padding and row review](#padding-and-row-policy)
+found no further valid-stream defect in the cases checked.
 
 Initial audit on 2026-12-16 at `118fd4ee7f015b49d922284619216ebc555ac477`.
 Writer regression rechecked with the 8.6m1 fix on base `d30e239`.
@@ -88,19 +88,70 @@ The following byte was outside each slice.
    All four forms `01 09 11 19` decode. See the [generic](bitmap.md#exttemplate-findings)
    and [halftone](pattern.md#findings-and-boundaries) audits for the
    distinction between raw syntax and dispatch.
-4. **Padding and invalid rows.** Raw collective row padding must be zero
-   (6.5.9 step 3). A 1×1 raw byte `7F` succeeds as white at bit 8. T.6
-   specifies zero padding after EOFB. Lean skips alignment bits without
-   checking them. The writer emits zeros. The decoders also tolerate
-   noncanonical make-up sequences, clamp horizontal overruns and substitute
-   b1 for out-of-range vertical targets (`readRun`, `horizontalStep`,
-   `vTarget`). They reject invalid prefixes and truncated rows. The width-zero
-   case consumes one mode per row in this model. T.6 gives no explicit
-   zero-width row convention.
+4. **Padding and invalid rows.** Keep identical behavior in both presets.
+   The decoder ignores unused final bits, tolerates nonzero internal fill
+   and rejects missing required markers. The following checks separate
+   these cases from damaged row codes.
 
-Strict and lenient decoding share these checks. [Padding tests](../../Tests/Padding.lean)
-exercise finding 4 in both presets. Its policy review must also account for
-the unused final bits in 7.1. The equivalence proofs cover current behaviour.
+## Padding and row policy
+
+T.88 7.1 p. 48 places two obligations on unused bits in the **final byte
+of a segment**. The writer must zero them and the reader must ignore
+them. Both options follow that reader rule. A table lookup can fetch a
+whole byte or a larger window. Only the matched code length counts toward
+the cursor. `readCode_rel` relates this lookup to prefix decoding, and
+`skipEofb` requires at least 24 available bits to consume an optional
+marker. Neither acceptance nor pixels may depend on an unused suffix.
+
+For malformed data, 6.1 p. 13 leaves the response to the decoder. Keep
+recovery when alignment or the declared byte count already gives the next
+field boundary. Require a complete correct EOFB wherever it establishes
+the end of the coded rows under 6.2.6 p. 20. T.6 2.4.1.2 p. 9 specifies
+zeros for padding after EOFB. Nonzero **internal** padding is a tolerated
+producer violation. A decoder still advances to the same next byte.
+The writer's [packBits](../../JBIG2Encode/Mmr.lean) pads with zeros.
+
+Review revision `38f8d9b`. Run `lake build tests && lake exe tests` and look for
+`[PASS] padding (0 failures)`. [Tests/Padding](../../Tests/Padding.lean)
+checks 349 embedded fixtures per decoder and preset (25 named cases,
+four two-plane cases and 320 suffix variants). Every check compares
+the actual bitmap or complete diagnostic with its own expectation.
+The [collective checks](symbol.md#collective-padding-and-slice-boundaries)
+also inspect reader state directly.
+
+| Boundary | Fixture and result |
+|---|---|
+| Final data bits, 7.1 | One white pixel uses the single V(0) bit 1. All 128 final bytes from 80 to FF hex give white. With EOFB, all 128 variants of the last byte of `80 08 00 80` also give white. A dictionary with ten export bits permits 64 suffix values with the same glyph. |
+| Between planes, C.5 pp. 103–104 | The first white plane ends with `80 08 00 80`. Changing its final byte to FF leaves the next plane at the same byte. With a white second plane the output pixel is black. Switching that plane to black gives white, confirming it was consumed. The second plane's own unused final bits also leave the output unchanged. |
+| Before the unknown-length delimiter, 7.4.6.4 p. 75 | With the same marker, changing seven fill bits to ones preserves white. Clearing the preceding bit to give `80 08 00 7F` changes the marker itself. The result is malformed at MMR byte 59, detail 6. Supplying just `80` before the delimiter gives truncation there. |
+| Known length, 6.2.6 Note 2 | The same `80 08 00 7F` needs no marker and produces white. The known-length caller can skip the remaining declared bytes. An extra FF after the correct marker also leaves the pixel unchanged. Whole extra bytes are separate from the unused final bits of 7.1. |
+
+### Damaged rows
+
+For T.6 2.2.4–5 p. 8, retain the existing recovery for complete codes
+whose geometry or choice of make-up violates the encoding procedure.
+Reject unrecognizable or incomplete codes instead of synthesizing
+remaining rows. The offsets below start at byte 59, the first coded byte
+of the embedded generic fixture. Byte strings are hex.
+
+| Case | Result and reason |
+|---|---|
+| VR1 (`60`) or VL2 (`08`) on a white 1 × 1 reference | White. `vTarget` uses b1 = 1 for either proposed position outside [0,1]. |
+| Horizontal `26 B8` | Black. Mode 001, white zero 00110101 and black two 11 request a run past width one. `horizontalStep` clips both endpoints at the width. |
+| Horizontal, white zero then black 64 + 64 + 0 | 128 black pixels. `readRun` sums the two make-ups and consumes the terminating zero. A conforming writer uses 128 + 0 here. |
+| Invalid mode `00 08`, invalid run `20 00`, extension `03 C0`, EOFB after only one of two rows | Malformed at MMR byte 59 with details 1, 2, 3 and 4 respectively. An extension is expressly forbidden by 6.2.6. |
+| Horizontal `20` with incomplete white code, or `80` for two rows | Truncated at MMR byte 59. The missing bits belong to required rows. |
+
+The width-zero case is a convention. Table 2 allows an unsigned width
+and T.6 gives no separate empty-row code. With an imaginary start to
+the left and the terminal change at width, our writer emits V(0) per
+empty row. Both decoders consume one mode per successful empty row.
+The [collective resource proof](../../JBIG2Spec/Resources/Collective.lean)
+`collective_rows` uses this progress even if the area is zero.
+[mmr_rows_bound](../../JBIG2Spec/Resources/Mmr.lean) charges consumed
+bits across rows, including the run loops. C7 establishes agreement on
+diagnostics and decoding under its size premise. It does not require
+other implementations to make the same recovery choices under 6.1.
 
 ## Reproduction
 
@@ -146,7 +197,22 @@ The raw case uses `SymbolDict.uncompressed`. Lean MCP returned these values.
 
 `GrayScale.mmrPlanes` also consumed 49 bytes for all four planes together.
 The seven skipped bits in plane 1 match p. 140. See the [H.1 audit](../annex-h-audit.md)
-for page comparisons.
+for page comparisons. An independent byte check on the H.1 fixture
+confirms each marker and the zero fill. Run with `python3 -I` from the
+root after fetching the corpus.
+
+```python
+from pathlib import Path
+d = Path("corpus/files/jbig2dec/annex-h.jbig2").read_bytes()
+for start, stop, used in [(0x154,0x15c,33), (0x15c,0x165,46),
+                          (0x165,0x171,71), (0x171,0x185,130)]:
+    bits = "".join(f"{b:08b}" for b in d[start:stop])
+    assert bits[used:used+24] == "000000000001"*2
+    assert bits[used+24:] == "0" * (-(used+24) % 8)
+    print(hex(start), len(bits)-used-24)
+```
+
+The four fill counts were 7, 2, 1 and 6 bits.
 
 ### Unknown-length witness
 
