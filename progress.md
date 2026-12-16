@@ -23,6 +23,7 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
+* Wave 9 (2026-12-16): 1.8a (new), 1.8b (new), 2.7 (new)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
@@ -69,8 +70,10 @@ Plan.md §7 row 1, §3, §5.2 "Segments and pages"; T.88 7.2–7.4, Annex D. Exi
 | 1.7 | Serialisers (segment header, region information, page information, file header, the 1.5 data headers) and the round-trip theorems `parse (serialise x) = x` for well-formed records | 1.2, 1.5 | `JBIG2Encode/Segment.lean`, `JBIG2Spec/SegmentRoundTrip.lean` | new | split (into 1.7a, 1.7b) |
 | 1.7a | Serialisers and round trips `parse (serialise x) = x` for well-formed segment headers (1.2), file headers (1.3) and page information / end of stripe (1.4, with a limits hypothesis) | 1.2, 1.3, 1.4 | `JBIG2Encode/Segment.lean`, `JBIG2Spec/SegmentRoundTrip.lean` | new | done (2026-12-16) |
 | 1.7b | Serialisers and round trips for the region segment information field (1.4) and every fixed-layout data header of 1.5 (symbol dictionary, text region fixed part, pattern dictionary, halftone, generic, refinement, code table) | 1.4, 1.5 | `JBIG2Encode/SegmentData.lean`, `JBIG2Spec/SegmentDataRoundTrip.lean` | new | done (2026-12-16) |
-| 1.8 | Segment dump exe (`lake exe segment-dump <file> [globals]`), an independent Python walker (`scripts/walk-segments.py`, stdlib only, written from T.88 without reading the Lean parser) and `scripts/diff-segments.py` comparing the two on every corpus stream; the walker also prints the set of segment types per stream, which later phases use to pick their differential set | 1.6, 0.6 | `Tests/SegmentDump.lean`, `scripts/walk-segments.py`, `scripts/diff-segments.py` | new | todo |
-| 1.9 | M1 check | 1.1–1.6, 1.7a, 1.7b, 1.8 | — | solo | todo |
+| 1.8 | Segment dump exe (`lake exe segment-dump <file> [globals]`), an independent Python walker (`scripts/walk-segments.py`, stdlib only, written from T.88 without reading the Lean parser) and `scripts/diff-segments.py` comparing the two on every corpus stream; the walker also prints the set of segment types per stream, which later phases use to pick their differential set | 1.6, 0.6 | `Tests/SegmentDump.lean`, `scripts/walk-segments.py`, `scripts/diff-segments.py` | new | split (into 1.8a, 1.8b) |
+| 1.8a | `lake exe segment-dump <file> [globals]` (and `--embedded <stream> [globals]`) printing the parsed segments (and `validate`'s verdict) in the JSON-lines format fixed in the wave-9 brief (recorded in `docs/corpus.md` by 1.8b) | 1.6 | `Tests/SegmentDump.lean`, `Tests/SegmentDumpMain.lean` | new | doing (2026-12-16) |
+| 1.8b | Independent Python walker `scripts/walk-segments.py` (stdlib, written from T.88 / secondary sources WITHOUT reading the Lean parser), same JSON-lines format, plus the set of segment types per stream; `scripts/diff-segments.py` running both on every corpus stream and reporting differences | 0.6 | `scripts/walk-segments.py`, `scripts/diff-segments.py`, `docs/segment-dump.md` | new | doing (2026-12-16) |
+| 1.9 | M1 check | 1.1–1.6, 1.7a, 1.7b, 1.8a, 1.8b | — | solo | todo |
 Exit criterion checked: [ ]
 
 ## Phase 2 — Arithmetic and integer coding
@@ -83,7 +86,7 @@ Plan.md §7 row 2, §5.2 "Arithmetic coder and integers", §10 "The MQ coder is 
 | 2.4 | C1: port of `Spec/MQRoundTrip.lean` — `mqDecode (mqEncode s) = s` | 2.1, 2.2 | `JBIG2Spec/MQRoundTrip.lean` | new | done (2026-12-16) |
 | 2.5 | C2: port of `Spec/MQEquiv.lean` and `Spec/MQTable.lean` — fast decoder = `JBIG2Spec.MQ` on every input, any context count | 2.3 | `JBIG2Spec/MQEquiv.lean`, `JBIG2Spec/MQTable.lean` | new | done (2026-12-16) |
 | 2.6 | Integer coding, spec and encoder (Annex A): the `IAx` procedure with its 9-bit running context and range tree, out-of-band, the value bounds; `IAID` at a given code length; the mirror encoders | 2.1, 2.2 | `JBIG2Spec/IntCode.lean`, `JBIG2Encode/IntCode.lean` | new | done (2026-12-16) |
-| 2.7 | Fast integer and symbol-ID decoders on the fast MQ decoder; results in fixed width with the bound proved | 2.3, 2.6 | `JBIG2/IntDecode.lean` | new | todo |
+| 2.7 | Fast integer and symbol-ID decoders on the fast MQ decoder; results in fixed width with the bound proved | 2.3, 2.6 | `JBIG2/IntDecode.lean` | new | doing (2026-12-16) |
 | 2.8 | C3: integer and symbol-ID decoding inverts the encoders (on top of C1); fast = spec (on top of C2) | 2.4, 2.5, 2.7 | `JBIG2Spec/IntCodeRoundTrip.lean`, `JBIG2Spec/IntCodeEquiv.lean` | new | todo |
 | 2.9 | Tests (Annex H.2 test sequence; 10⁶ random round trips behind an environment variable with a small default; fast vs spec in lockstep; integers at every range boundary and out-of-band) and a throughput benchmark | 2.2, 2.3, 2.7 | `Tests/MQ.lean`, `Tests/IntCode.lean`, `Bench/MQ.lean` | new | todo |
 | 2.10 | M2 check | 2.1–2.9 | — | solo | todo |
@@ -102,7 +105,7 @@ Plan.md §7 row 3, §5.2 "Generic regions", "MMR", §6; T.88 6.2, 7.4.6, 7.4.8, 
 | 3.7 | MMR spec and encoder (6.2.6, T.6): mode codes and run-length code tables as data, the bit-by-bit decoder with JBIG2's rules (fixed row count, no end-of-line codes, optional end-of-block, byte alignment after), the mirror encoder | 3.1, 1.1 | `JBIG2Spec/Mmr.lean`, `JBIG2Encode/Mmr.lean` | new | todo |
 | 3.8 | Fast MMR decoder (lookup tables; safe-pdf's `SafePdf/Quarantine/CCITT.lean` is the starting point) and C7: fast = spec, decode inverts encode | 3.7 | `JBIG2/Mmr.lean`, `JBIG2Spec/MmrEquiv.lean`, `Tests/Mmr.lean` | new | todo |
 | 3.9 | Generic region segments (7.4.6: header + data → region bitmap, incl. the row count of an unknown-length region) and page make-up (clause 8): page bitmap from page information under `Limits`, default pixel value, the combination-operator override rule, stripes and pages of unknown height, placing an immediate region with 3.2 | 3.2, 3.4, 3.8, 1.5, 1.6 | `JBIG2/GenericSegment.lean`, `JBIG2/Page.lean`, `Tests/Page.lean` | new | todo |
-| 3.10 | First `JBIG2.decodeFile` (the control procedure of 7.1 over the validated `Structure`: page information, immediate generic regions, end of stripe, page and file; other coded types return `unsupported` until their phase), exe `page-dump` (one PBM per page), `scripts/diff-pages.py` (against `scripts/decode-ref.py`, restricted to the streams whose segment types are supported, using 1.8's type sets) | 3.9, 1.8, 0.7 | `JBIG2/Decode.lean`, `Tests/PageDump.lean`, `Tests/Decode.lean`, `scripts/diff-pages.py` | new | todo |
+| 3.10 | First `JBIG2.decodeFile` (the control procedure of 7.1 over the validated `Structure`: page information, immediate generic regions, end of stripe, page and file; other coded types return `unsupported` until their phase), exe `page-dump` (one PBM per page), `scripts/diff-pages.py` (against `scripts/decode-ref.py`, restricted to the streams whose segment types are supported, using 1.8's type sets) | 3.9, 1.8a, 1.8b, 0.7 | `JBIG2/Decode.lean`, `Tests/PageDump.lean`, `Tests/Decode.lean`, `scripts/diff-pages.py` | new | todo |
 | 3.11 | M3 check | 3.1–3.10 | — | solo | todo |
 Exit criterion checked: [ ]
 
