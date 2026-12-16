@@ -581,3 +581,65 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.Mmr.decodeRow_length
 #print axioms JBIG2.Spec.Mmr.decodeRows_wf
 #print axioms JBIG2.Spec.Mmr.decode_wf
+
+-- wave 14: JBIG2/Generic.lean
+#print axioms JBIG2.Generic.validate_toSpec
+
+-- wave 14: JBIG2Spec/GenericRoundTrip.lean
+#print axioms JBIG2.Spec.GenericRoundTrip.pixelAt_congr
+#print axioms JBIG2.Spec.GenericRoundTrip.contextOf_congr
+#print axioms JBIG2.Spec.GenericRoundTrip.agreeBefore_set
+#print axioms JBIG2.Spec.GenericRoundTrip.agreeBefore_nextRow
+#print axioms JBIG2.Spec.GenericRoundTrip.pixelLoop_rt
+#print axioms JBIG2.Spec.GenericRoundTrip.typical_get
+#print axioms JBIG2.Spec.GenericRoundTrip.copyLoop_rt
+#print axioms JBIG2.Spec.GenericRoundTrip.decodeMany_split
+#print axioms JBIG2.Spec.GenericRoundTrip.rowLoop_rt
+#print axioms JBIG2.Spec.GenericRoundTrip.decode_encode
+#print axioms JBIG2.Spec.GenericRoundTrip.c6_generic_roundTrip
+#print axioms JBIG2.Spec.GenericRoundTrip.skipZero_none
+
+-- wave 14: JBIG2Encode/Mmr.lean (C7, encoder side; not required by the guard)
+#print axioms JBIG2.Encode.Mmr.readRun_runBits
+#print axioms JBIG2.Encode.Mmr.decodeRow_encodeRow
+#print axioms JBIG2.Encode.Mmr.decodeRows_encodeRows
+#print axioms JBIG2.Encode.Mmr.decode_encode
+
+-- wave 14: JBIG2/Huffman.lean
+#print axioms JBIG2.Huffman.size_fillRange
+#print axioms JBIG2.Huffman.size_buildEntries
+#print axioms JBIG2.Huffman.allOK_set
+#print axioms JBIG2.Huffman.allOK_fillRange
+#print axioms JBIG2.Huffman.allOK_addCode
+#print axioms JBIG2.Huffman.allOK_buildEntries
+#print axioms JBIG2.Huffman.peekBitsPad_lt
+
+-- wave 14: JBIG2Spec/HuffmanEquiv.lean
+#print axioms JBIG2.Spec.HuffmanEquiv.codeBits_add_mul
+#print axioms JBIG2.Spec.HuffmanEquiv.codeBits_bitsToNat
+#print axioms JBIG2.Spec.HuffmanEquiv.bitsToNat_inj
+#print axioms JBIG2.Spec.HuffmanEquiv.bitsToNat_take_div
+#print axioms JBIG2.Spec.HuffmanEquiv.take_window
+#print axioms JBIG2.Spec.HuffmanEquiv.length_window
+#print axioms JBIG2.Spec.HuffmanEquiv.prefix_mem_eq
+#print axioms JBIG2.Spec.HuffmanEquiv.lookup_none
+#print axioms JBIG2.Spec.HuffmanEquiv.lookup_some
+#print axioms JBIG2.Spec.HuffmanEquiv.decode_of_mem
+#print axioms JBIG2.Spec.HuffmanEquiv.decodeFrom_sound
+#print axioms JBIG2.Spec.HuffmanEquiv.decode_sound
+#print axioms JBIG2.Spec.HuffmanEquiv.finish_len
+#print axioms JBIG2.Spec.HuffmanEquiv.assignCodes_wellCoded
+#print axioms JBIG2.Spec.HuffmanEquiv.readBitsAux_le
+#print axioms JBIG2.Spec.HuffmanEquiv.readBits_spec
+#print axioms JBIG2.Spec.HuffmanEquiv.readValueR_rel
+#print axioms JBIG2.Spec.HuffmanEquiv.rel_trans
+#print axioms JBIG2.Spec.HuffmanEquiv.finishHit_rel
+#print axioms JBIG2.Spec.HuffmanEquiv.entry_hit
+#print axioms JBIG2.Spec.HuffmanEquiv.slow_hit
+#print axioms JBIG2.Spec.HuffmanEquiv.FastTable.decode_rel
+#print axioms JBIG2.Spec.HuffmanEquiv.c4_huffman_fast_rel
+#print axioms JBIG2.Spec.HuffmanEquiv.c4_huffman_fast_eq
+#print axioms JBIG2.Spec.HuffmanEquiv.c4_ofTable
+#print axioms JBIG2.Spec.HuffmanEquiv.readNormalLines_spec
+#print axioms JBIG2.Spec.HuffmanEquiv.parseUserLines_spec
+#print axioms JBIG2.Spec.HuffmanEquiv.parseUserLines_limit
