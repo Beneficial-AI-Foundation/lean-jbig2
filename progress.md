@@ -23,6 +23,7 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
+* Wave 6 (2026-12-16): 1.2 (new), 1.4 (new), 2.2 (new), 2.3 (new)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
@@ -61,9 +62,9 @@ Plan.md §7 row 1, §3, §5.2 "Segments and pages"; T.88 7.2–7.4, Annex D. Exi
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
 | 1.1 | Byte reader (big-endian `u8`/`u16`/`u32`, signed 32-bit, sub-ranges, bounds proved, progress lemmas) and an MSB-first bit reader for Huffman and MMR data (peek, skip, byte alignment), generic enough that decoders can be stated over a bit list (Plan §5.1) | 0.2 | `JBIG2/Bytes.lean`, `Tests/Bytes.lean` | new | done (2026-12-16) |
-| 1.2 | Segment header parser (7.2): segment number, flags, type (7.3 as an enumeration with reserved values kept), referred-to count in short and long form with retention bits, referred-to numbers of 1, 2 or 4 bytes by segment number, page association of 1 or 4 bytes, data length incl. the unknown-length value | 1.1 | `JBIG2/Segment.lean`, `Tests/Segment.lean` | new | todo |
+| 1.2 | Segment header parser (7.2): segment number, flags, type (7.3 as an enumeration with reserved values kept), referred-to count in short and long form with retention bits, referred-to numbers of 1, 2 or 4 bytes by segment number, page association of 1 or 4 bytes, data length incl. the unknown-length value | 1.1 | `JBIG2/Segment.lean`, `Tests/Segment.lean` | new | doing (2026-12-16) |
 | 1.3 | Organisations (Annex D): file header (D.4: ID string, flags incl. the 2018 bits for extended templates and colour, page count), sequential and random-access layout, embedded organisation with an optional globals stream placed first; the end of an unknown-length immediate generic region (7.2.7); result: segments with header and a data byte range | 1.2 | `JBIG2/File.lean`, `Tests/File.lean` | new | todo |
-| 1.4 | Region segment information field (7.4.1), page information (7.4.8), end of stripe (7.4.10), end of page and end of file, profiles (7.4.12, parsed and kept), extension (7.4.14: skipped unless marked necessary, then `unsupported`) as typed records | 1.1 | `JBIG2/Region.lean`, `JBIG2/PageInfo.lean`, `Tests/Region.lean` | new | todo |
+| 1.4 | Region segment information field (7.4.1), page information (7.4.8), end of stripe (7.4.10), end of page and end of file, profiles (7.4.12, parsed and kept), extension (7.4.14: skipped unless marked necessary, then `unsupported`) as typed records | 1.1 | `JBIG2/Region.lean`, `JBIG2/PageInfo.lean`, `Tests/Region.lean` | new | doing (2026-12-16) |
 | 1.5 | Data headers of the coded segment types as typed records, strict on reserved bits: symbol dictionary (7.4.2 flags, adaptive-template bytes, counts), text region (7.4.3 flags, Huffman flags, refinement template bytes, instance count; the colour flag → `unsupported`), pattern dictionary (7.4.4), halftone region (7.4.5), generic region (7.4.6, incl. the extended-template flag and its twelve adaptive pixels), generic refinement region (7.4.7), code table header (Annex B.2); colour palette segments → `unsupported` | 1.4 | `JBIG2/SegmentData.lean`, `Tests/SegmentData.lean` | new | todo |
 | 1.6 | Structure validation, once, before any decoding: every referred-to number is smaller and exists; referred types allowed for the referring type (7.3 and each 7.4.x); page association rules; segment, reference and declared-size counts against `Limits`; result a `Structure` whose references are indices with proofs, so the control procedure terminates structurally | 1.3, 1.5 | `JBIG2/Structure.lean`, `Tests/Structure.lean` | new | todo |
 | 1.7 | Serialisers (segment header, region information, page information, file header, the 1.5 data headers) and the round-trip theorems `parse (serialise x) = x` for well-formed records | 1.2, 1.5 | `JBIG2Encode/Segment.lean`, `JBIG2Spec/SegmentRoundTrip.lean` | new | todo |
@@ -76,8 +77,8 @@ Plan.md §7 row 2, §5.2 "Arithmetic coder and integers", §10 "The MQ coder is 
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
 | 2.1 | `JBIG2Spec.MQ`: port of jpeg2000-lean@e8114f5 `Spec/MQ.lean` (Qe table, `INITDEC`/`DECODE`/`RENORMD`/`BYTEIN` over `Nat`/`List UInt8`), re-read line by line against T.88 Annex E and G; contexts indexed by any `Nat` below a given count (no fixed 19); the Annex H.2 test sequence as a `#guard`; record in the module doc what differs from T.800 Annex C, if anything | 0.2 | `JBIG2Spec/MQ.lean` | new | done (2026-12-16) |
-| 2.2 | Reference MQ encoder: port of `Encode/MQ.lean` with the T.88 flush and end marker | 2.1 | `JBIG2Encode/MQ.lean` | new | todo |
-| 2.3 | Fast MQ decoder: port of `JPEG2000/MQ.lean` in its post-speed-phase form (`Dec.step`, packed 256-entry table indexed by the context byte, context bytes in a `ByteArray` of any size up to 2¹⁶ and beyond, no GMP, bounded reads); no Tier-1 specifics | 2.1 | `JBIG2/MQ.lean` | new | todo |
+| 2.2 | Reference MQ encoder: port of `Encode/MQ.lean` with the T.88 flush and end marker | 2.1 | `JBIG2Encode/MQ.lean` | new | doing (2026-12-16) |
+| 2.3 | Fast MQ decoder: port of `JPEG2000/MQ.lean` in its post-speed-phase form (`Dec.step`, packed 256-entry table indexed by the context byte, context bytes in a `ByteArray` of any size up to 2¹⁶ and beyond, no GMP, bounded reads); no Tier-1 specifics | 2.1 | `JBIG2/MQ.lean` | new | doing (2026-12-16) |
 | 2.4 | C1: port of `Spec/MQRoundTrip.lean` — `mqDecode (mqEncode s) = s` | 2.1, 2.2 | `JBIG2Spec/MQRoundTrip.lean` | new | todo |
 | 2.5 | C2: port of `Spec/MQEquiv.lean` and `Spec/MQTable.lean` — fast decoder = `JBIG2Spec.MQ` on every input, any context count | 2.3 | `JBIG2Spec/MQEquiv.lean`, `JBIG2Spec/MQTable.lean` | new | todo |
 | 2.6 | Integer coding, spec and encoder (Annex A): the `IAx` procedure with its 9-bit running context and range tree, out-of-band, the value bounds; `IAID` at a given code length; the mirror encoders | 2.1, 2.2 | `JBIG2Spec/IntCode.lean`, `JBIG2Encode/IntCode.lean` | new | todo |
