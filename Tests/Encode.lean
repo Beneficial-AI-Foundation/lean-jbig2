@@ -30,16 +30,26 @@ private def samePage (p q : Page) : Bool :=
   p.number == q.number && p.info == q.info && p.defaultPixel == q.defaultPixel &&
     p.bitmap.toSpec == q.bitmap.toSpec
 
-private def checkPage (L : Limits) (fmt : Format) (p : Page) : Bool := Id.run do
-  let some data := encodeGeneric L fmt p | return false
+private def encoder (symbols : Bool) :=
+  if symbols then encodeSymbols else encodeGeneric
+
+private def checkPage (symbols : Bool) (L : Limits) (fmt : Format) (p : Page) : Bool := Id.run do
+  let some data := encoder symbols L fmt p | return false
   let parsed := match fmt with
     | .sequential => parseFile L data
     | .embedded => parseEmbedded L { main := data }
   let .ok pf := parsed | return false
-  let types : List SegmentType := [.pageInfo, .immediateLosslessGeneric] ++
+  let body : List SegmentType := if symbols then [.symbolDict, .immediateLosslessText]
+    else [.immediateLosslessGeneric]
+  let types : List SegmentType := [.pageInfo] ++ body ++
     (if p.info.striped then [.endOfStripe] else []) ++
     (if fmt == .sequential then [.endOfPage, .endOfFile] else [])
   if pf.segments.toList.map (·.header.type) != types then return false
+  if symbols then
+    let some dict := pf.segments[1]? | return false
+    let some region := pf.segments[2]? | return false
+    if !dict.header.retainSelf || region.header.referred != [dict.header.number] then
+      return false
   match fmt with
   | .sequential =>
     let .ok pages := decodeFile L data | return false
@@ -49,19 +59,22 @@ private def checkPage (L : Limits) (fmt : Format) (p : Page) : Bool := Id.run do
     let .ok q := decodeEmbedded L none data | return false
     return samePage p q
 
-private def casesFor (fmt : Format) : List (String × Bool) := Id.run do
-  let ok := checkPage Limits.tight fmt
-  let reject := fun p => (encodeGeneric Limits.tight fmt p).isNone
+private def casesFor (symbols : Bool) (fmt : Format) : List (String × Bool) := Id.run do
+  let encode := encoder symbols
+  let ok := checkPage symbols Limits.tight fmt
+  let reject := fun p => (encode Limits.tight fmt p).isNone
   let p := sample 17 6 false .or false
   let i := p.info
   let stripe := { i with
     striped := true, maxStripe := 6,
     flags := { i.flags with lossless := false, refinements := true, auxBuffers := true } }
   let unknown := { stripe with height := unknownPageHeight }
-  let n := if fmt == .sequential then 4 else 2
+  let n := (if fmt == .sequential then 4 else 2) + symbols.toNat
   let exactLimit : Limits := { Limits.tight with
     maxSegments := n, maxDecodedBytes := 18,
-    maxPageArea := 102, maxPageSide := 17, maxPages := 1, maxReferredSegments := 0 }
+    maxPageArea := 102, maxPageSide := 17, maxPages := 1, maxReferredSegments := symbols.toNat,
+    maxSymbolSide := 17, maxSymbolsPerDict := 1, maxSymbolsTotal := 1,
+    maxTextInstances := 1, maxRetainedBytes := 36, maxWork := 102 }
   let mut cases := [
     ("single pixel", ok (sample 1 1 false .or false)),
     ("byte aligned", ok (sample 16 9 true .and false)),
@@ -70,10 +83,10 @@ private def casesFor (fmt : Format) : List (String × Bool) := Id.run do
     ("wide fields", ok { p with
       number := 0xFFFFFFFF,
       info := { i with xRes := 0xFFFFFFFF, yRes := 0 } }),
-    ("exact limits", checkPage exactLimit fmt p),
-    ("segment budget", (encodeGeneric { exactLimit with maxSegments := n - 1 } fmt p).isNone),
-    ("byte budget", (encodeGeneric { exactLimit with maxDecodedBytes := 17 } fmt p).isNone),
-    ("area budget", (encodeGeneric { exactLimit with maxPageArea := 101 } fmt p).isNone),
+    ("exact limits", checkPage symbols exactLimit fmt p),
+    ("segment budget", (encode { exactLimit with maxSegments := n - 1 } fmt p).isNone),
+    ("byte budget", (encode { exactLimit with maxDecodedBytes := 17 } fmt p).isNone),
+    ("area budget", (encode { exactLimit with maxPageArea := 101 } fmt p).isNone),
     ("global page", reject { p with number := 0 }),
     ("number overflow", reject { p with number := 2^32 }),
     ("resolution overflow", reject { p with info := { i with yRes := 2^32 } }),
@@ -82,6 +95,22 @@ private def casesFor (fmt : Format) : List (String × Bool) := Id.run do
     ("missing stripe", reject { p with info := { unknown with striped := false } }),
     ("short stripe", reject { p with info := { stripe with maxStripe := 3 } }),
     ("invalid default operator", reject (sample 9 3 false .replace true))]
+  if symbols then
+    let fail := fun L => (encode L fmt p).isNone
+    let dictBytes := (dictionaryData (sourceBitmap p)).length
+    let scaled := { exactLimit with workBase := 102 - dictBytes, workPerByte := 1 }
+    cases := [
+      ("symbol side", fail { exactLimit with maxSymbolSide := 16 }),
+      ("dictionary count", fail { exactLimit with maxSymbolsPerDict := 0 }),
+      ("symbol count", fail { exactLimit with maxSymbolsTotal := 0 }),
+      ("instance count", fail { exactLimit with maxTextInstances := 0 }),
+      ("reference count", fail { exactLimit with maxReferredSegments := 0 }),
+      ("retained bytes", fail { exactLimit with maxRetainedBytes := 35 }),
+      ("unknown height initial buffer", checkPage symbols
+        { Limits.tight with maxRetainedBytes := 18 } fmt { p with info := unknown }),
+      ("work limit", fail { exactLimit with maxWork := 101 }),
+      ("segment work exact", checkPage symbols scaled fmt p),
+      ("segment work short", fail { scaled with workBase := scaled.workBase - 1 })] ++ cases
   for op in [CombOp.or, .and, .xor, .xnor] do
     for fill in [false, true] do
       let label := s!"{repr op} on {fill}"
@@ -97,11 +126,13 @@ private def casesFor (fmt : Format) : List (String × Bool) := Id.run do
 /-- Run all page cases in both organisations. -/
 def run : IO Nat := do
   let mut failures := 0
-  for fmt in [Format.sequential, .embedded] do
-    for (name, ok) in casesFor fmt do
-      unless ok do
-        IO.eprintln s!"  FAIL encode: {repr fmt} {name}"
-        failures := failures + 1
+  for symbols in [false, true] do
+    let path := if symbols then "symbols" else "generic"
+    for fmt in [Format.sequential, .embedded] do
+      for (name, ok) in casesFor symbols fmt do
+        unless ok do
+          IO.eprintln s!"  FAIL encode: {path} {repr fmt} {name}"
+          failures := failures + 1
   return failures
 
 end JBIG2.Tests.Encode

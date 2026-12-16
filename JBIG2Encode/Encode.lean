@@ -1,10 +1,11 @@
 import JBIG2.Decode
 import JBIG2Encode.File
+import JBIG2Encode.SymbolDict
 
 /-!
 # Lossless reference page encoder (Plan.md §§4 C12, 5.3, 7 and 9)
 
-T.88 7.4.1, 7.4.6, 7.4.8–11, 8.2 and Annex D. The input is the decoder's
+T.88 6.4–5, 7.4.1–3, 7.4.6, 7.4.8–11, 8.2 and Annex D. The input is the decoder's
 `Page`. Equality observes all metadata and all pixels (`Bitmap.toSpec`), ignoring
 row padding as in C5. The body writer receives one full-page region and the pixels
 it must paint. The same framing works for a dictionary followed by a text region.
@@ -83,7 +84,7 @@ def finishPage (L : Limits) (fmt : Format) (p : Page) (b : File.Builder) :
 
 /-- A body appends the segments for one region of this page to a builder
 already containing page information. Check body-specific limits here. -/
-abbrev Body := Limits → Nat → RegionInfo → Spec.Bitmap → File.Builder → Option File.Builder
+abbrev Body := Limits → Page → RegionInfo → Spec.Bitmap → File.Builder → Option File.Builder
 
 /-- Frame a single page around a region writer, keeping the input association,
 page information, default pixel and raster. -/
@@ -92,7 +93,7 @@ def encodeWith (body : Body) (L : Limits) (fmt : Format) (p : Page) :
   guard (pageFits L p)
   guard (canPaint p)
   let b := (File.Builder.add {} .pageInfo p.number (File.pageInfoData p.info)).2
-  let b ← body L p.number (pageRegion p) (sourceBitmap p) b
+  let b ← body L p (pageRegion p) (sourceBitmap p) b
   finishPage L fmt p b
 
 /-- MQ template 3 with the nominal adaptive pixel and no typical prediction. -/
@@ -101,12 +102,69 @@ def genericHeader (ri : RegionInfo) : GenericRegionHeader :=
     atPixels := Spec.Generic.Template.nominalAT .t3 }
 
 /-- One immediate lossless generic region (type 39, 7.4.6). -/
-def genericBody : Body := fun _ n ri src b =>
-  some (b.add .immediateLosslessGeneric n (File.genericData (genericHeader ri) src)).2
+def genericBody : Body := fun _ p ri src b =>
+  some (b.add .immediateLosslessGeneric p.number (File.genericData (genericHeader ri) src)).2
 
 /-- Encode a page as a lossless generic region. Decode with the same limits,
 using `decodeFile` or `decodeEmbedded` with no globals, respectively. -/
 def encodeGeneric (L : Limits) (fmt : Format) (p : Page) : Option ByteArray :=
   encodeWith genericBody L fmt p
+
+/-! ## One dictionary and one text region
+
+Use a single direct symbol for the whole source raster. This is a reference
+construction for C12. It needs no segmentation heuristics or symbol matching.
+The dictionary exports symbol 0 and the text region draws it once at (0, 0).
+-/
+
+/-- Arithmetic dictionary (7.4.2), template 3, without refinement or context reuse. -/
+def dictionaryHeader : SymbolDictHeader :=
+  { flags := { huff := false, refAgg := false, huffDH := 0, huffDW := 0,
+               huffBMSize := false, huffAggInst := false, ctxUsed := false,
+               ctxRetained := false, template := 3, rTemplate := 0 },
+    atPixels := Spec.Generic.Template.nominalAT .t3, refAtPixels := [],
+    numExSyms := 1, numNewSyms := 1 }
+
+/-- The complete data part of the dictionary, including its 7.4.2 header. -/
+def dictionaryData (src : Spec.Bitmap) : List UInt8 :=
+  let params := Spec.SymbolDict.Params.ofHeader dictionaryHeader []
+  serSymbolDictHeader dictionaryHeader ++
+    SymbolDict.encodeArithBytes params (SymbolDict.planOfAll 0 [src])
+
+/-- Arithmetic text region (7.4.3). OR on white copies the symbol into the region.
+The external operator in `ri` controls subsequent combination with the page. -/
+def textHeader (ri : RegionInfo) : TextRegionHeader :=
+  { region := ri,
+    flags := { huff := false, refine := false, logStrips := 0, refCorner := 1,
+               transposed := false, combOp := .or, defPixel := false, dsOffset := 0,
+               rTemplate := 0 },
+    huffFlags := none, refAtPixels := [], numInstances := 1 }
+
+/-- One top-left instance at the origin. The single symbol has a zero-bit ID. -/
+def textData (ri : RegionInfo) (src : Spec.Bitmap) : List UInt8 :=
+  let hd := textHeader ri
+  let params := Spec.Text.Params.ofHeader hd [src] 0
+  let plan : Text.Plan :=
+    { dt0 := 1, strips := [{ dt := 1, insts := [{ s := 0, t := 0, id := 0 }] }] }
+  serTextRegionHeader hd ++ Text.encodeArithBytes params plan
+
+/-- Retain the dictionary (type 0) until the immediate lossless text region (type 7).
+At storage time an unknown-height page still has an empty buffer. Charge dictionary
+work against the data length of this segment alone, as in the decoder. -/
+def symbolBody : Body := fun L p ri src b => do
+  let bytes := Control.packedBytes ri.width ri.height
+  let buffered := if p.info.height = unknownPageHeight then 0 else bytes
+  guard (1 ≤ L.maxSymbolsPerDict ∧ 1 ≤ L.maxSymbolsTotal ∧ 1 ≤ L.maxTextInstances ∧
+    ri.width ≤ L.maxSymbolSide ∧ ri.height ≤ L.maxSymbolSide ∧
+    bytes + buffered ≤ L.maxRetainedBytes ∧ ri.width * ri.height ≤ L.maxWork)
+  let data := dictionaryData src
+  guard (ri.width * ri.height ≤ (L.forSegment data.length).maxWork)
+  let (id, b) := b.add .symbolDict p.number data (retainSelf := true)
+  return (b.add .immediateLosslessText p.number (textData ri src) (refs := [id])).2
+
+/-- Encode one page via an arithmetic symbol dictionary and text region.
+Both segments are local to the page, so embedded output needs no globals. -/
+def encodeSymbols (L : Limits) (fmt : Format) (p : Page) : Option ByteArray :=
+  encodeWith symbolBody L fmt p
 
 end JBIG2.Encode
