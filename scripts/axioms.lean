@@ -2198,3 +2198,18 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.validate_pageNumbers_ne_zero
 #print axioms JBIG2.Resources.parseFile_pageNumbers_nodup
 #print axioms JBIG2.Resources.parseEmbedded_pageNumbers_nodup
+
+-- Wave 88
+#print axioms JBIG2.Resources.mGeneric_bound
+#print axioms JBIG2.Resources.StateInv.immediateGeneric
+#print axioms JBIG2.Resources.StateInv.intermediateGeneric
+#print axioms JBIG2.Resources.mPrepareRefine_bound
+#print axioms JBIG2.Resources.mRefineEntropy_eq
+#print axioms JBIG2.Resources.mRefineEntropy_bound
+#print axioms JBIG2.Resources.mRefineSegment_bound
+#print axioms JBIG2.Resources.StateInv.refinementBranch
+#print axioms JBIG2.Resources.StateInv.mSymbolBranch
+#print axioms JBIG2.Resources.StateInv.mTextBranch
+#print axioms JBIG2.Resources.StateInv.mTablesBranch
+#print axioms JBIG2.Resources.StateInv.mPatternBranch
+#print axioms JBIG2.Resources.StateInv.mHalftoneBranch

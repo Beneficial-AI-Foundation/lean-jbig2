@@ -1,3 +1,6 @@
+import JBIG2Spec.Resources.StepBitmap
+import JBIG2Spec.Resources.StepSymbol
+import JBIG2Spec.Resources.StepHalftone
 import JBIG2Spec.Resources.Step
 import JBIG2Spec.Resources.Unique
 import JBIG2Spec.Resources.Emit
