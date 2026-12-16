@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.MQ
+import JBIG2Spec.Resources.Generic
 import JBIG2Spec.RoundTrip.Ordered
 import JBIG2Spec.Resources.Bitmap
 import JBIG2Spec.RoundTrip
