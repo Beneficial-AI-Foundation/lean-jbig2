@@ -1,3 +1,6 @@
+import JBIG2Spec.RoundTrip.Builder
+import JBIG2Spec.RoundTrip.WalkGeneric
+import JBIG2Spec.RoundTrip.WalkSymbols
 import JBIG2Spec.RoundTrip.Shape
 import JBIG2Spec.RoundTrip.Header
 import JBIG2Spec.RoundTrip.Singleton
