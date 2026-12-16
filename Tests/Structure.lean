@@ -1,4 +1,5 @@
-import JBIG2.Structure
+import JBIG2Spec.Decode
+import JBIG2Encode.Encode
 
 /-!
 # Unit and corpus tests: structure validation (Plan.md §5.2 "Segments and pages"; T.88 7.1, 7.2.4, 7.2.5, 7.3.1, 7.3.2, 7.4.9; task 1.6)
@@ -10,6 +11,8 @@ numbers from secondary sources (`docs/standard.md` §1). The corpus part (skippe
 `.jb2`/`.jbig2` file of the `jbig2dec`, `artifex-tests` and `serenity` groups, which must all
 validate except the known deviations below; it also checks that hayro-jbig2's structural
 `lenient_*` streams are rejected by the rule they break and that its other streams validate.
+
+Embedded fixtures also decode the second copy of a repeated dictionary (7.2.4).
 
 **Known deviations** (strict mode): the 15 T.89 `200-*-stripe.jb2` streams of
 `artifex-tests` refer to their pattern dictionary after a halftone region cleared its
@@ -65,6 +68,68 @@ def pinfo (n p : Nat) : Segment := sg n 48 p
 /-- A one-page sequential file: page information 0, `body`, end of page, end of file. -/
 def page1 (body : List Segment) (eopNum : Nat := 90) : ParsedFile :=
   fileOf ([pinfo 0 1] ++ body ++ [sg eopNum 49 1, sg (eopNum + 1) 51 0])
+
+-- The count and two reference bits are 40, 42, 44 or 46 hex.
+private def repeatedTargets : IO Nat := do
+  let mut f := 0
+  for tol in [false,true] do
+    let opt : Options := { deadRefs := tol }
+    for a in [false,true] do
+      for b in [false,true] do
+        let name := s!"repeated reference {a}/{b}, tolerance {tol}"
+        let body := [sg 7 0 0, sg 8 6 1 [7,7] (keep := false) (refKeep := [a,b])]
+        f := f + (← expect name (match validateV Limits.default (page1 body) opt with
+          | .ok s => (s.nodes[2]?.map (·.refs)) == some [1,1]
+          | .error _ => false))
+        let later := page1 (body ++ [sg 9 6 1 [7] (off := 1234)])
+        f := f + (← expect s!"{name}, later use" (match validateV Limits.default later opt with
+          | .ok _ => tol || (a && b)
+          | .error v => !tol && !(a && b) && v == ⟨.deadReference,1234,9,7⟩))
+    let body := [sg 7 0 0, sg 9 0 0, sg 10 6 1 [9,7,9] (refKeep := [false,true,true])]
+    let later := page1 (body ++ [sg 11 6 1 [7]])
+    f := f + (← expect s!"ordered references, tolerance {tol}"
+      (match validateV Limits.default later opt with
+       | .ok s => (s.nodes[3]?.map (·.refs)) == some [2,1,2]
+       | .error _ => false))
+    let dead := page1 [sg 7 0 0, sg 9 0 0 (keep := false),
+      sg 10 6 1 [7,7,9] (refKeep := [false,true,true])]
+    f := f + (← expect s!"dead on entry, tolerance {tol}"
+      (match validateV Limits.default dead opt with
+       | .ok _ => tol
+       | .error v => !tol && v == ⟨.deadReference,0,10,9⟩))
+    f := f + (← expect s!"duplicate refinement references, tolerance {tol}"
+      (chk (page1 [sg 1 36 1, sg 2 42 1 [1,1]]) opt == some .refCount))
+  return f
+
+-- Use symbol ID 1 from two copies of a single-symbol dictionary.
+private def repeatedWire : IO Nat := do
+  let seg := fun (n : Nat) (kind : UInt8) (fields data : List UInt8) =>
+    be32 n ++ [kind] ++ fields ++ [1] ++ be32 data.length ++ data
+  let info := seg 0 48 [0] (be32 1 ++ be32 1 ++ be32 0 ++ be32 0 ++ [0,0,0])
+  let src : Spec.Bitmap := .new 1 1 true
+  let dict := seg 1 0 [1] (Encode.dictionaryData src)
+  let hd := Encode.textHeader ⟨1,1,0,0,.or⟩
+  let params := Spec.Text.Params.ofHeader hd [src,src] 1
+  let plan : Encode.Text.Plan :=
+    { dt0 := 1, strips := [{ dt := 1, insts := [{ s := 0, t := 0, id := 1 }] }] }
+  let data := Encode.serTextRegionHeader hd ++ Encode.Text.encodeArithBytes params plan
+  let later := seg 3 7 [0x20,1] (Encode.textData hd.region src)
+  let mut f := 0
+  for opt in [DecodeOptions.strict, DecodeOptions.lenient] do
+    for flags in [0x40,0x42,0x44,0x46] do
+      let body := info ++ dict ++ seg 2 7 [flags,1,1] data
+      for again in [false,true] do
+        let bytes := pack (body ++ if again then later else [])
+        let reject := again && flags != 0x46 && !opt.graph.deadRefs
+        let check := fun (out : Except Error Spec.Page) => match out with
+          | .ok p => !reject && p.bitmap.rows == [[true]]
+          | .error e => reject && e == .malformed .segmentGraph body.length 3 1
+        let name := s!"flags {flags}, later {again}, tolerance {opt.graph.deadRefs}"
+        f := f + (← expect s!"fast {name}"
+          (check ((decodeEmbedded Limits.default none bytes opt).map Page.toSpec)))
+        f := f + (← expect s!"spec {name}"
+          (check (Spec.decodeEmbedded Limits.default none bytes opt)))
+  return f
 
 /-- Valid streams and the structure built for them. -/
 def runValid : IO Nat := do
@@ -296,6 +361,8 @@ def runCorpus : IO Nat := do
 /-- Runs every check of the suite; returns the number of failures. -/
 def run : IO Nat := do
   let mut f := 0
+  f := f + (← repeatedTargets)
+  f := f + (← repeatedWire)
   f := f + (← runValid)
   f := f + (← runRules)
   f := f + (← runCorpus)

@@ -82,8 +82,7 @@ theorem step_text (opt : Options) (fileOrg : Bool) (hp : pageFits L p = true)
     rw [refs]
     change checkDead _ _ _ _ [(1, text.header.retainsReferred 0)] = _
     have release : text.header.retainsReferred 0 = false := by rw [ht.header]; rfl
-    rw [release, checkDead, live]
-    rfl
+    simp [release, checkDead, live, releaseIndex]
   have checked : checkPage L (dictionaryAux p) text (resolveAssoc text.header) = .ok () :=
     checkPage_open assoc notInfo (by simp [dictionaryAux, infoAux]) (by simp [dictionaryAux, infoAux])
   have index := pageInfoOf_zero (nodes := nodes) (aux := dictionaryAux p)

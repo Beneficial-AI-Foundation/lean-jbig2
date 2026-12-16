@@ -561,16 +561,19 @@ def checkInter (nodes : Array Node) (s : Segment) :
       else checkInter nodes s (used.insert j) js
     else checkInter nodes s used js
 
-/-- Checks and updates the set of segments no longer retained (7.2.4): a reference to a
-dead segment fails (unless tolerated); a retention bit 0 for the `i`-th reference kills the
-referred segment. `bits` are the retention bits of the references, in order. -/
-def checkDead (nodes : Array Node) (s : Segment) (tolerate : Bool) :
-    Std.HashSet Nat → List (Nat × Bool) → Except Violation (Std.HashSet Nat)
-  | dead, [] => .ok dead
-  | dead, (j, keep) :: js =>
-    if dead.contains j && !tolerate then
-      .error (viol s .deadReference ((nodes[j]?).map Node.number |>.getD 0))
-    else checkDead nodes s tolerate (if keep then dead else dead.insert j) js
+/-- Apply a single retention bit after validating the whole reference list.
+Keeping a target cannot undo a release at another position. -/
+def releaseIndex (dead : Std.HashSet Nat) (p : Nat × Bool) : Std.HashSet Nat :=
+  if p.2 then dead else dead.insert p.1
+
+/-- Check 7.2.4 against the set of dead segments at entry. Repeated uses in
+this segment are allowed. Any zero retention bit bars the target from later
+segments. Perform the updates in a second pass over the same list. -/
+def checkDead (nodes : Array Node) (s : Segment) (tolerate : Bool)
+    (dead : Std.HashSet Nat) (bits : List (Nat × Bool)) : Except Violation (Std.HashSet Nat) :=
+  match bits.find? (fun p => dead.contains p.1 && !tolerate) with
+  | some (j, _) => .error (viol s .deadReference ((nodes[j]?).map Node.number |>.getD 0))
+  | none => .ok (bits.foldl releaseIndex dead)
 
 /-- The resolved page association of a header (an end-of-file segment is always
 `global`). -/
