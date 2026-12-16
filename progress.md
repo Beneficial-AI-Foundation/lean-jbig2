@@ -23,6 +23,7 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
+* Wave 16 (2026-12-16): 3.8b (new), 3.9 (new), 4.2 (new), 4.3 (wt)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
@@ -108,8 +109,8 @@ Plan.md §7 row 3, §5.2 "Generic regions", "MMR", §6; T.88 6.2, 7.4.6, 7.4.8, 
 | 3.7b | MMR mirror encoder (the 2-D coding modes chosen as T.6 does: pass / vertical / horizontal; end-of-block), producing bits for the spec decoder; tests decode ∘ encode = id on random bitmaps | 3.7a | `JBIG2Encode/Mmr.lean` | new | done (2026-12-16) |
 | 3.8 | Fast MMR decoder (lookup tables; safe-pdf's `SafePdf/Quarantine/CCITT.lean` is the starting point) and C7: fast = spec, decode inverts encode | 3.7a, 3.7b | `JBIG2/Mmr.lean`, `JBIG2Spec/MmrEquiv.lean`, `Tests/Mmr.lean` | new | split (into 3.8a, 3.8b) |
 | 3.8a | Fast MMR decoder over the bit reader (lookup tables for mode and run codes, changing-element arrays per row, writes packed rows; same strictness and clamping as the spec; unknown-length regions take the row count from the trailing 4 bytes at the call site) and tests fast = spec on random and corpus regions | 3.7a, 3.7b | `JBIG2/Mmr.lean`, `Tests/Mmr.lean` | new | done (2026-12-16) |
-| 3.8b | C7: fast MMR = spec on every input; decode inverts encode through bytes (`packBits` + alignment, on top of `JBIG2.Encode.Mmr.decode_encode`) | 3.8a | `JBIG2Spec/MmrEquiv.lean` | new | todo |
-| 3.9 | Generic region segments (7.4.6: header + data → region bitmap, incl. the row count of an unknown-length region) and page make-up (clause 8): page bitmap from page information under `Limits`, default pixel value, the combination-operator override rule, stripes and pages of unknown height, placing an immediate region with 3.2 | 3.2, 3.4, 3.8a, 1.5, 1.6 | `JBIG2/GenericSegment.lean`, `JBIG2/Page.lean`, `Tests/Page.lean` | new | todo |
+| 3.8b | C7: fast MMR = spec on every input; decode inverts encode through bytes (`packBits` + alignment, on top of `JBIG2.Encode.Mmr.decode_encode`) | 3.8a | `JBIG2Spec/MmrEquiv.lean` | new | doing (2026-12-16) |
+| 3.9 | Generic region segments (7.4.6: header + data → region bitmap, incl. the row count of an unknown-length region) and page make-up (clause 8): page bitmap from page information under `Limits`, default pixel value, the combination-operator override rule, stripes and pages of unknown height, placing an immediate region with 3.2 | 3.2, 3.4, 3.8a, 1.5, 1.6 | `JBIG2/GenericSegment.lean`, `JBIG2/Page.lean`, `Tests/Page.lean` | new | doing (2026-12-16) |
 | 3.10 | First `JBIG2.decodeFile` (the control procedure of 7.1 over the validated `Structure`: page information, immediate generic regions, end of stripe, page and file; other coded types return `unsupported` until their phase), exe `page-dump` (one PBM per page), `scripts/diff-pages.py` (against `scripts/decode-ref.py`, restricted to the streams whose segment types are supported, using 1.8's type sets) | 3.9, 1.8a, 1.8b, 0.7 | `JBIG2/Decode.lean`, `Tests/PageDump.lean`, `Tests/Decode.lean`, `scripts/diff-pages.py` | new | todo |
 | 3.11 | M3 check | 3.1–3.6, 3.7a, 3.7b, 3.8a, 3.8b, 3.9, 3.10 | — | solo | todo |
 Exit criterion checked: [ ]
@@ -119,8 +120,8 @@ Plan.md §7 row 4, §5.2; T.88 6.3, 7.4.7, Annex B. Exit: **M4**: C4 and C8 prov
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
 | 4.1 | Spec generic refinement region decoder (6.3): both templates (the figures of 6.3.5.3) over the region and the reference bitmap at its offset, adaptive pixels of template 0, typical prediction (6.3.5.6) | 3.1, 2.1 | `JBIG2Spec/Refine.lean` | new | done (2026-12-16) |
-| 4.2 | Fast refinement decoder; tests fast = spec on random data bytes and random reference bitmaps | 4.1, 2.3 | `JBIG2/Refine.lean`, `Tests/Refine.lean` | new | todo |
-| 4.3 | Reference refinement encoder and the round trip (C8, second half); also move the encoder-backed `#guard`s out of `JBIG2Spec/Refine.lean` (into the round-trip file) and drop its `import JBIG2Encode.MQ`, so the decoder library stays free of the encoder once `JBIG2/Refine.lean` imports the spec | 4.1, 2.2, 2.4 | `JBIG2Encode/Refine.lean`, `JBIG2Spec/RefineRoundTrip.lean`, `JBIG2Spec/Refine.lean` (guards/imports only) | wt | todo |
+| 4.2 | Fast refinement decoder; tests fast = spec on random data bytes and random reference bitmaps | 4.1, 2.3 | `JBIG2/Refine.lean`, `Tests/Refine.lean` | new | doing (2026-12-16) |
+| 4.3 | Reference refinement encoder and the round trip (C8, second half); also move the encoder-backed `#guard`s out of `JBIG2Spec/Refine.lean` (into the round-trip file) and drop its `import JBIG2Encode.MQ`, so the decoder library stays free of the encoder once `JBIG2/Refine.lean` imports the spec | 4.1, 2.2, 2.4 | `JBIG2Encode/Refine.lean`, `JBIG2Spec/RefineRoundTrip.lean`, `JBIG2Spec/Refine.lean` (guards/imports only) | wt | doing (2026-12-16) |
 | 4.4 | C8, first half: fast = spec for both templates, with and without typical prediction | 4.2, 2.5 | `JBIG2Spec/RefineEquiv.lean` | new | todo |
 | 4.5 | Huffman spec (Annex B): the table model (lines with prefix length, range length, range low; lower and upper range lines; out-of-band), the code assignment of B.3, bit-by-bit decoding (B.4), the fifteen standard tables as data (B.5); theorems: each standard table is a prefix code, B.3 yields a prefix code or rejects | 1.1 | `JBIG2Spec/Huffman.lean`, `JBIG2Spec/HuffmanTables.lean` | new | done (2026-12-16) |
 | 4.5b | Raise `Spec.Huffman.maxPrefLen` from 32 to what B.2 allows (HTPS is 3 bits → PREFLEN ≤ 255; check the exact bound) so hayro's `huffman_custom_table_long_prefixes` is accepted as hayro accepts it; keep `assignCodes_prefixFree` and the fast decoder's slow fallback (window follows the constant) and C4 proofs green; update the test that pins the rejection | 4.6a | `JBIG2Spec/Huffman.lean`, `Tests/Huffman.lean` | wt | done (2026-12-16) |
