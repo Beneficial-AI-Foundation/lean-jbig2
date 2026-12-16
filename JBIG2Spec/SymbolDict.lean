@@ -78,6 +78,10 @@ REFCORNER = TOPLEFT, SBDSOFFSET = 0, SBREFINE = 1, SBRTEMPLATE = SDRTEMPLATE, SB
   warns and ends the class).
 * A height class with no symbol: accepted at most SDNUMNEWSYMS times in a dictionary, then error
   (hayro; jbig2dec and SerenityOS accept any number — no bound for the loop).
+* REFAGGNINST = 1 is decoded by 6.5.8.2.2 (ID, RDX, RDY, one refinement), never as a
+  one-instance text region (all three sources; T.88's own Annex H example needs it). The UBC
+  streams `042_13`/`042_14` (dated 03/1999, before T.88) code it the other way and are refused:
+  `docs/deviations-from-spec.md` §1 (task 6.10).
 * REFAGGNINST ≤ 0: error (jbig2dec, hayro). Symbol ID ≥ SDNUMINSYMS + NSYMSDECODED in a
   one-instance refinement: error (all three).
 * EXRUNLENGTH < 0 or EXINDEX + EXRUNLENGTH > SDNUMINSYMS + SDNUMNEWSYMS: error (hayro; jbig2dec

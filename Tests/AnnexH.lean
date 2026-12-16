@@ -25,7 +25,8 @@ root). Every page is produced by `JBIG2.decodeFile` with the strict options unle
    stream (`artifex-tests/jbig2/` or its `t89-halftone/` extraction): the file's SHA-1 must
    be the published one; the document hash of our pages must be the published one, except
    for `known_WHITE_PAGE_DECODED` (`042_13`, `042_14`: jbig2dec's white page is not a correct
-   decode, Gotchas 0.6 — skipped and counted); when jbig2dec is usable, its live
+   decode, Gotchas 0.6 — skipped and counted; the streams are non-conforming,
+   `docs/deviations-from-spec.md`); when jbig2dec is usable, its live
    `--hash` must also print the published value (the oracle is the one that made the
    table). The 15 T.89 `*-stripe` streams (`Tests.Decode.deadRefsStreams`) break the
    retention rule of 7.2.4: the strict decoder must refuse them (`segmentGraph`) and the
@@ -41,7 +42,9 @@ root). Every page is produced by `JBIG2.decodeFile` with the strict options unle
    files: reading them needs a zlib inflater, which is not trivial, so they are **not**
    compared here (hayro's streams are compared with jbig2dec by `Tests.Decode`).
    `refDeviations` lists the streams whose page may not equal the reference, with the
-   reason; every other difference is a failure, as is any decode error.
+   strict decoder's exact refusal and the reason (`042_13`, `042_14`: non-conforming, see
+   `docs/deviations-from-spec.md`); every other difference is a failure, as is any decode
+   error.
 
 ## Environment
 
@@ -253,13 +256,25 @@ def ubcReference (name : String) : Option System.FilePath :=
   else if name.startsWith "amb_" then some "corpus/files/artifex-tests/jbig2/amb.bmp"
   else none
 
-/-- Streams whose pages may differ from their reference image, with the reason (module doc,
-part 3). Each must still behave as stated: here, both are refused by the strict decoder. -/
-def refDeviations : List (String × String) :=
-  [("042_13.jb2", "refused: OOB where the one-instance refinement/aggregate symbol data needs \
-      a value (Gotchas 5.6; jbig2dec stops there too and hashes a white page, \
-      known_WHITE_PAGE_DECODED); not checked against hayro or SerenityOS"),
-   ("042_14.jb2", "refused: as 042_13 (Huffman variant)")]
+/-- Streams whose pages may differ from their reference image (module doc, part 3): the
+name, the exact refusal of the strict decoder (`errorLine`) and the reason. Each must still
+behave as stated: any other result (a page, or another error) is a failure. Both streams are
+**non-conforming** (`docs/deviations-from-spec.md` §1, task 6.10): dated 21 March 1999, before
+T.88 was approved, their encoder codes a REFAGGNINST = 1 symbol as a one-instance text region
+(Table 17) instead of 6.5.8.2.2 (ID, RDX, RDY, refinement). Decoded with that reading both
+give `042.bmp` with 0 differing pixels, and the same reading makes 30 conforming corpus
+streams fail (T.88's own Annex H example among them). -/
+def refDeviations : List (String × String × String) :=
+  [("042_13.jb2",
+     "JBIG2.ErrorKind.malformed stage JBIG2.Stage.symbolDict offset 5837 a 11 b 1",
+     "pre-standard REFAGGNINST = 1 coding: IARDX (a = 11) OOB at the first one-instance \
+      refinement of segment 3 (b = 1); jbig2dec, SerenityOS and hayro refuse it too \
+      (jbig2dec hashes a white page, known_WHITE_PAGE_DECODED)"),
+   ("042_14.jb2",
+     "JBIG2.ErrorKind.malformed stage JBIG2.Stage.huffman offset 7735 a 0 b 0",
+     "pre-standard REFAGGNINST = 1 coding (Huffman variant): read per 6.5.8.2.2 the data \
+      desynchronise at once, the second symbol reads REFAGGNINST = 24 and its text region \
+      finds no matching code at byte 7735; refused by jbig2dec, SerenityOS and hayro too")]
 
 /-- Runs `jbig2dec -q -o /dev/null --hash p`: the printed document hash, if any. -/
 def jbig2decHash (p : System.FilePath) : IO (Option String) := do
@@ -283,12 +298,17 @@ structure RefStats where
 def checkReference (st : RefStats) (name : String) (ours : Except Error (Array Page))
     (ref : Raster) : IO (RefStats × Nat) := do
   match refDeviations.lookup name with
-  | some why =>
-    if ours.toBool then
+  | some (refusal, why) =>
+    match ours with
+    | .ok _ =>
       return (st, ← expect s!"{name}: on refDeviations ({why}) but decodes now — update the list"
         false)
-    IO.println s!"    known deviation {name}: {why}"
-    return ({ st with known := st.known + 1 }, 0)
+    | .error e =>
+      if errorLine e != refusal then
+        return (st, ← expect s!"{name}: on refDeviations, refused with {errorLine e}, \
+          expected {refusal}" false)
+      IO.println s!"    known deviation {name}: {why}"
+      return ({ st with known := st.known + 1 }, 0)
   | none =>
     match ours with
     | .error e => return (st, ← expect s!"{name}: decode fails ({errorLine e})" false)
