@@ -96,7 +96,7 @@ random plans and mutations. Agreement alone cannot resolve a shared bound.
 | 6.5.8.2.2, 37–39, Table 18, 6.4.10–11, 30–32 | Read ID, X and Y offsets directly (IARDX/IARDY or B.15 twice). Huffman adds size via B.1 and alignment. Use the referenced bitmap, current width and class height, SDRTEMPLATE, SDRAT, offsets unchanged and TPGRON off. | Matches `refineOne`, `refineParams`, `refineOne_sim`. No strip, RI, RDW, RDH or half-size adjustment. Step 4 repeats SBHUFFRDX while naming the Y procedure and B.15. Follow 6.4.11.4. Slice check discussed below. |
 | 6.5.8.2 step 2, 37–38, Table 17 | Text region with stated dimensions and instance count, SBHUFF = SDHUFF, refinement on, one strip, top left, no transpose, zero fill, OR, DS offset zero and dictionary refinement parameters. B.6 FS, B.8 DS, B.11 DT, B.15 for all four refinement deltas, B.1 size. | Matches `aggParams`, `aggTables`, `arithSource.aggregate`, `huffSource.aggregate`, `aggParams_toSpec`, `nested_eq`. Shared arithmetic state continues through nested text. H.12 below. |
 | 6.5.8.2.3–4, 39 | Fixed L = ceil(log₂(inputs + declared new)), IAID uses L, Huffman uses max(L,1) bits with value equal to ID. Legal IDs address inputs then only earlier decoded symbols, including earlier in the same class. | `Params.codeLen`, `uniformTable`, `addSymbol`, `refineOne` and [Text](../../JBIG2/Text.lean) match valid IDs. The aggregate Huffman table includes future codes, with lookup against the current array rejecting those IDs. Scripted forward-reference guard and uniform-code guard. |
-| 6.5.5 step 4d, 36, 6.5.9, 39–40, Table 19, 6.2.6, 20 | Read BMSIZE and align. Zero gives HCHEIGHT rows of ceil(TOTWIDTH/8) bytes with zero low padding. Positive gives a bounded MMR block of those dimensions with optional EOFB. Advance past the block. Split left to right without gaps. | `huffCollective`, `uncompressed`, `mmrCollective`, `splitColumns`, `splitColumns_toSpec`. Raw padding is ignored (8.6m4). MMR reads rows within the slice and advances over remaining bytes. See [MMR audit](mmr.md). |
+| 6.5.5 step 4d, 36, 6.5.9, 39–40, Table 19, 6.2.6, 20 | Read BMSIZE and align. Zero gives HCHEIGHT rows of ceil(TOTWIDTH/8) bytes with zero low padding. Positive gives a bounded MMR block of those dimensions with optional EOFB. Advance past the block. Split left to right without gaps. | `huffCollective`, `uncompressed`, `mmrCollective`, `splitColumns`, `splitColumns_toSpec`. See [collective padding and slice boundaries](#collective-padding-and-slice-boundaries) below. |
 | 6.5.10, 40 | Decode B.1 or IAEX runs starting at flag zero, toggle even for zero length. Require exact coverage, then select flagged inputs followed by flagged new entries in original order. | `exportLoop`, `selectExported`, `pushRange`, `finish`, `exportLoop_sim`, `finish_sim`. Negative runs, overshoot and count mismatch reject. See 8.6x below. |
 
 On p. 36 both displayed sums stop at I−1, and the second has a
@@ -111,6 +111,43 @@ independently that MQ actually used the entire slice or had a physical
 terminator. Even size zero can supply decisions through virtual fill.
 See the [MQ audit](mq.md) for the malformed-data policy. Avoid equating
 a lookahead pointer with a validated byte count.
+
+## Collective padding and slice boundaries
+
+The two presets use the same byte boundaries. Step 2 of 6.5.9 p. 39
+skips the remainder of the byte containing the BMSIZE code. It gives
+no value check for those bits. Step 3 explicitly requires zero fill in
+**each raw row**. Even the last row here precedes the export field.
+The writer's [uncompressedBits](../../JBIG2Encode/SymbolDict.lean) emits
+zeros. A reader tolerates nonzero raw fill under 6.1 because the width
+and row count determine the boundary. The packed implementation can
+retain those bits in storage. Only the first TOTWIDTH pixels per row
+contribute to symbol columns. In contrast, unused bits in the last byte
+of the entire dictionary must be ignored under 7.1 p. 48.
+
+[Tests/Padding](../../Tests/Padding.lean) at `38f8d9b` exercises these
+rules through both embedded decoders in both presets. For a 1 × 2
+glyph, row bytes `80 00`, `FF 00`, `80 7F` and `FF 7F` hex all produce
+black above white. Changing the high bits to give `00 00` or `80 80`
+produces two white or two black pixels. The following B.1 export runs
+0 and 1 occupy `00000 00001`. Bytes `00 40` through `00 7F` therefore
+cover all 64 possible unused suffixes without changing the exported glyph.
+
+The same suite compares [fast](../../JBIG2/SymbolDict.lean) and
+[diagnostic](../../JBIG2Spec/Diagnostic/Collective.lean) collective calls
+to explicit pixels, bit positions, source, stop and stage on success or
+to complete errors on failure. The proofs `uncompressed_sim` and
+`mmrCollective_sim` relate the implementations. Run `lake exe tests`
+after `lake build tests` and check `[PASS] padding (0 failures)`.
+
+| Direct probes | Result |
+|---|---|
+| `rawWidth`, widths 1 through 16 | Two rows, white then black, with every low pad bit set. The reader stops at bit 16 or 32 before a 2A hex sentinel. Three bytes for two nine-pixel rows give truncation at symbolDict byte 0, requested 4, available 3. |
+| `slices`, positive BMSIZE | A one-byte slice `FF`, four bytes `80 08 00 FF` and five bytes `80 08 00 80 F0` each give white and stop at bits 8, 32 and 40 respectively. No marker check may borrow the next field. A one-byte slice `00` followed by `80` fails truncated at MMR byte 0. Requesting two bytes with only one available fails earlier at symbolDict byte 0. |
+| `slices`, width zero and height two | One byte `C0` supplies two V(0) modes and succeeds at bit 8. `80` leaves an incomplete second mode and gives truncation at MMR byte 0. A raw collective of width zero instead occupies zero bytes by step 3. |
+
+See the [MMR review](mmr.md#padding-and-row-policy) for 6.2.6 Note 2,
+required markers and the empty-row convention.
 
 ## Empty classes and export runs (8.6x)
 
