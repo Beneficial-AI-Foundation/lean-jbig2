@@ -34,7 +34,7 @@ Design document: Plan.md
 | 4 | `phase-4-refine-huffman` | `phase-3-generic` | [#5](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/5) | ready (2026-12-16) |
 | 5 | `phase-5-symbols-text` | `phase-4-refine-huffman` | [#6](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/6) | ready (2026-12-16) |
 | 6 | `phase-6-halftone` | `phase-5-symbols-text` | [#7](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/7) | ready (2026-12-16) |
-| 7 | `phase-7-api` | `phase-6-halftone` | [#8](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/8) | draft |
+| 7 | `phase-7-api` | `phase-6-halftone` | [#8](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/8) | awaiting-ci |
 | 8 | `phase-8-equivalence` | `phase-7-api` | — | none |
 | 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | — | none |
 | 10 | `phase-10-speed` | `phase-9-safe-pdf` | — | none |
@@ -176,8 +176,8 @@ Plan.md §7 row 7, §1 "What we build", §9; T.88 7.1, clause 8, Annex D; ISO 32
 | 7.2 | Control procedure, complete: random-access files, multi-page files, global segments used by several pages, retention flags releasing dictionaries and intermediate regions (so retained memory is bounded), end of stripe with unknown page height, profile and extension segments | 7.1 | `JBIG2/Decode.lean`, `JBIG2/Page.lean`, `Tests/Control.lean` | wt | done (2026-12-16) |
 | 7.3 | PDF corpus differential: `scripts/diff-pdf-streams.py` (every `pdf_jbig2` stream with its globals through `page-dump`, jbig2dec and the second oracle; dimensions against the image dictionary) and a suite over the fetched corpus | 7.1, 0.8 | `scripts/diff-pdf-streams.py`, `Tests/Pdf.lean` | new | done (2026-12-16) |
 | 7.4 | Deviations: every disagreement or rejected real stream from 7.3 triaged (our defect → a fix task in the phase it belongs to; a producer's deviation → tolerated or rejected, as jbig2dec and the second oracle do or do not), each recorded in `docs/deviations-from-spec.md` and in Decisions | 7.2, 7.3 | `docs/deviations-from-spec.md` | solo | done (2026-12-16) |
-| 7.5 | M7 check | 7.1–7.4 | — | solo | todo |
-Exit criterion checked: [ ]
+| 7.5 | M7 check | 7.1–7.4 | — | solo | done (2026-12-16) |
+Exit criterion checked: [x] (2026-12-16, extraction verified 153 PDFs, 160 streams and 11 globals with zero skipped. Fresh page-dump and diff-pdf-streams.py: 115 identical to both readers, 12 jbig2dec only, 31 known deviations, 2 lenient only, 0 unexplained. Of the 45 exceptions, 40 match independent BMP rasters, four refusals and one PDF dimension mismatch are recorded and settled in §2 of docs/deviations-from-spec.md and Decisions.)
 
 ## Phase 8 — Equivalence end to end
 Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2 and S3 proved, axioms clean, T.88 (08/2018) audit complete.
@@ -446,3 +446,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — phase 6 milestone: PR #7 marked ready for review
 * 2026-12-16 — wave 31 (phase 7, PR #8): recovered resource budget, MIT licence, legacy decision, safe-pdf fetch policy, 8.0 local T.88 acquisition and audit plan. Tests and guards green. Annex K manifest integration pending. Commit "wave 31 (recovered): combine work budgets and record audit decisions".
 * 2026-12-16 — wave 32 (phase 7, PR #8): 7.4 done, 45 deviations reviewed including 40 independent bitmap matches, none returned. Commit "wave 32: 7.4 — record PDF decoding decisions".
+* 2026-12-16 — wave 33 (phase 7, PR #8): 7.5 done, none returned. Commit "wave 33: 7.5 — verify M7 across all 160 PDF streams".
