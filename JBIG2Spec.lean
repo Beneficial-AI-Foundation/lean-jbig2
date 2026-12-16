@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.TextLoop
+import JBIG2Spec.Resources.TextSources
 import JBIG2Spec.Resources.Export
 import JBIG2Spec.Resources.TextStep
 import JBIG2Spec.Resources.Graph
