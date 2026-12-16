@@ -1,6 +1,6 @@
 # MMR coding and framing audit
 
-**Writer corrected, decoder findings open.** The mode and run tables match T.6. Every MMR block in
+**Mandatory markers corrected. Flag and padding findings remain open.** The mode and run tables match T.6. Every MMR block in
 the printed H.1 example ends at the expected offset. The reference file
 writer now includes mandatory EOFB for unknown-length MMR (8.6m1).
 Both decoder modes still accept some nonconforming inputs. These findings
@@ -38,7 +38,7 @@ must require EOFB.
 | Clause and pages | Required framing and checked path | Evidence and disposition |
 |---|---|---|
 | 6.2.6, p. 20 and 7.4.6, pp. 73–75 | Known-length generic region. No AT bytes. EOFB optional. [decodeGenericSegment](../../JBIG2/GenericSegment.lean) dispatches the segment remainder to `Mmr.decode`. | Matches. [decodeGenericSegment_eq](../../JBIG2Spec/Decode/Regions.lean), H.1 at 00D0. [File.genericCoded](../../JBIG2Encode/File.lean) omits EOFB as allowed. |
-| 6.2.6, p. 20, 7.2.7, p. 51 and 7.4.6.4, p. 75 | Unknown-length immediate generic region. EOFB mandatory, then byte alignment, 00 00 and a four-byte row count ≤ declared height. [unknownLength](../../JBIG2/File.lean) scans from byte 19. `splitRowCount` excludes the count, leaving 00 00 inside the reader. | Delimiter scan and row limit match. Both decoders permit missing EOFB. The writer emits it (8.6m1). See finding 1. |
+| 6.2.6, p. 20, 7.2.7, p. 51 and 7.4.6.4, p. 75 | Unknown-length immediate generic region. EOFB mandatory, then byte alignment, 00 00 and a four-byte row count ≤ declared height. [unknownLength](../../JBIG2/File.lean) scans from byte 19. `splitRowCount` excludes the count, leaving 00 00 inside the reader. | Delimiter scan and row limit match. Both decoders exclude the delimiter and require EOFB (8.6m2b). The writer emits it (8.6m1). See finding 1. |
 | 6.5.5, pp. 34–36 and 6.5.9, pp. 39–40, Table 19 | Huffman direct symbols. Read SDHUFFBMSIZE, align, decode TOTWIDTH × HCHEIGHT and cut columns left to right. Positive BMSIZE bounds the entire MMR slice, EOFB optional. Zero selects raw rows of ceil(TOTWIDTH / 8) bytes each. | [SymbolDict.huffCollective, mmrCollective and uncompressed](../../JBIG2/SymbolDict.lean) match sizes. `checkCollective` checks area. [huffCollective_sim](../../JBIG2Spec/Diagnostic/Collective.lean) and [splitColumns_toSpec](../../JBIG2Spec/SymbolDictEquiv/Columns.lean). [collBits](../../JBIG2Encode/SymbolDict.lean) aligns, omits optional EOFB and zero-pads raw rows. See finding 4. |
 | 6.7.5, pp. 45–46, Table 27 and 7.4.4, pp. 69–70 | Pattern dictionary. Remaining segment bytes bound a single collective bitmap of width (GRAYMAX + 1) × HDPW and height HDPH. EOFB optional. Cut HDPW columns per pattern. | Matches [PatternDict.collective and cut](../../JBIG2/PatternDict.lean). [cut_toSpec](../../JBIG2Spec/HalftoneEquiv.lean), [patternDict_roundTrip](../../JBIG2Spec/HalftoneRoundTrip.lean). [encodePatternDict](../../JBIG2Encode/Halftone.lean) includes EOFB. Printed HPH in step 4(a) read as HDPH per Table 27. |
 | 6.6.5, pp. 41–44, Table 23, 7.4.5, pp. 70–72 and C.5, pp. 103–104, Table C.4 | Each gray-scale plane has grid dimensions, runs MSB first and needs EOFB, even the last. Align before the next plane. Reconstruct by cumulative XOR. | [GrayScale.mmrPlanes and ungray](../../JBIG2/Halftone.lean), [specification](../../JBIG2Spec/GrayScale.lean), [decodeHalftoneSegment_eq](../../JBIG2Spec/Decode/Halftone.lean). `encodeGrayScale` includes each EOFB. `mmrPlanes_encode` and H.1 confirm valid framing. See finding 2. |
@@ -62,16 +62,19 @@ The following byte was outside each slice.
    nonzero final byte. [runMmrDelimiter](../../Tests/File.lean) checks the
    10×1 case below, including the following EOF, actual row count and all
    pixels. Known-length output stays unchanged. This helper is separate
-   from C12's arithmetic page writers. **Decoder issue open.** Both
-   `Spec.decodeGenericSegment` and the fast version still accept a missing
-   EOFB when enough row bits remain.
-2. **Gray-scale termination.** Each plane uses the unconditional optional
-   `skipEofb`. Two 1×1 white planes encoded as `80 80` succeed and advance
-   two bytes. Two properly terminated planes consume eight. Alternating
-   EOFB in [Halftone checks](../../JBIG2Spec/Halftone/Checks.lean) and
-   [Tests/Halftone](../../Tests/Halftone.lean) exercises permissive input.
-   Enforcing the requirement needs corresponding specification, proof and
-   test updates for both this case and unknown length.
+   from C12's arithmetic page writers.
+   At `cbd84db` the parser supplies the boundary and both generic region
+   decoders exclude the two delimiter bytes before calling
+   `decodeTerminated`. [Tests/File](../../Tests/File.lean) covers short,
+   absent and incorrect markers and known-length omission.
+2. **Gray-scale termination.** At `b6730b2` every plane requires EOFB.
+   Two 1×1 white planes encoded as `80 80` fail at the first marker.
+   Two properly terminated planes consume eight bytes and preserve the tail.
+   [Halftone checks](../../JBIG2Spec/Halftone/Checks.lean) and
+   [Tests/Halftone](../../Tests/Halftone.lean) check valid and mixed input,
+   including missing first, middle, last and sole markers. The proofs
+   `mmrPlanes_rel`, `mmrPlanesE_eq` and `mmrPlanes_encode` use the
+   mandatory-marker C7 theorems from `bbaf2a8`.
 3. **MMR flag combinations.** Sections 7.4.4.1.1, 7.4.5.1.1 and 7.4.6.2
    (pp. 69, 70, 73) require zero template fields with MMR, plus zero
    HENABLESKIP for halftones. [SegmentData](../../JBIG2/SegmentData.lean)
@@ -162,4 +165,14 @@ The fixed writer emits `26 A1 00 04 00 40` before the delimiter and row count.
 Observed length pairs were `[(27, some 26), (30, some 30)]`. Decoding the
 terminated version recovered all ten black pixels. For a white 1×1 row
 the old framing puts just `80` before the delimiter. That version
-measures 25 bytes and decodes successfully despite the missing EOFB.
+measures 25 bytes. The corrected decoder rejects its missing EOFB.
+
+## Mandatory marker verification
+
+The combined decoder changes at `b6730b2` passed all 31 suites under
+`JBIG2_CORPUS=1 lake exe tests`. The full run covered 374 standalone streams
+with supported types and 160 embedded streams, including 11 with globals.
+There were no unexplained embedded differences. The existing comparator
+exceptions remain recorded in the [deviations ledger](../deviations-from-spec.md).
+The build checked C11 again and the hygiene guard checked 1,343 theorems.
+Flags and padding are tracked separately in 8.6m3 and 8.6m4.

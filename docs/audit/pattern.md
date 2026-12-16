@@ -2,9 +2,9 @@
 
 Checked revision `df67c59e71f21af97c1489b75831c9d323174257` throughout against
 [T.88 (08/2018)](../standard.md#11-verified-downloads), printed page numbers
-(PDF page = printed page + 12). **Two strict acceptance defects remain** in the
+(PDF page = printed page + 12). The audit found two defects in the
 header flags and the framing of MMR planes. Both affect the Lean specification
-and the fast decoder. The comparisons below use the primary text and diagrams.
+and the fast decoder. The plane fix landed at `b6730b2`. The comparisons below use the primary text and diagrams.
 Proofs and tests are source references at this revision. I ran the independent
 figure and flag comparisons below, without rebuilding or rerunning Lean.
 
@@ -44,7 +44,7 @@ and [Tests/Halftone](../../Tests/Halftone.lean).
 | 6.6.5.2, 44 | Ascending m outer, ascending n inner. Place HPATS[GI[n,m]] by upper left, clipping outside pixels. Apply HCOMBOP to the current destination for each pattern in sequence. | Matches `renderRows`, `renderRow`, `Bitmap.combine`, `renderRows_rel`, `c10_decodeRegions`, `halftone_roundTrip`. Missing pattern rejects (see below). |
 | C.1–4, 103, Tables C.1–3 | GSMMR and GSUSESKIP are bits, GSTEMPLATE two bits, GSBPP six bits, GSW/GSH unsigned 32-bit. GSKIP when used and each of GSBPP planes have grid dimensions. GSVALS has one value per cell. | Matches `GrayScale.Params` as populated by `grayParams`. Derived bpp ≤ 32 from a four-byte GRAYMAX. `codedPlanes_length`, `decode_dims`, `decode_lt`. Internal Nat parameters need the segment caller for wire bounds. |
 | C.5, 103–104, Table C.4 | Generic decode each plane at GSW × GSH. For arithmetic use GSTEMPLATE, TPGDON off, GSUSESKIP/GSKIP, A1 = (3, −1) for 0/1 or (2, −1) for 2/3. Other ATs as in Table 27 for template 0. | Matches `genericParams`, `atPixels_eq_nominal`, `arithPlanes`, `arithPlanes_rel`. Carry one MQ stream and contexts across planes. Skip decisions are reused for every plane. |
-| C.5, 104, 6.2.6, 20 | GSMMR needs EOFB on **every** plane, including the final one, then alignment to a whole byte. | **Defect M**. `mmrPlanes_rel` covers current optional behavior. `mmrPlanes_encode` covers valid output. |
+| C.5, 104, 6.2.6, 20 | GSMMR needs EOFB on **every** plane, including the final one, then alignment to a whole byte. | Corrected at `b6730b2`. `mmrPlanes_rel` now requires the marker. `mmrPlanes_encode` covers valid output. |
 | C.5 steps 1–4, 103–104 | Keep MSB, descend from J = GSBPP − 2 to zero, XOR each coded plane with the **reconstructed** next higher plane, sum bits weighted by 2^J. | Matches `ungray`, `xorPlane`, `values`, `value`. Decode all coded planes first since reconstruction cannot feed back into entropy decoding. List recursion implements signed J termination. `ungray_toSpec`, `value_eq`, `grayScale_roundTrip`, H.9–10 below. |
 
 ## Findings and boundaries
@@ -71,11 +71,10 @@ with template and skip zero and test each forbidden combination. The
 GeneratedHalftone already clears those fields for MMR.
 
 **M. Plane framing (8.6m2c).** Both `GrayScale.mmrPlanes` implementations
-and the diagnostic `mmrPlanesE` use `Mmr.decode`. For a 1 × 1 white plane
+and the diagnostic `mmrPlanesE` now use `Mmr.decodeTerminated`. For a 1 × 1 white plane
 the vertical-zero code is a single one bit. Byte 80 hex alone pads that
-bit without a marker. A terminated plane is `80 08 00 80` hex. Require
-`decodeTerminated` for planes, test omissions at first and last positions
-and preserve optional termination for dictionaries. See [finding 2](mmr.md).
+bit without a marker. A terminated plane is `80 08 00 80` hex. Tests cover
+omissions at all positions. Dictionary termination remains optional. See [finding 2](mmr.md).
 
 **Printed ambiguities and choices.**
 

@@ -23,6 +23,9 @@ code and documentation. The ITU document retains its own terms.
 - [Arithmetic coding, Annexes E and G, and the complete H.2 trace](audit/mq.md)
 - [Annex H.1 pages](annex-h-audit.md) and [Annex K streams](annex-k-audit.md)
 
+- [Symbol dictionaries, aggregation and retained contexts](audit/symbol.md)
+- [Text placement, refinement and legacy refusals](audit/text.md)
+
 ## Review checklist
 
 Use the [clause map](standard.md#2-clause--annex--plan-3-stage--module) as a starting

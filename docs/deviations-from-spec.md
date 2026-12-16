@@ -33,11 +33,11 @@ is `042.bmp` (1728×2339), the same image as the other `042_*` streams.
 | 5 | 49 | end of page |
 | 6 | 51 | end of file |
 
-In `042_13`, segment 3 has flags 0x0002 (SDHUFF = 0, SDTEMPLATE = 0). Its data start at byte
-5833. In `042_14`, segment 3 has flags 0x0003 (SDHUFF = 1, standard tables B.4, B.2, B.1, B.1).
-Its data start at byte 7729.
+In `042_13`, segment 3 has flags 0x0002 (SDHUFF = 0, SDTEMPLATE = 0). The segment data start at byte
+5811 and the coded symbols start at 5833. In `042_14`, segment 3 has flags 0x0003 (SDHUFF = 1, standard tables B.4, B.2, B.1, B.1).
+The segment data start at byte 7715 and the coded symbols start at 7729.
 
-**What T.88 requires** (6.5.8.2, quoted by SerenityOS). After REFAGGNINST is decoded:
+**What T.88 requires** (6.5.8.2, [checked against the 2018 edition](audit/symbol.md)). After REFAGGNINST is decoded:
 
 * if REFAGGNINST > 1, the bitmap is a text region, with the parameters of Table 17
   (6.5.8.2 step 2);
