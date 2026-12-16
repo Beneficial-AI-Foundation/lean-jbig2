@@ -1,7 +1,7 @@
 import JBIG2.SegmentData
 import JBIG2.File
 import JBIG2Encode.File
-import JBIG2Spec.Decode.Regions
+import JBIG2Spec.Decode
 
 /-!
 # Unit tests: data headers of the coded segment types (task 1.5)
@@ -251,9 +251,9 @@ private def genericHeaderByte (v : Nat) : Bool :=
       r.pos == bytes.length && unknownAtBytes v == ats.length &&
       Encode.serGenericRegionHeader h == bytes
 
--- Flip only the unused bit on real coded data. The writer must change
--- exactly byte 17. Both decoders must still recover the entire bitmap.
-private def unusedExtPixels (v : Nat) (unknown : Bool) : Bool :=
+-- Real coded data. Unused EXTTEMPLATE only changes byte 17. Check the
+-- recovered pixels, or the exact diagnostic for MMR with a nonzero template.
+private def genericFlagDispatch (v : Nat) (unknown : Bool) : Bool :=
   let mmr := v % 2 == 1
   let t := v / 2 % 4
   let ri : RegionInfo := ⟨9, 3, 2, 1, .or⟩
@@ -262,12 +262,33 @@ private def unusedExtPixels (v : Nat) (unknown : Bool) : Bool :=
   let src := Spec.Bitmap.ofFn 9 3 fun x y => (x + 2 * y) % 5 < 2
   let bytes := Encode.File.genericData hdr src unknown
   let changed := bytes.set 17 v.toUInt8
-  let withExt := { hdr with flags := { flags with ext := true } }
+  let withExt := { hdr with flags := { flags with ext := v >= 16 } }
   let r := rdr changed
-  let fast := (decodeGenericSegment Limits.default r unknown).toOption
-  let spec := (Spec.decodeGenericSegment Limits.default r unknown).toOption
+  let fast := decodeGenericSegment Limits.default r unknown
+  let spec := Spec.decodeGenericSegment Limits.default r unknown
   Encode.File.genericData withExt src unknown == changed &&
-    fast.map (fun (info, b) => (info, b.toSpec)) == some (ri, src) && spec == some (ri, src)
+    if mmr && t != 0 then
+      let expected := some (Error.malformed .segment 17 v 7)
+      err? fast == expected && err? spec == expected
+    else
+      fast.toOption.map (fun (info, b) => (info, b.toSpec)) == some (ri, src) &&
+        spec.toOption == some (ri, src)
+
+-- One white pixel (V(0)), immediate generic region. The flags are at
+-- byte 30 (page info) + 11 (segment header) + 17 (region info).
+private def embeddedMMR (v : Nat) (opt : DecodeOptions) : Bool :=
+  let seg (i kind : Nat) (data : List UInt8) :=
+    be32 i ++ [kind.toUInt8, 0, 1] ++ be32 data.length ++ data
+  let fields := be32 1 ++ be32 1 ++ be32 0 ++ be32 0
+  let data := pack (seg 0 48 (fields ++ [0, 0, 0]) ++ seg 1 38 (fields ++ [0, v.toUInt8, 0x80]))
+  let fast := (decodeEmbedded Limits.default none data opt).map Page.toSpec
+  let spec := Spec.decodeEmbedded Limits.default none data opt
+  if v / 2 % 4 == 0 then
+    let white := some (Spec.Bitmap.new 1 1 false)
+    fast.toOption.map (·.bitmap) == white && spec.toOption.map (·.bitmap) == white
+  else
+    let expected := some (Error.malformed .segment 58 v 7)
+    err? fast == expected && err? spec == expected
 
 /-- Generic region headers (7.4.6.1–7.4.6.3). -/
 def runGeneric : IO Nat := do
@@ -287,7 +308,7 @@ def runGeneric : IO Nat := do
   f := f + (← expect "generic mmr no AT" ((val? okM).map (fun h => (h.flags.mmr, h.atPixels)) ==
     some (true, [])))
   f := f + (← expect "generic mmr size 18" (posAfter? okM == some 18))
-  -- MMR with GBTEMPLATE ≠ 0 is kept (left to 3.9)
+  -- Preserve raw syntax even for combinations rejected at dispatch.
   f := f + (← expect "generic mmr template 1 kept"
     (posAfter? (parseGenericRegionHeader (rdr (regionBytes ++ [0x03]))) == some 18))
   -- extended template: 12 AT pixels, 24 bytes
@@ -301,10 +322,20 @@ def runGeneric : IO Nat := do
       some (Error.truncated .segment 41 1 0)))
   for v in List.range 256 do
     f := f + (← expect s!"generic header flag byte {v}" (genericHeaderByte v))
-    if 0x10 < v && v < 0x20 && v != 0x18 then
+    if v < 0x20 && v % 2 == 1 then
+      f := f + (← expect s!"embedded MMR strict {v}" (embeddedMMR v .strict))
+      f := f + (← expect s!"embedded MMR lenient {v}" (embeddedMMR v .lenient))
+    if v < 0x20 && (v % 2 == 1 || (0x10 < v && v != 0x18)) then
       for unknown in [false, true] do
-        f := f + (← expect s!"generic unused bit {v} unknown length {unknown}"
-          (unusedExtPixels v unknown))
+        f := f + (← expect s!"generic flags {v} unknown length {unknown}"
+          (genericFlagDispatch v unknown))
+  -- An invalid header takes precedence over a missing body or row count.
+  let shifted := (rdr ([0, 0, 0] ++ regionBytes ++ [0x1F]) .generic).skip 3
+  for unknown in [false, true] do
+    let expected := some (Error.malformed .generic 20 0x1F 7)
+    f := f + (← expect s!"generic flags before body, unknown length {unknown}"
+      (err? (shifted.bind fun r => decodeGenericSegment Limits.default r unknown) == expected &&
+       err? (shifted.bind fun r => Spec.decodeGenericSegment Limits.default r unknown) == expected))
   for v in [0x20, 0x40, 0x80, 0xE0] do
     f := f + (← expect s!"generic reserved {v}"
       (err? (parseGenericRegionHeader (rdr (regionBytes ++ [UInt8.ofNat v] ++ at8))) ==

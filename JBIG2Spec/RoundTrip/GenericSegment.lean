@@ -68,7 +68,7 @@ theorem generic_segment {L : Limits} {p : Page} {r : Reader}
   unfold Spec.decodeGenericSegment
   change parseGenericRegionHeader r = .ok (hdr, next) at hparse
   simp only [hparse, Bool.false_eq_true, ↓reduceIte, bind, Except.bind, pure, Except.pure,
-    hm, hmq]
+    GenericFlags.checkMMR, hm, Bool.false_and, hmq]
   rfl
 
 /-- The production decoder returns the same region and a packed copy of the
