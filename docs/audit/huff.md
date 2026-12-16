@@ -191,22 +191,41 @@ or 39 DW-path bits. The respective Huffman errors are at text data +45
 or dictionary data +14. Surplus references, extra table bytes and
 the overlapping upper range retain the expected image.
 
-**Generator evidence.** [GeneratedText](../../Tests/GeneratedText.lean)
-can choose inactive selectors. After `lake build tests`, run this with
-`lake env lean --stdin` at revision `2306993`.
+**Generator evidence (8.6h2d).** [GeneratedText](../../Tests/GeneratedText.lean)
+keeps the original stress path and adds an `activeOnly` path. After
+`lake build tests`, run the following with `lake env lean --stdin`.
 
 ```lean
 import Tests.GeneratedText
 open JBIG2.Tests.GeneratedText
-#eval ((genDict [] true false).run' 0).map fun d => (d.hd.flags.huffAggInst, d.users.length)
-#eval ((genText [⟨1,1,[[true]]⟩] 32 32 .or true).run' 1).map fun t =>
-  (t.hd.flags.refine,t.hd.huffFlags.map (·.rdw), t.users.length)
+#eval [false,true].map fun b =>
+  ((genDict [] true false b).run' 0).map fun d => (d.hd.flags.huffAggInst, d.users.length)
+#eval [false,true].map fun b =>
+  ((genText [⟨1,1,[[true]]⟩] 32 32 .or true b).run' 1).map fun t =>
+    (t.hd.flags.refine,t.hd.huffFlags.map (·.rdw),t.users.length)
 ```
 
-Results `some (true, 4)` and `some (false, some 3, 1)` expose custom
-AGGINST without SDREFAGG and custom RDW without SBREFINE. Keep such
-cases as stress tests. A conforming generator must also omit the
-corresponding references when clearing these selectors.
+* Seed 0 yields `[some (true, 4), some (false, 3)]`. With SDREFAGG
+  clear, AGGINST changes from custom to selector zero (B.1). DH, DW
+  and BMSIZE keep their three table references.
+* Seed 1 yields `[some (false, some 3, 1), some (false, some 0, 0)]`.
+  With SBREFINE clear, RDW changes from custom to zero, removing the
+  sole table reference. RDH, RDX and RDY also use selector zero
+  (like RDW, B.14), RSIZE uses zero (B.1). The forced all-custom
+  draw additionally checks that only FS, DS and DT survive (flags
+  003F hex and three tables).
+
+Run `lake exe tests` and check `generated-text`. `selectorSeeds`
+compares coded payloads and tests all four segments against the
+reference results. For each generated stress file, `checkSelectors`
+uses the same draws and resets inactive choices **before** emitting
+tables and references. It checks the final random state, page images,
+drop and segment counts, selector masks, exact table counts and OOB
+capabilities in reference order. It decodes each segment and compares
+both public file decoders with the composed pages. Only the original
+files go to the optional output directory and jbig2dec comparison.
+This establishes coverage of the selector rules. Other stream
+restrictions have their own checks.
 
 ## Reproduce the row comparison
 
