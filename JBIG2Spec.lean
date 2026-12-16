@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Step
+import JBIG2Spec.Resources.Unique
 import JBIG2Spec.Resources.Emit
 import JBIG2Spec.Resources.GenericSegment
 import JBIG2Spec.Resources.State

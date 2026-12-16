@@ -285,8 +285,9 @@ def DecodeOptions.strict : DecodeOptions := {}
 
 /-- The lenient decoder: every tolerance that exists turned on — `graph.eofPage`,
 `graph.deadRefs`, `lenientOp`, `lenientRefine`, `firstPage` (each documented at its field);
-all pages. On a stream that the strict decoder decodes, the lenient one gives the same
-pages (each tolerance only replaces an error; not proved). -/
+all pages. Keeping references alive with `graph.deadRefs` can require more retained
+bytes. At the same limits, a stream that succeeds in strict mode can therefore fail
+with `limitExceeded .retainedBytes` in lenient mode. -/
 def DecodeOptions.lenient : DecodeOptions :=
   { graph := { eofPage := true, deadRefs := true }, lenientOp := true,
     lenientRefine := true, firstPage := true }

@@ -336,9 +336,14 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6s3c3d | Meter emitPage, endPage and emitAll incl errors, preserving state, decoded bytes and page counts. | 8.6s3c3b, 8.6s3c3c | JBIG2Spec/Resources/Emit.lean | new | done (2026-12-16) |
 | 8.6s3c4 | Meter control step with all segment decoders and all errors. Split first. | 8.6s3b, 8.6s3c3 | JBIG2Spec/Resources/Control.lean | new | split (into 8.6s3c4a, 8.6s3c4b, 8.6s3c4c) |
 | 8.6s3c4a | Meter actual decodeGenericSegment (all variants, MMR, unknown-length, failures) incl header and entropy costs and result Fits. | 8.6s3b | JBIG2Spec/Resources/GenericSegment.lean | new | done (2026-12-16) |
-| 8.6s3c4b | Define composable cost and postcondition for control step branches incl dataReader, input bounds, transfers across forSegment, lookup/store/place/update. | 8.6s3c3c | JBIG2Spec/Resources/Step.lean | new | todo |
+| 8.6s3c4b | Define composable cost and postcondition for control step branches incl dataReader, input bounds, transfers across forSegment, lookup/store/place/update. | 8.6s3c3c | JBIG2Spec/Resources/Step.lean | new | done (2026-12-16) |
 | 8.6s3c4c | Prove all branches of fast Control.step meet cost and postcondition, composing actual stage meters. Split by family. | 8.6s3c4a, 8.6s3c4b, 8.6s3c3d | JBIG2Spec/Resources/Control.lean | new | todo |
-| 8.6s3c5 | Meter walk, orderPages, public entry points, compose explicit S3 bounds and document resource model. Split first. | 8.6s3c4 | JBIG2Spec/Resources.lean, docs/resources.md | new | todo |
+| 8.6s3c5 | Meter walk, orderPages, public entry points, compose explicit S3 bounds and document resource model. Split first. | 8.6s3c4 | JBIG2Spec/Resources.lean, docs/resources.md | new | split (into 8.6s3c5a, 8.6s3c5b, 8.6s3c5c, 8.6s3c5d, 8.6s3c5e) |
+| 8.6s3c5a | Prove pageNumbers has no duplicates after actual validate success so output ordering preserves decoded byte budget. | 8.6s3b7 | JBIG2Spec/Resources/Unique.lean | new | done (2026-12-16) |
+| 8.6s3c5b | Meter pageNumbers and orderPages, preserve emitted bounds and total output bytes given unique page numbers. | 8.6s3c3c | JBIG2Spec/Resources/Order.lean | new | todo |
+| 8.6s3c5c | Compose walkWith step and release meters including live check, first error, stop and skip, state and budgets. | 8.6s3c4, 8.6live | JBIG2Spec/Resources/Walk.lean | new | todo |
+| 8.6s3c5d | Compose decodeStructure, both public entry points and S3 end to end. Split first. | 8.6s3c5a, 8.6s3c5b, 8.6s3c5c | JBIG2Spec/Resources.lean | new | todo |
+| 8.6s3c5e | Document resource claims, explicit formulas, limits, stages, error accounting and assumptions. | 8.6s3c5d | docs/resources.md | new | todo |
 | 8.6k | Annex K acquisition for audit: integrate verified 2018 ITU ZIP and nested conformance archive including 26 member hashes into the automated corpus fetch and check. Extend manifest, script, CI comments and corpus docs, keep attachments out of Git. Preserve previous 702 files and all checks. Do not execute any downloaded software. | 8.0 | corpus/manifest.json, scripts/fetch-corpus.py, docs/corpus.md, .github/workflows/ci.yml | wt | done (2026-12-16) |
 | 8.6k1 | Compare all ten Annex K streams against their twelve reconstructed BMPs per Table K.1 in a new suite with strict decoding, verifying page counts, dimensions and every visible pixel. Record any mismatch for a separate fix, do not bless incorrect output. | 8.6k | Tests/AnnexK.lean | new | done (2026-12-16) |
 | 8.6k1a | Audit TT1 against T.88 Annex H.1 bytes and Table K.1. Explain the two changed bytes, test published BMPs and Annex H figures, establish which input is normative, propose a decoder fix only if warranted. Provide reproducible evidence. | 8.6k | docs/annex-h-audit.md, scripts/check-annex-h.py | wt | done (2026-12-16) |
@@ -401,10 +406,10 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6pra | Make readU32s stack safe with a tail recursive accumulator and prove exact equality to old behavior and parseProfiles_spec. Check stack-safe compiled shape and fully supplied count tests without large allocations. Preserve all related proofs. | 8.6aprofile | JBIG2/PageInfo.lean, Tests/Region.lean | wt | done (2026-12-16) |
 | 8.6prb | Separate conforming profile and comment tests from malformed robustness fixtures, review strict/lenient acceptance and disposition profile findings. | 8.6pra | Tests/Control.lean, docs/audit/profile.md | wt | done (2026-12-16) |
 | 8.6h2d | Add conformance generator cases omitting inactive selectors and surplus table references while preserving existing stress cases. Recheck seeds 0 and 1 and update audit. | 8.6h2c | Tests/GeneratedText.lean, docs/audit/huff.md | wt | done (2026-12-16) |
-| 8.6live | Enforce documented maxRetainedBytes at every segment boundary after releases. Preserve unchanged C11/C12 acceptance criteria. | 8.6s3c2 | decode, spec, encoder, tests | wt | split (into 8.6live1, 8.6live2, 8.6live3) |
+| 8.6live | Enforce documented maxRetainedBytes at every segment boundary after releases. Preserve unchanged C11/C12 acceptance criteria. | 8.6s3c2 | decode, spec, encoder, tests | wt | done (2026-12-16) |
 | 8.6live1 | Check final packed page bytes fit maxRetainedBytes in encoder pageFits. Adapt dependent lemmas and tests. Preserve all public round trip statements. | 8.6s3c2 | JBIG2Encode/Encode.lean, JBIG2Spec/RoundTrip, Tests/Encode.lean | wt | done (2026-12-16) |
 | 8.6live2 | Enforce retained plus buffered after releaseReferred in walkWith for continued steps, both pipelines, preserve C11 C12 and existing tests. Charge at n.seg.dataStart. | 8.6live1 | JBIG2/Decode.lean, JBIG2Spec/Decode/Control.lean, JBIG2Spec/RoundTrip walkthrough proofs | wt | done (2026-12-16) |
-| 8.6live3 | Add page boundary tests incl known and unknown height, stripe and region growth, interleaving, retention and release, strict and lenient, exact limit diagnostics, update docs. | 8.6live2 | Tests/Decode.lean, docs/api.md | wt | todo |
+| 8.6live3 | Add page boundary tests incl known and unknown height, stripe and region growth, interleaving, retention and release, strict and lenient, exact limit diagnostics, update docs. | 8.6live2 | Tests/Decode.lean, docs/api.md | wt | done (2026-12-16) |
 | 8.6afinal | Reconcile clause map, audit all dispositions and corrections, rerun corpus and sign off. | all audit rows and fixes | docs/spec-audit.md, docs/standard.md, docs/deviations-from-spec.md | wt | todo |
 | 8.7 | `docs/verification.md` (what is proved, what is tested, what is assumed, in plain words) and the README section pointing to it | 8.5, 8.6, 8.6a | `docs/verification.md`, `README.md` | wt | todo |
 | 8.8 | M8 check (axioms and specification audit) | 8.0–8.7 including 8.6a | — | solo | todo |
@@ -698,6 +703,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 86: Walk checks combined retained + buffered after releasing inputs on each continued step. Zero-budget 1×1 fails at page offset 24 requested 1. C11 and C12 unchanged. EmitAll uses pending page counts and bytes, sorting and first-error charges.
 
+* Wave 87: 80 checks cover page buffer growth and retained boundaries. Strict can use 12 bytes while lenient deadRefs requires 18 at offset 84. Account for resource failures in any future leniency theorem. Validation implies unique nonzero output page numbers. Step meters use finite maxima over lengths and indices.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -829,3 +836,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 84 (phase 8, PR #9): 8.6h2d 8.6s3c2b 8.6s3c3a done. 37 suites, 1873 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 84: pair selector fixtures and account for open pages and stored results".
 * 2026-12-16 — wave 85 (phase 8, PR #9): 8.6live1 8.6s3c3b 8.6s3c3c done. 37 suites, 1908 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 85: preflight retained bytes and prove state and page ordering bounds".
 * 2026-12-16 — wave 86 (phase 8, PR #9): 8.6live2 8.6s3c3d 8.6s3c4a done. 37 suites, 1925 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 86: enforce live byte limits and bound emission and generic segments".
+* 2026-12-16 — wave 87 (phase 8, PR #9): 8.6live3 8.6s3c4b 8.6s3c5a done. 37 suites, 1955 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 87: test live byte limits and prove validation yields unique page numbers".
