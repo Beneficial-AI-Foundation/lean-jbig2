@@ -54,11 +54,13 @@ theorem generic_structure (hp : pageFits L p = true) (hc : canPaint p = true)
     rw [hn, List.map_cons, List.map_cons]
     exact prepend_page (infoNode_fields hp hi).2 (prepend_page ha (trailers_pages ht))
   rw [decodeStructure_only L inp hsel, and_self]
-  obtain ⟨st, hw, ho, hb, hz, he⟩ := generic_walk (tail.map writerNode) hp hc
+  obtain ⟨st, hw, ho, hb, hz, he, hret⟩ := generic_walk (tail.map writerNode) hp hc
     (n := writerNode region) hr ha (by rw [writerNode, hr.header]; rfl)
   unfold Spec.decodeStructure Spec.decodeStructureWith
   rw [hn, List.map_cons, List.map_cons, info_walk _ hp hi, hw, hpages]
-  exact trailers_ordered hp ht ho hb hz he
+  apply trailers_ordered hp ht ho hb hz he
+  rw [hret, Nat.zero_add, hb]
+  exact (pageFits_bytes hp).2
 
 /-- The dictionary and text body has the same singleton result in both
 walks, including the original page number, page information and fill pixel. -/
@@ -81,11 +83,13 @@ theorem symbols_structure (hp : pageFits L p = true) (hc : canPaint p = true)
     exact prepend_page (infoNode_fields hp hi).2
       (prepend_page ha (prepend_page hta (trailers_pages ht)))
   rw [decodeStructure_only L inp hsel, and_self]
-  obtain ⟨st, hw, ho, hb, hz, he⟩ := symbols_walk (tail.map writerNode) hp hc g
+  obtain ⟨st, hw, ho, hb, hz, he, hret⟩ := symbols_walk (tail.map writerNode) hp hc g
     (n := writerNode dict) (t := writerNode txt) hdic ha (by rw [writerNode, hdic.header]; rfl)
     htxt hta (by rw [writerNode, htxt.header]; rfl)
   unfold Spec.decodeStructure Spec.decodeStructureWith
   rw [hn, List.map_cons, List.map_cons, List.map_cons, info_walk _ hp hi, hw, hpages]
-  exact trailers_ordered hp ht ho hb hz he
+  apply trailers_ordered hp ht ho hb hz he
+  rw [hret, Nat.zero_add, hb]
+  exact (pageFits_bytes hp).2
 
 end JBIG2.Encode.RoundTrip

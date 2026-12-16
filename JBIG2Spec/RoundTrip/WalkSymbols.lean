@@ -1,3 +1,4 @@
+import JBIG2Spec.RoundTrip.Selection
 import JBIG2Spec.Decode
 import JBIG2Spec.RoundTrip.Dictionary
 import JBIG2Spec.RoundTrip.Emission
@@ -29,19 +30,26 @@ private def withDictionary (P : Limits) (p : Page) : State :=
     store := (∅ : Std.HashMap Nat (Nat × Stored)).insert 1 (p.number, symbolValue p)
     retained := (symbolValue p).bytes }
 
+private theorem withDictionary_bound (P : Limits) (hp : pageFits L p = true)
+    (g : SymbolGuards L p) :
+    (withDictionary P p).retained + (withDictionary P p).buffered ≤ L.maxRetainedBytes := by
+  have bytes : (symbolValue p).bytes = Control.packedBytes p.bitmap.width p.bitmap.height := by
+    simp [symbolValue, Stored.bytes, Spec.SymbolDictionary.bytes, Spec.Bitmap.bytes,
+      Control.packedBytes, Bitmap.strideOf]
+  simp only [withDictionary, symbolStart, State.openNew, Nat.zero_add, bytes, initialPage_bytes P hp]
+  exact g.retained
+
 private theorem put_dictionary (P : Limits) (hp : pageFits L p = true)
     (g : SymbolGuards L p) (len off : Nat) :
     (symbolStart P p).put (L.forSegment len) 1 p.number (symbolValue p) true off =
       .ok (withDictionary P p) := by
-  have bytes : (symbolValue p).bytes = Control.packedBytes p.bitmap.width p.bitmap.height := by
-    simp [symbolValue, Stored.bytes, Spec.SymbolDictionary.bytes, Spec.Bitmap.bytes,
-      Control.packedBytes, Bitmap.strideOf]
   have check : (L.forSegment len).check .retainedBytes
       ((symbolStart P p).retained + (symbolValue p).bytes + (symbolStart P p).buffered)
       .page off = .ok () := by
     apply (Limits.check_ok_iff ..).mpr
-    simp only [symbolStart, State.openNew, Nat.zero_add, bytes, initialPage_bytes P hp]
-    exact g.retained
+    change 0 + (symbolValue p).bytes + (symbolStart P p).buffered ≤ L.maxRetainedBytes
+    rw [Nat.zero_add]
+    exact withDictionary_bound P hp g
   simp only [State.put, Bool.not_true, Bool.false_eq_true, ↓reduceIte, check, bind, Except.bind]
   simp [State.release, symbolStart, State.openNew, withDictionary, pure, Except.pure]
 
@@ -158,24 +166,21 @@ theorem symbols_walk (rest : List Node) (hp : pageFits L p = true)
         Spec.Control.walk payloads L .strict inp rest 3 st ∧
       st.opened.toList = [(p.number, ⟨p.number, 0, paintedPage limits p⟩)] ∧
       st.buffered = Control.packedBytes p.bitmap.width p.bitmap.height ∧
-      st.decoded = 0 ∧ st.pages = #[] := by
+      st.decoded = 0 ∧ st.pages = #[] ∧ st.retained = 0 := by
   intro limits
   obtain ⟨d, hs, dict⟩ := dictionary_step limits hp g hd ha hr
   have text := text_step hp (pageFits_forSegment hp (File.pageInfoData p.info).length)
     hc g ht hta htr hs
-  obtain ⟨ho, hb, hd', he, _, _⟩ := released_fields limits p
-  refine ⟨(afterText limits p).release 1, ?_, ho, hb, hd', he⟩
+  obtain ⟨ho, hb, hd', he, _, hzero⟩ := released_fields limits p
+  refine ⟨(afterText limits p).release 1, ?_, ho, hb, hd', he, hzero⟩
   have release : Spec.Control.releaseReferred .strict (withDictionary limits p) n =
       withDictionary limits p := by
     rw [Spec.Control.releaseReferred, hr]
     rfl
   unfold symbolStart at dict
-  rw [Spec.Control.walk, dict]
-  change Spec.Control.walk payloads L .strict inp (t :: rest) 2
-    (Spec.Control.releaseReferred .strict (withDictionary limits p) n) = _
-  rw [release, Spec.Control.walk, text]
-  change Spec.Control.walk payloads L .strict inp rest 3
-    (Spec.Control.releaseReferred .strict (afterText limits p) t) = _
-  rw [release_text limits ht htr]
+  rw [walk_cont _ dict release (withDictionary_bound limits hp g)]
+  refine walk_cont rest text (release_text limits ht htr) ?_
+  rw [hzero, Nat.zero_add, hb]
+  exact (pageFits_bytes hp).2
 
 end JBIG2.Encode.RoundTrip

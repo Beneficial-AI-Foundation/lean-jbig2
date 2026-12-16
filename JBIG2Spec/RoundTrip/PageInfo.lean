@@ -1,3 +1,4 @@
+import JBIG2Spec.RoundTrip.Selection
 import JBIG2Spec.RoundTrip.Page
 import JBIG2Spec.RoundTrip.ReadSegment
 import JBIG2Spec.Decode.Control
@@ -125,8 +126,12 @@ theorem pageInfo_walk (d : Spec.Control.Payloads) (rest : List Node)
     Spec.Control.walk d L .strict inp (n :: rest) 0 {} =
       Spec.Control.walk d L .strict inp rest 1
         (({} : Spec.Control.State).openNew p.number 0 ps) := by
-  rw [Spec.Control.walk, pageInfo_step d .strict hp hd ha hn]
-  simp only [Spec.Control.releaseReferred, href]
-  rfl
+  refine walk_cont rest (pageInfo_step d .strict hp hd ha hn) ?_ ?_
+  · rw [Spec.Control.releaseReferred, href]
+    rfl
+  · rw [initialPage_new_forSegment hp] at hn
+    cases hn
+    simp only [Spec.Control.State.openNew, Nat.zero_add]
+    exact initialPage_retained _ hp
 
 end JBIG2.Encode.RoundTrip

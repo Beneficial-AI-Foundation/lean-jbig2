@@ -68,11 +68,24 @@ private theorem eof_walk (hd : Describes inp s (endOfFileSeg n)) (L : Limits)
     hread, bind, Except.bind, pure, Except.pure]
   rfl
 
+private theorem endPage_nonincreasing {next : State} {P : Limits} {off : Nat}
+    (ho : st.opened.toList = [(p.number, ⟨p.number, 0, finalPage P p⟩)])
+    (done : Spec.Control.endPage L st p.number off = .ok next) :
+    next.retained + next.buffered ≤ st.retained + st.buffered := by
+  simp only [Spec.Control.endPage, State.close, get_singleton ho, Option.map_some,
+    Spec.Control.emitPage, bind, Except.bind, pure, Except.pure] at done
+  split at done
+  · contradiction
+  · split at done
+    · contradiction
+    · cases done
+      exact Nat.add_le_add (Nat.sub_le ..) (Nat.sub_le ..)
+
 private theorem eop_walk {next : State} {P : Limits}
     (hd : Describes inp s (endOfPageSeg p n))
     (ho : st.opened.toList = [(p.number, ⟨p.number, 0, finalPage P p⟩)])
     (he : Spec.Control.endPage (L.forSegment 0) st p.number s.dataStart = .ok next)
-    (rest : List Node) :
+    (bound : st.retained + st.buffered ≤ L.maxRetainedBytes) (rest : List Node) :
     walk payloads L .strict inp (writerNode s :: rest) n st =
       walk payloads L .strict inp rest (n + 1) next := by
   obtain ⟨r, hr, hd'⟩ := hd.dataReader
@@ -85,14 +98,17 @@ private theorem eop_walk {next : State} {P : Limits}
   have hread := endOfPage_rd (rd_withStage hd' .page)
   have hop : Spec.Control.openPage st (writerNode s) = .ok (finalPage P p) := by
     rw [Spec.Control.openPage, hpg, page_singleton ho]
-  simp only [walk, Spec.Control.step, show (writerNode s).seg = s from rfl, ht, hlen, hr,
-    hop, hpg, hread, he, bind, Except.bind, pure, Except.pure, Spec.Control.releaseReferred, href]
-  rfl
+  refine walk_cont (next := next) rest ?_ ?_ (Nat.le_trans (endPage_nonincreasing ho he) bound)
+  · simp only [Spec.Control.step, show (writerNode s).seg = s from rfl, ht, hlen, hr,
+      hop, hpg, hread, he, bind, Except.bind, pure, Except.pure]
+  · rw [Spec.Control.releaseReferred, href]
+    rfl
 
 private theorem endSegs_walk {P : Limits} (hp : pageFits L p = true)
     (hd : DescribesAll inp ss (endSegs fmt p n))
     (ho : st.opened.toList = [(p.number, ⟨p.number, 0, finalPage P p⟩)])
-    (hz : st.decoded = 0) (he : st.pages = #[]) :
+    (hz : st.decoded = 0) (he : st.pages = #[])
+    (bound : st.retained + st.buffered ≤ L.maxRetainedBytes) :
     ∃ next out, walk payloads L .strict inp (ss.map writerNode) n st = .ok next ∧
       emitAll L next 0 = .ok out ∧ out.pages = #[p.toSpec] := by
   cases fmt with
@@ -104,19 +120,21 @@ private theorem endSegs_walk {P : Limits} (hp : pageFits L p = true)
     obtain ⟨f, last, rfl, hf, empty⟩ := rest.uncons
     obtain ⟨next, hnext, hn, hpages, _, _⟩ := endPage_final hp ho he hz e.dataStart
     refine ⟨next, _, ?_, emitAll_empty L 0 hn, hpages⟩
-    rw [empty.eq_nil, List.map_cons, eop_walk hend ho hnext]
+    rw [empty.eq_nil, List.map_cons, eop_walk hend ho hnext bound]
     exact eof_walk hf L next _
 
 private theorem stripe_walk {P : Limits} (hp : pageFits L p = true) (hP : pageFits P p = true)
     (hs : p.info.striped = true) (hd : Describes inp s (endOfStripeSeg p n))
     (ho : st.opened.toList = [(p.number, ⟨p.number, 0, paintedPage P p⟩)])
     (hb : st.buffered = packedBytes p.bitmap.width p.bitmap.height)
-    (hz : st.decoded = 0) (he : st.pages = #[]) (rest : List Node) :
+    (hz : st.decoded = 0) (he : st.pages = #[])
+    (bound : st.retained + st.buffered ≤ L.maxRetainedBytes) (rest : List Node) :
     ∃ next : State,
       walk payloads L .strict inp (writerNode s :: rest) n st =
         walk payloads L .strict inp rest (n + 1) next ∧
       next.opened.toList = [(p.number, ⟨p.number, 0, finalPage P p⟩)] ∧
-      next.decoded = 0 ∧ next.pages = #[] := by
+      next.decoded = 0 ∧ next.pages = #[] ∧
+      next.retained + next.buffered ≤ L.maxRetainedBytes := by
   obtain ⟨r, hr, hd'⟩ := hd.dataReader
   obtain ⟨r', hread, _⟩ := endOfStripe_rd hp (rd_withStage hd' .page)
   have ht : (writerNode s).type = .endOfStripe := by
@@ -144,11 +162,18 @@ private theorem stripe_walk {P : Limits} (hp : pageFits L p = true) (hP : pageFi
     unfold next at hc
     simp only [hc, bind, Except.bind]
     rfl
-  refine ⟨next, ?_, setPage_singleton ho _, hn.1, hn.2.1⟩
-  simp only [walk, Spec.Control.step, show (writerNode s).seg = s from rfl, ht, hr, hop,
-    hread, paintedPage_endOfStripe hP hs, hu, bind, Except.bind, pure, Except.pure,
-    Spec.Control.releaseReferred, href]
-  rfl
+  have live : next.retained + next.buffered ≤ L.maxRetainedBytes := by
+    have same : next.retained = st.retained := by
+      unfold next
+      rw [State.setPage, get_singleton ho]
+    rw [same, hn.2.2, ← hb]
+    exact bound
+  refine ⟨next, walk_cont (next := next) rest ?_ ?_ live, setPage_singleton ho _,
+    hn.1, hn.2.1, live⟩
+  · simp only [Spec.Control.step, show (writerNode s).seg = s from rfl, ht, hr, hop,
+      hread, paintedPage_endOfStripe hP hs, hu, bind, Except.bind, pure, Except.pure]
+  · rw [Spec.Control.releaseReferred, href]
+    rfl
 
 /-- Starting with either body's painted state, the stripe and terminal nodes
 followed by implicit emission produce exactly the reference page. -/
@@ -156,20 +181,21 @@ theorem trailers_walk (hp : pageFits L p = true) (hd : DescribesAll inp ss (trai
     (ho : st.opened.toList = [(p.number, ⟨p.number, 0,
       paintedPage (L.forSegment (File.pageInfoData p.info).length) p⟩)])
     (hb : st.buffered = packedBytes p.bitmap.width p.bitmap.height)
-    (hz : st.decoded = 0) (he : st.pages = #[]) :
+    (hz : st.decoded = 0) (he : st.pages = #[])
+    (bound : st.retained + st.buffered ≤ L.maxRetainedBytes) :
     ∃ next out, walk payloads L .strict inp (ss.map writerNode) n st = .ok next ∧
       emitAll L next 0 = .ok out ∧ out.pages = #[p.toSpec] := by
   unfold trailers at hd
   split at hd
   · rename_i hs
     obtain ⟨s, tail, rfl, hstripe, rest⟩ := hd.uncons
-    obtain ⟨next, hw, hopened, hzero, hempty⟩ :=
-      stripe_walk hp (pageFits_forSegment hp _) hs hstripe ho hb hz he (tail.map writerNode)
+    obtain ⟨next, hw, hopened, hzero, hempty, live⟩ :=
+      stripe_walk hp (pageFits_forSegment hp _) hs hstripe ho hb hz he bound (tail.map writerNode)
     rw [List.map_cons, hw]
-    exact endSegs_walk hp rest hopened hzero hempty
+    exact endSegs_walk hp rest hopened hzero hempty live
   · rename_i hs
     rw [paintedPage_unstriped _ (Bool.eq_false_iff.mpr hs)] at ho
-    exact endSegs_walk hp hd ho hz he
+    exact endSegs_walk hp hd ho hz he bound
 
 /-- The final two operations of the structure decoder preserve this singleton
 when the validated page-information order lists the encoded page. -/
@@ -177,12 +203,13 @@ theorem trailers_ordered (hp : pageFits L p = true) (hd : DescribesAll inp ss (t
     (ho : st.opened.toList = [(p.number, ⟨p.number, 0,
       paintedPage (L.forSegment (File.pageInfoData p.info).length) p⟩)])
     (hb : st.buffered = packedBytes p.bitmap.width p.bitmap.height)
-    (hz : st.decoded = 0) (he : st.pages = #[]) :
+    (hz : st.decoded = 0) (he : st.pages = #[])
+    (bound : st.retained + st.buffered ≤ L.maxRetainedBytes) :
     (do
       let next ← walk payloads L .strict inp (ss.map writerNode) n st
       let out ← emitAll L next 0
       pure (Spec.orderPages [p.number] out.pages)) = .ok #[p.toSpec] := by
-  obtain ⟨next, out, hw, hem, hpages⟩ := trailers_walk hp hd ho hb hz he
+  obtain ⟨next, out, hw, hem, hpages⟩ := trailers_walk hp hd ho hb hz he bound
   simp only [hw, hem, hpages, bind, Except.bind, pure, Except.pure]
   exact congrArg Except.ok (orderPages_singleton p.toSpec)
 

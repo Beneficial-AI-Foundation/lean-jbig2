@@ -1,3 +1,4 @@
+import JBIG2Spec.RoundTrip.Selection
 import JBIG2Spec.Decode
 import JBIG2Spec.RoundTrip.Shape
 import JBIG2Spec.RoundTrip.Emission
@@ -91,12 +92,19 @@ theorem generic_walk (rest : List Node) (hp : pageFits L p = true) (hc : canPain
         walk payloads L .strict inp rest 2 st ∧
       st.opened.toList = [(p.number, ⟨p.number, 0, paintedPage limits p⟩)] ∧
       st.buffered = Control.packedBytes p.bitmap.width p.bitmap.height ∧
-      st.decoded = 0 ∧ st.pages = #[] := by
+      st.decoded = 0 ∧ st.pages = #[] ∧ st.retained = 0 := by
   intro limits
-  obtain ⟨he, hst⟩ := generic_step hp hc hd ha
-  refine ⟨_, ?_, hst⟩
-  rw [walk, he]
-  simp only [Spec.Control.releaseReferred, href]
-  rfl
+  obtain ⟨he, ho, hb, hz, hempty⟩ := generic_step hp hc hd ha
+  let st := (({} : State).openNew p.number 0 (initialPage limits p)).setPage
+    p.number (paintedPage limits p)
+  have hr : st.retained = 0 := by
+    unfold st
+    rw [State.setPage, get_singleton (openNew_singleton p.number 0 (initialPage limits p))]
+    rfl
+  refine ⟨st, walk_cont rest he ?_ ?_, ho, hb, hz, hempty, hr⟩
+  · rw [Spec.Control.releaseReferred, href]
+    rfl
+  · rw [hr, Nat.zero_add, hb]
+    exact (pageFits_bytes hp).2
 
 end JBIG2.Encode.RoundTrip

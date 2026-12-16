@@ -14,6 +14,19 @@ namespace JBIG2.Encode.RoundTrip
 open Spec.Control (State Payloads walk)
 open Control (pageOf)
 
+/-- A continued strict step can transfer its last reference's budget to an
+open page. The bound is on the state after applying the retention bits. -/
+theorem walk_cont {d : Payloads} {L : Limits} {inp : Input} {st next post : State}
+    {i : Nat} {n : Node} (rest : List Node)
+    (step : Spec.Control.step d L .strict inp st i n = .ok (.cont next))
+    (release : Spec.Control.releaseReferred .strict next n = post)
+    (bound : post.retained + post.buffered ≤ L.maxRetainedBytes) :
+    walk d L .strict inp (n :: rest) i st = walk d L .strict inp rest (i + 1) post := by
+  have check : L.check .retainedBytes (post.retained + post.buffered) .page n.seg.dataStart =
+      .ok () := (Limits.check_ok_iff ..).mpr bound
+  simp only [walk, step, release, check]
+  rfl
+
 variable {p : Nat}
 
 /-- The page selection affects whether a node is visited. Once it is visited,
@@ -44,7 +57,9 @@ theorem walk_only (d : Payloads) (L : Limits) (inp : Input) {nodes : List Node}
     | ok a =>
       cases a with
       | stop => rfl
-      | cont s => exact ih hr (i + 1) (Spec.Control.releaseReferred .strict s n)
+      | cont s =>
+        simp only [ih hr]
+        rfl
 
 /-- The embedded selection and the strict file walk decode the same structure
 when every node is global or associated with the sole page. -/
