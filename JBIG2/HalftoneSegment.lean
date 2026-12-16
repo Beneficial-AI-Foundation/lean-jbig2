@@ -23,13 +23,10 @@ The segment-level wrappers the control procedure (`JBIG2/Decode.lean`) calls:
 
 Strictness is that of the procedures (`JBIG2/PatternDict.lean`, `JBIG2/Halftone.lean`): a
 grey value > GRAYMAX is `malformed` (halftone, `b` = 3; jbig2dec clamps it), HDPW 129–255 is
-accepted (jbig2dec rejects it), HMMR/HDMMR = 1 ignores the template bits (as the specs).
-
-**Source caveat.** No text of T.88 has been read in this project (`docs/standard.md` §1).
-This follows jbig2dec `jbig2_halftone.c` (`jbig2_pattern_dictionary`,
-`jbig2_halftone_region`), SerenityOS `JBIG2Loader.cpp` (`decode_pattern_dictionary`,
-`decode_halftone_region`) and hayro-jbig2 at the commits pinned in `docs/standard.md` §1.2,
-read only, nothing copied.
+accepted (jbig2dec rejects it). After parsing, MMR requires zero template bits
+and disabled skip (7.4.4.1.1, 7.4.5.1.1). A violation is `malformed` at the
+flags byte with `a` = raw flags and `b` = 7 (forbidden combination).
+See `docs/audit/pattern.md` for the field layout and procedure references.
 -/
 
 namespace JBIG2
@@ -46,9 +43,21 @@ structure PatternDictionary where
 def PatternDictionary.bytes (d : PatternDictionary) : Nat :=
   d.patterns.foldl (fun acc b => acc + b.data.size) 0
 
+/-- With HDMMR, HDTEMPLATE must be zero (7.4.4.1.1). -/
+def PatternDictHeader.checkMMR (hd : PatternDictHeader) (data : Reader) : Except Error Unit :=
+  if hd.mmr && hd.template != 0 then .error (.malformed data.stage data.pos hd.encodeFlags 7)
+  else .ok ()
+
+/-- With HMMR, HTEMPLATE and HENABLESKIP must both be zero (7.4.5.1.1). -/
+def HalftoneFlags.checkMMR (fl : HalftoneFlags) (data : Reader) : Except Error Unit :=
+  if fl.mmr && (fl.template != 0 || fl.enableSkip) then
+    .error (.malformed data.stage (data.pos + 17) fl.encode 7)
+  else .ok ()
+
 /-- **Decodes a pattern dictionary segment** (7.4.4; module doc) from its data `data`. -/
 def decodePatternDictSegment (L : Limits) (data : Reader) : Except Error PatternDictionary := do
   let (hd, r) ← parsePatternDictHeader data
+  hd.checkMMR data
   let pats ← PatternDict.decodeRegion L hd r
   pure { header := hd, patterns := pats }
 
@@ -57,6 +66,7 @@ referred pattern dictionary `pd`: its region information and HTREG. -/
 def decodeHalftoneSegment (L : Limits) (data : Reader) (pd : PatternDictionary) :
     Except Error (RegionInfo × Bitmap) := do
   let (hd, r) ← parseHalftoneHeader data
+  hd.flags.checkMMR data
   let b ← Halftone.decodeRegion L hd pd.patterns r
   pure (hd.region, b)
 

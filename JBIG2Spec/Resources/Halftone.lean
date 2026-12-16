@@ -424,17 +424,20 @@ theorem HalftoneRun.total {L : Limits} {w h bytes : Nat} {m : HalftoneMeter}
   rw [Nat.add_mul]
   omega
 
-/-- The 38-byte fixed header and region procedure with the dictionary
+/-- The checked 38-byte fixed header and region procedure with the dictionary
 provided by the control layer. -/
 def meteredHTSegment (L : Limits) (r : Reader) (d : PatternDictionary) :
     HalftoneMeter × Except Error (RegionInfo × Bitmap) :=
   match parseHalftoneHeader r with
   | .error e => ({out := .error e},.error e)
   | .ok (hd,s) =>
-    let m := meteredHTRegion L hd d.patterns s
-    (m,match m.out with
-      | .error e => .error e
-      | .ok b => .ok (hd.region,b))
+    match hd.flags.checkMMR r with
+    | .error e => ({out := .error e},.error e)
+    | .ok () =>
+      let m := meteredHTRegion L hd d.patterns s
+      (m,match m.out with
+        | .error e => .error e
+        | .ok b => .ok (hd.region,b))
 
 /-- Complete segment with exact errors, total resources, grid cap and
 output size. No assumptions on input bytes or on successful decoding. -/
@@ -455,6 +458,11 @@ theorem halftone_bound (L : Limits) (r : Reader) {D : Limits} {d : PatternDictio
     exact ⟨rfl,run.total.1,run.total.2,run.grid,by intro _ _ ok; cases ok⟩
   | ok pair =>
     obtain ⟨hd,s⟩ := pair
+    dsimp only
+    cases hd.flags.checkMMR r
+    · rename_i e
+      have run := htRejected L 0 0 r.stop e
+      exact ⟨rfl,run.total.1,run.total.2,run.grid,by intro _ _ ok; cases ok⟩
     have stop := (parseHalftoneHeader_spec hh).1.2.1
     have run := meteredHTRegion_eq L hd dict.uniform s r.stop (Nat.le_of_eq stop)
     refine ⟨?_,run.total.1,run.total.2,run.grid,?_⟩

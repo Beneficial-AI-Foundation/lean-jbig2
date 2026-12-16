@@ -238,20 +238,23 @@ def meteredPatterns (L : Limits) (r : Reader) : PatternMeter PatternDictionary :
   match parsePatternDictHeader r with
   | .error e => patternReject e 1
   | .ok (hd,s) =>
-    let p := Params.ofHeader hd
-    match L.check .patterns p.count .patternDict s.pos with
-    | .error e => patternReject e 2
+    match hd.checkMMR r with
+    | .error e => patternReject e 1
     | .ok () =>
-      match checkBitmapSize L p.collectiveWidth p.height .patternDict s.pos with
-      | .error e => patternReject e 3
+      let p := Params.ofHeader hd
+      match L.check .patterns p.count .patternDict s.pos with
+      | .error e => patternReject e 2
       | .ok () =>
-        let c := meteredCollective L p s
-        match c.out with
-        | .error e => ⟨.error e,3+c.work,c.image,c.contexts,0,0⟩
-        | .ok coll =>
-          let m := meteredCuts p coll p.count 0 (Array.mkEmpty p.count)
-          ⟨.ok ⟨hd,m.2⟩,3+c.work+p.count+m.1,c.image,c.contexts,p.count,
-            p.count * packed p.width p.height⟩
+        match checkBitmapSize L p.collectiveWidth p.height .patternDict s.pos with
+        | .error e => patternReject e 3
+        | .ok () =>
+          let c := meteredCollective L p s
+          match c.out with
+          | .error e => ⟨.error e,3+c.work,c.image,c.contexts,0,0⟩
+          | .ok coll =>
+            let m := meteredCuts p coll p.count 0 (Array.mkEmpty p.count)
+            ⟨.ok ⟨hd,m.2⟩,3+c.work+p.count+m.1,c.image,c.contexts,p.count,
+              p.count * packed p.width p.height⟩
 
 /-- Input size only enters through the MMR credit term. Two count terms
 for reservation and pushes, two area terms for allocation and byte work,
@@ -293,7 +296,7 @@ private theorem rejected_pattern (L : Limits) (bytes : Nat) (e : Error) {work : 
     Nat.zero_le _,Nat.zero_le _,Nat.zero_le _,Nat.zero_le _,rfl,rfl⟩
 
 /-- Composition with both real decoders and both outer guards. The fixed
-seven-byte header parse is charged as one operation. -/
+seven-byte header parse and flag check together cost one operation. -/
 theorem meteredPatterns_eq (L : Limits) (r : Reader) :
     PatternRun L r.remaining (meteredPatterns L r) (decodePatternDictSegment L r) := by
   simp only [meteredPatterns, decodePatternDictSegment, PatternDict.decodeRegion,
@@ -302,6 +305,9 @@ theorem meteredPatterns_eq (L : Limits) (r : Reader) :
   | error e => exact rejected_pattern _ _ _ (by decide)
   | ok pair =>
     obtain ⟨hd,s⟩ := pair
+    dsimp only
+    cases hd.checkMMR r
+    · exact rejected_pattern _ _ _ (by decide)
     obtain ⟨adv,wf⟩ := parsePatternDictHeader_spec hh
     let p := Params.ofHeader hd
     have rem : s.remaining ≤ r.remaining := by
