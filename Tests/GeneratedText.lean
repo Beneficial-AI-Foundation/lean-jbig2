@@ -76,7 +76,7 @@ referred dictionary.
 
 ## Environment
 
-* `JBIG2_GENERATED_TEXT_CASES` — number of files (default 6); `JBIG2_GENERATED_TEXT_SEED` —
+* `JBIG2_GENERATED_TEXT_CASES` — number of files (default 10); `JBIG2_GENERATED_TEXT_SEED` —
   seed (default 1).
 * `JBIG2_GENERATED_TEXT_DIR` — when set, every file is also written there as
   `gentext-NNNN.jb2` with `manifest.tsv` (name, the SHA-1 of our pages as `jbig2dec --hash`
@@ -84,11 +84,30 @@ referred dictionary.
 
 ## jbig2dec 0.20 gaps (skipped, counted per first reason)
 
-* Huffman-coded refinement — a refinement symbol or refined aggregate instance in a Huffman
-  dictionary, a refined instance in a Huffman text region: jbig2dec decodes the refinement
-  with the segment's arithmetic state (Gotchas 5.6).
-* More than 4 referred-to segments: jbig2dec decodes nothing (Gotchas 5.6).
-* Code table lines ending on a byte boundary (Gotchas 4.8, `Tests.Generated.tableEnd`).
+Read in jbig2dec 0.20's `jbig2_text.c`, `jbig2_symbol_dict.c`, `jbig2_huffman.c`,
+`jbig2_refinement.c` (each confirmed by a failing generated file before the skip was added):
+
+* **Huffman-coded refinement** (`huffRefine`) — a refinement symbol or refined aggregate
+  instance in a Huffman dictionary, a refined instance in a Huffman text region: jbig2dec
+  decodes the refinement with an MQ decoder started at the beginning of the region data, not
+  on the BMSIZE bytes (Gotchas 5.6); when it agrees, it is by accident (about one file in
+  four such files did).
+* **SBRAT of a Huffman text region** (`huffSbrat`): jbig2dec reads the refinement AT pixels
+  only when SBHUFF = 0, so a Huffman region with SBREFINE = 1 and SBRTEMPLATE = 0 is
+  misparsed from SBNUMINSTANCES on (`parseTextRegionHeader` reads them whatever SBHUFF is).
+* **Aggregates in a Huffman dictionary** (`huffAggregate`): jbig2dec decodes the aggregate's
+  text region as a Huffman text region segment, reading a symbol ID table (7.4.3.1.7) from the
+  dictionary data instead of the uniform symbol ID codes of a dictionary's aggregates
+  (`Spec.SymbolDict.aggTables`).
+* **Refined aggregate instance with SDRTEMPLATE = 0** (`aggSdrat`): jbig2dec zeroes the
+  aggregate's text region parameters and never copies SDRAT into SBRAT, so the refinement
+  stops with "adaptive template pixel is out of field" (A1 = (0, 0)).
+* **Symbol ID code longer than 16 bits** (`longCode`): jbig2dec's table builder has a
+  2^16-entry lookup table (`LOG_TABLE_SIZE_MAX`) and a negative shift for longer prefixes
+  ("ran off the end of the entries table").
+* **More than 4 referred-to segments** (`manyRefs`): jbig2dec decodes nothing (Gotchas 5.6).
+* **Code table lines ending on a byte boundary** (Gotchas 4.8, `Tests.Generated.tableEnd`);
+  generated one time in eight only.
 -/
 
 namespace JBIG2.Tests.GeneratedText
@@ -187,9 +206,10 @@ def sel (mode userDen : Nat) (stds : List (Nat × Nat)) (userCode : Nat) (oob : 
 
 /-! ## Plans -/
 
-/-- Shifts the initial DT of a plan by `d` and the first strip's DT by `−`… so that STRIPT
-is unchanged: random `d` in −2…2, or (Huffman, whose DT tables may lack 0 and negatives)
-the smallest `d ≥ 1` making both ≥ 1, plus 0 or 1. -/
+/-- Adds `d` to the initial DT and to the first strip's DT: STRIPT = −d · SBSTRIPS before
+the first strip and the same value as before after it. `d` is random in −2…2, or (Huffman,
+whose DT tables may lack 0 and negatives) the smallest `d ≥ 1` making both ≥ 1, plus 0 or
+1. -/
 def shiftPlan (huff : Bool) (plan : Encode.Text.Plan) : Gen Encode.Text.Plan := do
   match plan.strips with
   | [] => return plan
@@ -810,7 +830,7 @@ def Stats.add (st : Stats) : Item → Stats
 
 /-- Runs the suite; returns the number of failures. -/
 def run : IO Nat := do
-  let count ← envNat "JBIG2_GENERATED_TEXT_CASES" 6
+  let count ← envNat "JBIG2_GENERATED_TEXT_CASES" 10
   let seed ← envNat "JBIG2_GENERATED_TEXT_SEED" 1
   let dir ← IO.getEnv "JBIG2_GENERATED_TEXT_DIR"
   if let some d := dir then IO.FS.createDirAll d
