@@ -54,7 +54,7 @@ the model of `JBIG2.Spec.TextEquiv` (task 5.7).
 namespace JBIG2.Spec.SymbolDictEquiv
 
 open JBIG2.MQ (Dec)
-open JBIG2.Spec.SymbolDict (exportRunLimit)
+open JBIG2.Spec.SymbolDict (emptyClassLimit heightClassFuel exportRunLimit)
 open JBIG2.Spec.IntCodeEquiv (IntCxs IntCall specCall fastCall LayoutRel Regs call_layout
   layoutRel_init)
 open JBIG2.Spec.MQEquiv (Rel CxRel Sim)
@@ -752,14 +752,14 @@ theorem decode_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
       (fun x y => x.1.toSpec = y.1 ∧ R x.2 y.2)
       (JBIG2.SymbolDict.decode p fs a) (Spec.SymbolDict.decode p.toSpec ss b) := by
   unfold JBIG2.SymbolDict.decode Spec.SymbolDict.decode
-  have h1 := heightLoop_sim hs hr hc (2 * p.numNewSyms + 1) p.numNewSyms 0
+  have h1 := heightLoop_sim hs hr hc (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms) 0
     ⟨p.inputSymbols, #[], 0⟩ ⟨[], [], 0⟩ ⟨by simp [JBIG2.SymbolDict.Params.toSpec], rfl, rfl⟩ hR
   have hn : p.toSpec.numNewSyms = p.numNewSyms := rfl
   rw [hn, JBIG2.SymbolDict.Params.total_toSpec]
   revert h1
-  generalize JBIG2.SymbolDict.heightLoop p fs (2 * p.numNewSyms + 1) p.numNewSyms 0
+  generalize JBIG2.SymbolDict.heightLoop p fs (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms) 0
     ⟨p.inputSymbols, #[], 0⟩ a = A
-  generalize Spec.SymbolDict.heightLoop p.toSpec ss (2 * p.numNewSyms + 1) p.numNewSyms
+  generalize Spec.SymbolDict.heightLoop p.toSpec ss (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms)
     ⟨[], [], 0⟩ b = B
   rcases A with e | ⟨st, a1⟩ <;> rcases B with _ | ⟨sst, b1⟩ <;>
     simp only [bRel_ok_some, bRel_error_none, bRel_ok_none, bRel_error_some, imp_self,

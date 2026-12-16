@@ -44,9 +44,8 @@ is the procedure; `arithSource` gives `decodeArith` and `huffSource` gives `deco
   (`Spec.Mmr.decode`); the bit position moves past those bytes.
 
 Everything is in `Int`/`Nat`, unbounded (no 32-bit wrap). Termination is structural: the symbols
-of a height class are bounded by the symbols still to decode, the height classes by fuel
-2 · SDNUMNEWSYMS + 1 (each class decodes a symbol or spends one of SDNUMNEWSYMS "empty class"
-credits, so the fuel is never the reason for failure), the export runs by `exportRunLimit`.
+of a height class are bounded by the symbols still to decode, the height classes by
+`heightClassFuel`, the export runs by `exportRunLimit`.
 The caller checks SDNUMNEWSYMS against `Limits.maxSymbolsPerDict` before calling.
 
 ## Procedure (6.5.5, as quoted by SerenityOS)
@@ -75,8 +74,8 @@ REFCORNER = TOPLEFT, SBDSOFFSET = 0, SBREFINE = 1, SBRTEMPLATE = SDRTEMPLATE, SB
   source refuses them).
 * A non-OOB DW when SDNUMNEWSYMS symbols are already decoded: error (SerenityOS, hayro; jbig2dec
   warns and ends the class).
-* A height class with no symbol: accepted at most SDNUMNEWSYMS times in a dictionary, then error
-  (hayro; jbig2dec and SerenityOS accept any number — no bound for the loop).
+* Height classes without symbols consume the dictionary's structural work budget
+  `emptyClassLimit`. These classes still update HCHEIGHT and consume collective data.
 * REFAGGNINST = 1 is decoded by 6.5.8.2.2 (ID, RDX, RDY, one refinement), never as a
   one-instance text region (all three sources; T.88's own Annex H example needs it). The UBC
   streams `042_13`/`042_14` (dated 03/1999, before T.88) code it the other way and are refused:
@@ -346,6 +345,15 @@ def nextHeight (h : Nat) (dh : Int) : Option Nat :=
 def Loop.addClass (st : Loop) (h : Nat) (ws : List Nat) (bms : List Bitmap) : Loop :=
   { newSyms := st.newSyms ++ bms, sizes := st.sizes ++ ws.map (·, h), hcHeight := h }
 
+/-- Structural work limit for empty height classes per dictionary. Step 4 of
+6.5.5 permits an immediate OOB. Allow one empty class per new symbol plus
+1024 extra classes even when the dictionary has very few new symbols. -/
+def emptyClassLimit (numNewSyms : Nat) : Nat := numNewSyms + 1024
+
+/-- Each completed class either adds at least one symbol or consumes one
+empty-class credit. One extra step allows the final completion check. -/
+def heightClassFuel (numNewSyms : Nat) : Nat := numNewSyms + emptyClassLimit numNewSyms + 1
+
 /-- 6.5.5 step 4: the height classes. `fuel` bounds the classes, `empties` the classes without
 symbols still accepted (module doc). Stops when NSYMSDECODED ≥ SDNUMNEWSYMS (step 4 a). -/
 def heightLoop {σ : Type} (p : Params) (src : Source σ) :
@@ -422,7 +430,8 @@ def finish (p : Params) (st : Loop) (flags : List Bool) : Option Result :=
 /-- **The symbol dictionary decoding procedure (6.5.5)** over the back end `src` from state
 `s`: the exported and new symbols and the back-end state, or `none` on error. -/
 def decode {σ : Type} (p : Params) (src : Source σ) (s : σ) : Option (Result × σ) :=
-  match heightLoop p src (2 * p.numNewSyms + 1) p.numNewSyms ⟨[], [], 0⟩ s with
+  match heightLoop p src (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms)
+      ⟨[], [], 0⟩ s with
   | none => none
   | some (st, s) =>
     match exportLoop src p.total (exportRunLimit p.total) 0 false [] s with
