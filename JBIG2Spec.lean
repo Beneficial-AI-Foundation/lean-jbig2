@@ -1,6 +1,10 @@
 import JBIG2Spec.Bitmap
 import JBIG2Spec.CombineEquiv
 import JBIG2Spec.Generic
+import JBIG2Spec.PatternDict
+import JBIG2Spec.GrayScale
+import JBIG2Spec.Halftone
+import JBIG2Spec.Halftone.Checks
 import JBIG2Spec.GenericEquiv
 import JBIG2Spec.GenericRoundTrip
 import JBIG2Spec.Huffman
@@ -24,6 +28,8 @@ import JBIG2Spec.SegmentRoundTrip
 import JBIG2Spec.SegmentDataRoundTrip
 import JBIG2Spec.Text
 import JBIG2Spec.Text.Checks
+import JBIG2Spec.TextEquiv
+import JBIG2Spec.TextRoundTrip
 import JBIG2Spec.SymbolDict
 import JBIG2Spec.SymbolDict.Checks
 

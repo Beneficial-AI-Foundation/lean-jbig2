@@ -19,6 +19,7 @@ import Tests.Page
 import Tests.Decode
 import Tests.Generated
 import Tests.Text
+import Tests.SymbolDict
 import Tests.MQ
 import Tests.IntCode
 
@@ -61,7 +62,8 @@ def suites : List Suite :=
     { name := "page", run := JBIG2.Tests.Page.run },
     { name := "decode", run := JBIG2.Tests.Decode.run },
     { name := "generated", run := JBIG2.Tests.Generated.run },
-    { name := "text", run := JBIG2.Tests.Text.run } ]
+    { name := "text", run := JBIG2.Tests.Text.run },
+    { name := "symboldict", run := JBIG2.Tests.SymbolDict.run } ]
 
 end JBIG2.Tests
 
