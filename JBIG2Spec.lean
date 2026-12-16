@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.SegmentData
+import JBIG2Spec.Resources.Halftone
 import JBIG2Spec.Resources.Gray
 import JBIG2Spec.Resources.Patterns
 import JBIG2Spec.Resources.Parse

@@ -1798,3 +1798,26 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.pattern_bound
 #print axioms JBIG2.Resources.pattern_collective_size
 #print axioms JBIG2.Resources.PatternBound.area
+
+-- Wave 71
+#print axioms JBIG2.Resources.readU32s_bound
+#print axioms JBIG2.Resources.meteredProfiles_eq
+#print axioms JBIG2.Resources.parseProfiles_error
+#print axioms JBIG2.Resources.parseProfiles_bound
+#print axioms JBIG2.Resources.parseExtension_bound
+#print axioms JBIG2.Resources.readATs_bound
+#print axioms JBIG2.Resources.symbolHeader_bound
+#print axioms JBIG2.Resources.textHeader_bound
+#print axioms JBIG2.Resources.genericHeader_bound
+#print axioms JBIG2.Resources.refineHeader_bound
+#print axioms JBIG2.Resources.meteredSkipRows_eq
+#print axioms JBIG2.Resources.meteredSkip_eq
+#print axioms JBIG2.Resources.placement_bound
+#print axioms JBIG2.Resources.meteredRenderRow_eq
+#print axioms JBIG2.Resources.meteredRender_eq
+#print axioms JBIG2.Resources.PatternBound.uniform
+#print axioms JBIG2.Resources.meteredHalftone_eq
+#print axioms JBIG2.Resources.meteredHTRegion_eq
+#print axioms JBIG2.Resources.halftone_grid
+#print axioms JBIG2.Resources.HalftoneRun.total
+#print axioms JBIG2.Resources.halftone_bound
