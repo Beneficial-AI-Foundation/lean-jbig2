@@ -315,9 +315,9 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6s3b9f | Bound raw and MMR collective decoding, splitting and failures including empty classes. | 8.6x, 8.6s3b4 | JBIG2Spec/Resources/Collective.lean | new | done (2026-12-16) |
 | 8.6s3b9g | Bound dictionary symbol steps, single refinement, direct and aggregate text and width and height loops including work guards. Split first. | 8.6s3b9e, 8.6s3b9f | JBIG2Spec/Resources/Dictionary.lean | new | split (into 8.6s3b9g1, 8.6s3b9g2, 8.6s3b9g3, 8.6s3b9g4, 8.6s3b9g5, 8.6s3b9g6) |
 | 8.6s3b9g1 | Meter refineOne, symbolBitmap, addSymbol incl failures and guard/class work. Define composable dictionary source contracts including primitive reads and state invariants for direct, refinement and aggregate sources. | 8.6s3b9e, 8.6s3b9f | JBIG2Spec/Resources/DictStep.lean | new | done (2026-12-16) |
-| 8.6s3b9g2 | Prove classLoop work, allocation, count and CutSizes incl failed symbol and limits using DictStep. | 8.6s3b9g1 | JBIG2Spec/Resources/DictClass.lean | new | todo |
-| 8.6s3b9g3 | Discharge dictionary source contract for arithmetic incl refinement and aggregate and export entropy. | 8.6s3b9g1 | JBIG2Spec/Resources/DictArith.lean | new | todo |
-| 8.6s3b9g4 | Discharge dictionary source contract for Huffman incl refinement and aggregate and export entropy. | 8.6s3b9g1 | JBIG2Spec/Resources/DictHuff.lean | new | todo |
+| 8.6s3b9g2 | Prove classLoop work, allocation, count and CutSizes incl failed symbol and limits using DictStep. | 8.6s3b9g1 | JBIG2Spec/Resources/DictClass.lean | new | done (2026-12-16) |
+| 8.6s3b9g3 | Discharge dictionary source contract for arithmetic incl refinement and aggregate and export entropy. | 8.6s3b9g1 | JBIG2Spec/Resources/{DictArith,ExportState}.lean | new | done (2026-12-16) |
+| 8.6s3b9g4 | Discharge dictionary source contract for Huffman incl refinement and aggregate and export entropy. | 8.6s3b9g1 | JBIG2Spec/Resources/DictHuff.lean | new | done (2026-12-16) |
 | 8.6s3b9g5 | Meter heightLoop including failed paths, empty classes and work guards composing class and collective bounds. | 8.6s3b9g2 | JBIG2Spec/Resources/DictHeight.lean | new | todo |
 | 8.6s3b9g6 | Compose dictionary decoder and exports, both concrete sources with checkDict guards, retained bytes and work. | 8.6s3b9g3, 8.6s3b9g4, 8.6s3b9g5, 8.6s3b9b | JBIG2Spec/Resources/Dictionary.lean | new | todo |
 | 8.6s3b9h | Compose dictionaries and text including selection, contexts, segment wrappers, symbol count limits. Split first. | 8.6s3b9b, 8.6s3b9g | JBIG2Spec/Resources/Symbols.lean | new | split (into 8.6s3b9h1, 8.6s3b9h2, 8.6s3b9h3) |
@@ -665,6 +665,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 79: GraphPolicy separates 6.1 recovery from valid graph obligations. No repeated targets in 1327 scanned headers. Charge the referred table and extra dictionary projections separately. Failed symbol count guards append nothing.
 
+* Wave 80: ClassBound.complete charges actual symbol count, ClassBound.limits includes failed attempts and last DW. DictHuffInv carries remaining extent through nested text. Arith IAEX costs at most 38 decisions. ExportState preserves either invariant.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -789,3 +791,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 77 (phase 8, PR #9): 8.6m3d 8.6s3b9c 8.6s3b9d done. 37 suites, full corpus 374 standalone and 160 embedded (0 unexplained), 1682 theorem checks, closure and 730 files passed. None returned. Commit "wave 77: verify MMR corpus flags and bound text loops and sources".
 * 2026-12-16 — wave 78 (phase 8, PR #9): 8.6o4a 8.6s3b9e 8.6s3b9f done. 37 suites, 1703 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 78: defer duplicate target releases and bound text and collective decoding".
 * 2026-12-16 — wave 79 (phase 8, PR #9): 8.6o4c 8.6s3b9g1 8.6s3b9h1 done. 37 suites, 1737 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 79: document graph policy and bound symbol and table selection".
+* 2026-12-16 — wave 80 (phase 8, PR #9): 8.6s3b9g2 8.6s3b9g3 8.6s3b9g4 done. 37 suites, 1768 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 80: prove dictionary class bounds and concrete source contracts".

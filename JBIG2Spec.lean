@@ -1,3 +1,7 @@
+import JBIG2Spec.Resources.DictClass
+import JBIG2Spec.Resources.DictArith
+import JBIG2Spec.Resources.DictHuff
+import JBIG2Spec.Resources.ExportState
 import JBIG2Spec.Resources.DictStep
 import JBIG2Spec.Resources.Referred
 import JBIG2Spec.Resources.Text
