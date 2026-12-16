@@ -1,2 +1,9 @@
-# cache and other artifacts produced by Lean's Lake build tool
+# Lake build output
 .lake/
+# Downloaded corpus files (only corpus/manifest.json is committed); no trailing slash so a
+# symlink in a worktree is ignored too
+corpus/files
+.claude/worktrees/
+__pycache__/
+# Local ITU reference, see docs/standard.md §1.1
+/docs/ITU-T_T_88__08_2018.pdf
