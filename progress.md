@@ -255,15 +255,15 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.5f2 | Prove parsing of File.pageInfoData and all end markers from Rd under pageFits. Prove first Spec.Control.step from initial state on pageInfo node given Describes. Include exact Spec.Control.State result and budget. | 8.5e1 | JBIG2Spec/RoundTrip/PageInfo.lean | new | done (2026-12-16) |
 | 8.5f3 | Validate the concrete parsed segments using Describes and prove exact node arrays, for both formats and bodies. Split first. | 8.5e3 | JBIG2Spec/RoundTrip/Validation.lean | new | split (into 8.5f3a, 8.5f3b, 8.5f3c, 8.5f3d, 8.5f3e) |
 | 8.5f3a | Define writerNode (s : Segment) := ⟨s, resolveAssoc s.header, s.header.referred, if s.header.type == .endOfFile then none else some 0⟩ (use named fields), plus a reusable proof that validator step with empty refs succeeds yielding this node and Aux.update under simple checkHeader, checkPage, pageInfoOf, refCountOk and no-ref hypotheses. Prove a reusable loop cons lemma. | 8.5e3 | JBIG2Spec/RoundTrip/Step.lean | new | done (2026-12-16) |
-| 8.5f3b | Prove validator step for pageInfo, generic and dictionary with exact Aux after each using step helpers. | 8.5f3a | JBIG2Spec/RoundTrip/Start.lean | new | todo |
+| 8.5f3b | Prove validator step for pageInfo, generic and dictionary with exact Aux after each using step helpers. | 8.5f3a | JBIG2Spec/RoundTrip/Start.lean | new | done (2026-12-16) |
 | 8.5f3c | Prove validator step for text with the one dictionary reference, dead, indices, association checks and exact aux. | 8.5f3b | JBIG2Spec/RoundTrip/Reference.lean | new | todo |
-| 8.5f3d | Prove validator loop on trailers given open page prefix invariant, yielding expected nodes (map writerNode), pages #[0], checkEnded for sequential. Split if needed. | 8.5f3a | JBIG2Spec/RoundTrip/ValidateTrailer.lean | new | todo |
+| 8.5f3d | Prove validator loop on trailers given open page prefix invariant, yielding expected nodes (map writerNode), pages #[0], checkEnded for sequential. Split if needed. | 8.5f3a | JBIG2Spec/RoundTrip/ValidateTrailer.lean | new | done (2026-12-16) |
 | 8.5f3e | Compose validate and pageNumbers for the two encoder lists using DescribesAll. | 8.5f3b, 8.5f3c, 8.5f3d | JBIG2Spec/RoundTrip/Validation.lean | new | todo |
 | 8.5f4 | Compose the concrete control walk for both bodies, stripe, trailers and finalization. Split first. | 8.5f1, 8.5f2, 8.5d | JBIG2Spec/RoundTrip/Control.lean | new | split (into 8.5f4a, 8.5f4b, 8.5f4c, 8.5f4d, 8.5f4e) |
 | 8.5f4a | Prove Spec.Control.emitAll of exactly one open finalPage computes singleton output, and explicit endPage then emitAll too. Use semantic assumptions on st.opened (e.g. toList singleton), st.pages and decoded, allowing arbitrary store. Include reusable lemmas for Std.HashMap singleton after inserts. | 8.5f1, 8.5f2 | JBIG2Spec/RoundTrip/Emission.lean | new | done (2026-12-16) |
 | 8.5f4b | Walk generic body from initial page to painted page. | 8.5e3a, 8.5f1, 8.5f2, 8.5d | JBIG2Spec/RoundTrip/WalkGeneric.lean | new | done (2026-12-16) |
 | 8.5f4c | Walk dictionary and text body from initial page to painted page including retention and release, split if necessary. | 8.5e3a, 8.5f1, 8.5f2, 8.5d | JBIG2Spec/RoundTrip/WalkSymbols.lean | new | done (2026-12-16) |
-| 8.5f4d | Walk stripe and trailers, combine emission lemmas and ordering. | 8.5e3a, 8.5f4a, 8.5f3a | JBIG2Spec/RoundTrip/Trailer.lean | new | todo |
+| 8.5f4d | Walk stripe and trailers, combine emission lemmas and ordering. | 8.5e3a, 8.5f4a, 8.5f3a | JBIG2Spec/RoundTrip/Trailer.lean | new | done (2026-12-16) |
 | 8.5f4e | Connect both strict walks to Spec.decodeStructure using validated node descriptions. | 8.5f4b, 8.5f4c, 8.5f4d, 8.5f3 | JBIG2Spec/RoundTrip/Control.lean | new | split (into 8.5f4e1, 8.5f4e2) |
 | 8.5f4e1 | Prove Spec.Control.walk and Spec.decodeStructure for strict with pages .only p coincide with strict for lists of nodes with Control.pageOf either p or zero. Also orderPages on singleton and embeddedPage on single pageNumbers. | 8.5e3 | JBIG2Spec/RoundTrip/Selection.lean | new | done (2026-12-16) |
 | 8.5f4e2 | Connect both strict walks to Spec.decodeStructure given nodes map writerNode and DescribesAll, pageNumbers and selection. | 8.5f4e1, 8.5f3a, 8.5f4b, 8.5f4c, 8.5f4d | JBIG2Spec/RoundTrip/Control.lean | new | todo |
@@ -519,6 +519,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 54: writerNode s uses resolveAssoc, original references and page information index zero except EOF. Annex H.2 matches all 256 decisions. See docs/audit/mq.md for printed issues in E.8, E.9 and H.1 and virtual padding at slice ends.
 
+* Wave 55: Use loop_generic_start and loop_dictionary_start then loop_trailers with TrailerPrefix. trailers_ordered consumes the common painted-page fields. T.6 (1988) was fetched into .lake/references/t6.pdf with t6.txt for the MMR audit.
+
 ## Decisions and deviations from the design document
 
 * 2026-12-16 — M6 outstanding H.1 comparison resolved. The 860-byte printed stream matches the corpus. All three Lean pages match the PDF, DOCX figures and Annex K TT1 BMPs. TT1 itself differs at 155–156. Keep the seven malformed informational Annex K files as strict refusal cases, never as pixel matches. See docs/annex-h-audit.md and docs/annex-k-audit.md. Task 8.6x tracks the separate zero-run issue.
@@ -615,3 +617,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 52 (phase 8, PR #9): 8.5e3a 8.5e3b 8.5f4a done. 31 suites, 1296 theorem checks, closure and corpus passed. None returned. Commit "wave 52: recover encoder guards and prove header and singleton page emission facts".
 * 2026-12-16 — wave 53 (phase 8, PR #9): 8.5e3c 8.5f4b 8.5f4c done. 31 suites, 1305 theorem checks, closure and corpus passed. None returned. Commit "wave 53: parse both emitted formats and walk both encoded page bodies".
 * 2026-12-16 — wave 54 (phase 8, PR #9): 8.5f3a 8.5f4e1 8.6amq done. 31 suites, 1313 theorem checks, closure and corpus passed. None returned. Commit "wave 54: factor graph steps, prove single-page selection and audit arithmetic coding".
+* 2026-12-16 — wave 55 (phase 8, PR #9): 8.5f3b 8.5f3d 8.5f4d done. 31 suites, 1327 theorem checks, closure and corpus passed. None returned. Commit "wave 55: validate page starts and trailers and prove final emission".

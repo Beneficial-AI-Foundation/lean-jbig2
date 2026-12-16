@@ -21,6 +21,7 @@ secondary sources and awaits the dedicated review against the downloaded text.
 | `docs/ITU-T_T_88__08_2018.pdf` | 4,560,796 | `dff16153d2b959d78e0018bfc0a054bd4ba136b0a156021b03e4743bfa6af2d6` |
 | Annex K `JBIG2_ConformanceData-A20180829.zip` | 122,149 | `fe3de9056d94b20db3a6ab17032c621a7f05b6ecb1db84b4b58d0825fd6b7033` |
 | [Adobe PDF 1.7 / ISO 32000-1](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf) | 22,491,828 | `9de0ca9e8570d6209e8bd48a355be8eb6ec376acfc3fc3ae97cd8730351417ff` |
+| [ITU-T T.6 (1988)](https://www.itu.int/rec/dologin_pub.asp?lang=e&id=T-REC-T.6-198811-I!!PDF-E&type=items) | 112837 | `8ccbe2d203e03ee2ac37478d50d2d946bab49dfb45376eb0f773009d183a7767` |
 
 Run `python3 -I scripts/fetch-t88.py` to install or verify the local reference.
 The ITU package and PDF matched the independent hashes in the script. The notice

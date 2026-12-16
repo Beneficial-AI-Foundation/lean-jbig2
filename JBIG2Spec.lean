@@ -1,3 +1,6 @@
+import JBIG2Spec.RoundTrip.Start
+import JBIG2Spec.RoundTrip.ValidateTrailer
+import JBIG2Spec.RoundTrip.Trailer
 import JBIG2Spec.RoundTrip.Selection
 import JBIG2Spec.RoundTrip.Step
 import JBIG2Spec.RoundTrip.Builder

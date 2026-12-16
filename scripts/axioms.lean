@@ -1500,3 +1500,19 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Encode.RoundTrip.step_writer
 #print axioms JBIG2.Encode.RoundTrip.step_noRefs
 #print axioms JBIG2.Encode.RoundTrip.loop_cons
+
+-- Wave 55
+#print axioms JBIG2.Encode.RoundTrip.local_assoc
+#print axioms JBIG2.Encode.RoundTrip.infoNode_fields
+#print axioms JBIG2.Encode.RoundTrip.checkHeader_local
+#print axioms JBIG2.Encode.RoundTrip.step_info
+#print axioms JBIG2.Encode.RoundTrip.pageInfoOf_zero
+#print axioms JBIG2.Encode.RoundTrip.checkPage_open
+#print axioms JBIG2.Encode.RoundTrip.step_generic
+#print axioms JBIG2.Encode.RoundTrip.step_dictionary
+#print axioms JBIG2.Encode.RoundTrip.loop_generic_start
+#print axioms JBIG2.Encode.RoundTrip.loop_dictionary_start
+#print axioms JBIG2.Encode.RoundTrip.loop_trailers
+#print axioms JBIG2.Encode.RoundTrip.trailers_pages
+#print axioms JBIG2.Encode.RoundTrip.trailers_walk
+#print axioms JBIG2.Encode.RoundTrip.trailers_ordered
