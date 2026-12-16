@@ -2238,3 +2238,17 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.meterOrderPages_cost
 #print axioms JBIG2.Resources.meterOrderPages_bound
 #print axioms JBIG2.Resources.StateInv.mOrder
+
+-- Wave 90
+#print axioms JBIG2.Resources.controlBody_eq
+#print axioms JBIG2.Resources.meterControlBody_bound
+#print axioms JBIG2.Resources.meterControlStep_readerError
+#print axioms JBIG2.Resources.meterControlStep_bound
+#print axioms JBIG2.Resources.StateInv.controlStep
+#print axioms JBIG2.Resources.meterControlStep_eq
+#print axioms JBIG2.Resources.mCheckSelection_bound
+#print axioms JBIG2.Resources.mEmbeddedPage_bound
+#print axioms JBIG2.Resources.mFilePrefix_bound
+#print axioms JBIG2.Resources.mEmbeddedPrefix_bound
+#print axioms JBIG2.Resources.decodeFile_prefix
+#print axioms JBIG2.Resources.decodeEmbedded_prefix

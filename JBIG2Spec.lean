@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Control
+import JBIG2Spec.Resources.Prefix
 import JBIG2Spec.Resources.StepPage
 import JBIG2Spec.Resources.Order
 import JBIG2Spec.Resources.StepBitmap
