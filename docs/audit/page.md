@@ -1,12 +1,11 @@
 # Page composition and striping
 
-**Open pixel defect (8.6r1).** The two-pixel example from the [bitmap audit](bitmap.md#page-reference-before-allocation)
-produced `01` at known height and `00` at unknown height. The expected result is
-`01` in both files. The production and specification decoders agree on the
-wrong result in both strict and lenient modes. The other findings below concern
-invalid input or the interpretation of the first stripe size.
+**Resolved pixel defect (8.6r1).** At revision `c98e577` the two-pixel
+example from the [bitmap audit](bitmap.md#page-reference-before-allocation)
+produces the expected `01` for both heights in both modes. The remaining
+findings concern invalid input or the interpretation of the first stripe size.
 
-Checked revision `2ce7bdfd5980a5c6d87cec740ba35b7c3e543f6a` on 2026-12-16.
+Original review at revision `2ce7bdfd5980a5c6d87cec740ba35b7c3e543f6a` on 2026-12-16.
 All references use the printed pages of [T.88 (08/2018)](../standard.md).
 I checked the layout extraction in `.lake/references/t88.txt` and inspected the
 PDF diagrams for Figures 30–31 and 55–57. To repeat, use
@@ -43,7 +42,7 @@ The complete-file experiments below were run separately in Lean.
 | 8.1 p. 82, 8.2 steps 1–5a pp. 83–84 | [Control.step](../../JBIG2/Decode.lean) follows segment order separately per page. `new` and `ensureRows` fill untouched rows with bit 2. `placeRegion` translates the decoded bitmap to X/Y, growing unknown-height pages before drawing. The destination bounds clip writes. | Matches ordinary placement. `defaultPixelChecks`, `outsideChecks`, `operatorChecks`. With unknown-length generic data the actual row count determines the decoded height. Section 8.2 describes the final page contents without specifying a rejection for overhang. |
 | 7.3 p. 53, 7.4.8.5 p. 78, 8.2 steps 5a–b p. 83 | All direct regions, including intermediate ones, must use the default operator unless bit 6 permits overrides. `PageState.regionOp` checks at placement. | `overrideChecks` and sample 8. Strict rejects an unauthorized immediate operator, lenient uses the supplied operator. **Gap** for intermediate direct regions stored without placement. |
 | 7.3.1 pp. 53–54, 7.4.7.4–5 pp. 76–77, Table 38, 8.2 steps 5b,d,e and 6 pp. 83–84 | An intermediate result carries location and operator in the store. A single refinement consumes it, replaces it under a new association or draws it and releases it. [regionMismatch and decodeRefineSegment](../../JBIG2/RefineSegment.lean) compare width, height, X, Y and operator. | Matches valid chains. Strict requires equality and zero displacement. `lenientRefine` permits differences, using referred minus current position and drawing at the new location. The graph still checks the single non-extension consumer rule. Unused auxiliaries can be discarded without diagnosing step 6's recommendation. |
-| 7.4.7.4–5 pp. 76–77, 8.2 step 5c p. 83 and Example 4 p. 85 | A refinement without references reads the current page area in order and replaces it. `Control.refineReference` supplies the page, `pageArea` crops it. The operator check exempts this case from the page default. | Strict requires REPLACE. Lenient accepts other operators and uses the given one. **Incorrect reference** for unallocated default-one rows in both modes, reproduced below. |
+| 7.4.7.4–5 pp. 76–77, 8.2 step 5c p. 83 and Example 4 p. 85 | A refinement without references reads the current page area in order and replaces it. `Control.refineReference` supplies the page, `pageArea` crops it. The operator check exempts this case from the page default. | Strict requires REPLACE. Lenient accepts other operators and uses the given one. Unallocated rows now supply the page default within the page width. See the replay below. |
 
 ## Stripes
 
@@ -139,18 +138,27 @@ def samples := [
 
 Run the fenced block as a Lean scratch file in the built checkout or pipe it
 to `lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false --stdin`.
-I ran the block through Lean MCP. For known height all four paths returned
-`[[false, true]]` as the visible rows. For unknown height all four returned
-`[[false, false]]`. The encoder returned
+At the original revision the four known-height results were `[[false, true]]`
+and all four unknown-height results were `[[false, false]]`. On replay at
+`c98e577` all eight results were `[[false, true]]`. The encoder returned
 `([(192, false), (384, true)], [63, 255, 172])`, exactly the contexts and
 `3F FF AC` payload predicted by the [register calculation](bitmap.md#page-reference-before-allocation).
 
 The unknown page starts with zero allocated rows. The refinement reads
-`ps.bitmap` before `placeRegion` grows it, so the crop supplies `00` instead
-of `11`. Preserve previously drawn pixels and supply the default for missing
-rows inside the logical page. True out-of-page samples must remain zero.
-Regression coverage should include both modes, both heights, a nonzero
-offset, and a crop crossing allocated and unallocated rows.
+`ps.bitmap` before `placeRegion` grows it. The corrected crop fills missing
+rows inside the page width with the page default and preserves allocated
+pixels. [refinementChecks](../../Tests/Page.lean) tests production and
+specification `decodeFile` and `decodeEmbedded` in both modes, both heights
+and with both defaults. With default zero the same payload produces `00`.
+
+The direct crop test reads 4×2 at (1,1) from a 4×2 buffer with a single
+one at (2,1). It expects `0100/1110` with filling enabled and `0100/0000`
+otherwise. The last column lies beyond the page. At Y = `FFFFFFFF` the
+packed crop still takes two bytes and gives `1110/1110` at X = 1 or
+`0000/0000` at X = 4. In the stream test with this Y and unknown height,
+both decoders reject page growth with `limitExceeded .pageSide` at stage
+`page` under `Limits.tight`. The [crop allocations](../../JBIG2/RefineSegment.lean)
+depend on the region dimensions and clipped width, independently of Y.
 
 The last evaluation exercises additional boundaries. Each entry reports both
 decoders, first default options and then lenient. A slash separates rows.
@@ -172,5 +180,4 @@ decoders, first default options and then lenient. A slash separates rows.
 
 Samples 2–7 and 9 need a strict-validation policy decision. Samples 8, 10
 and 11 show the deliberate lenient tolerances. Sample 12 is the control
-for the bit 5 check in sample 6. The pixel defect on the valid unknown-height
-refinement remains independent of these choices.
+for the bit 5 check in sample 6.

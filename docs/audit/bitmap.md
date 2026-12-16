@@ -2,12 +2,11 @@
 
 **Result.** The five combination operators, all seven template layouts,
 their nominal adaptive pixels and all seven typical-prediction contexts
-match the 2018 text and diagrams. Two implementation issues need follow-up.
-The generic header parser rejects some unused EXTTEMPLATE bits. A page
-refinement can read the wrong initial pixel on a striped page of unknown
-height. The reproductions below distinguish these from invalid-input checks.
+match the 2018 text and diagrams. The generic header parser rejects
+some unused EXTTEMPLATE bits. Page refinement now supplies the correct
+default pixel on striped pages of unknown height (8.6r1).
 
-Reviewed 2026-12-16 at `df67c59e71f21af97c1489b75831c9d323174257` throughout.
+Originally reviewed 2026-12-16 at `df67c59e71f21af97c1489b75831c9d323174257`.
 Source is the [verified ITU-T T.88 (08/2018) PDF](../standard.md#11-verified-downloads),
 SHA-256 `dff16153d2b959d78e0018bfc0a054bd4ba136b0a156021b03e4743bfa6af2d6`.
 Pages are printed numbers. Add 12 for one-based PDF pages. I used the
@@ -102,7 +101,7 @@ permit a typical row when each predictable pixel has its predicted value.
 | 6.3.1–4, Tables 6–8, pp. 21–22 and 6.3.5.1–4, pp. 22–23 | `Template.offsets`, `refContext`, `contextOf` and `regionATOk` use the target at (x,y), reference at (x−DX,y−DY), zero beyond either bitmap. RA1 obeys Figure 7. RA2 may be anywhere in the signed-byte square of reference offsets. | Matches. `offsets_length`, `validate_causal`, `contextOf_lt_contextCount`. The four target bits are low, the nine or six reference bits high. |
 | 6.3.5.5–6, pp. 23–24 | `ltpStep` XORs SLTP into initially false LTP. On a typical row `implicitAt` and `typicalValue` predict only a uniform 3×3 reference window, including the centre. Others require explicit MQ decisions. | Matches Figure 16. `window_tri` and [Tests/Refine](../../Tests/Refine.lean) supplement C8. |
 | 7.4.7.1–5, Figures 52–54, Table 38, pp. 75–77 | `parseRefineRegionHeader` reads bit 0 for template, bit 1 for TPGRON, rejects bits 2–7, reads two AT pairs for template 0 and none for 1. `Refine.decodeRegion` resets contexts. | Matches. `parseRefineRegionHeader_ser` and [decodeRefineSegment_eq](../../JBIG2Spec/Decode/Regions.lean). Table 38 cites 7.4.6.2 for both flags. Figure 53 and 7.4.7.2 define them. |
-| 7.3.1 pp. 53–54, 7.4.7.4–5 pp. 76–77 and 8.2 step 5 pp. 83–84 | [Control.refineReference and step](../../JBIG2/Decode.lean) select the previous intermediate region or page crop. [regionMismatch and decodeRefineSegment](../../JBIG2/RefineSegment.lean) check dimensions, position and operator for a referred region. | Strict uses zero displacement and requires REPLACE for page reference. Lenient skips those checks and uses referred minus current position on mismatches. References are consumed and intermediate outputs stored. The page crop needs the fix below. |
+| 7.3.1 pp. 53–54, 7.4.7.4–5 pp. 76–77 and 8.2 step 5 pp. 83–84 | [Control.refineReference and step](../../JBIG2/Decode.lean) select the previous intermediate region or page crop. [regionMismatch and decodeRefineSegment](../../JBIG2/RefineSegment.lean) check dimensions, position and operator for a referred region. | Strict uses zero displacement and requires REPLACE for page reference. Lenient skips those checks and uses referred minus current position on mismatches. References are consumed and intermediate outputs stored. See the page crop regression below. |
 
 Figures 12 and 13 use the three neighbours above and one to the left in
 the target. Template 0 replaces the upper left with RA1 and uses the full
@@ -116,12 +115,12 @@ would select the reference pixel to the right, contrary to Figure 15.
 
 ### Page reference before allocation
 
-**Incorrect pixels in both modes.** Section 7.4.8.5 bit 2 (p. 78) and
+**Resolved in both modes (8.6r1).** Section 7.4.8.5 bit 2 (p. 78) and
 8.2 steps 2–3 and 5c (p. 83) give untouched page pixels the page default.
 `PageState.new` starts unknown-height pages with zero physical rows.
 `Control.step` passes that bitmap to `pageArea` before `placeRegion`
-calls `ensureRows`. The crop zero-fills unallocated rows even where the
-logical page has default 1. The specification shares the behavior. C8
+calls `ensureRows`. Originally both decoders zero-filled unallocated rows
+even where the logical page had default 1. C8
 proves decoding given a reference and cannot establish its selection.
 
 Reproduce with a striped page of width 2, unknown height, maximum stripe
@@ -139,9 +138,13 @@ End stripe at row 0, then end page. Compare a known-height page of height 1.
   zero, A = 0xAC02 and Chigh = 0x3FFF. With fresh Qe = 0x5601 the
   second decision is 1. Reusing state 1 gives Qe = 0x3401 and decision 0.
 
-This is a register calculation, pending a Lean regression. Supply the page
-default for as-yet unallocated rows inside the logical page while keeping
-true out-of-page samples zero. Check both page heights and modes.
+At `c98e577` the [complete-file replay](page.md#complete-file-replay)
+gives `01` at both heights in both modes. `Control.refineReference` requests
+a default-one fill only for an unknown-height page with default one.
+[pageArea_eq](../../JBIG2Spec/Decode/Regions.lean) relates the packed crop
+to a pointwise specification that reads allocated pixels first and keeps
+out-of-width samples zero. [refinementChecks](../../Tests/Page.lean)
+also covers embedded decoding, default zero, partial overlap and clipping.
 
 ## Reproduce the template checks
 

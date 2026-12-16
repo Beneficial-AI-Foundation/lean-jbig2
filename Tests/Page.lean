@@ -1,3 +1,4 @@
+import JBIG2Spec.Decode
 import JBIG2.Page
 import JBIG2.GenericSegment
 import JBIG2.File
@@ -452,6 +453,62 @@ def runCorpus : IO Nat := do
   if !haveTool then IO.println "  page: jbig2dec not installed, comparison skipped"
   return f
 
+/-! ## Page references before page growth (T.88 8.2 step 5c) -/
+
+/-- One page-associated segment with no references, or an end-of-file segment. -/
+private def pageSeg (i t : Nat) (data : List UInt8) : List UInt8 :=
+  be32 i ++ [t.toUInt8, 0, if t = 51 then 0 else 1] ++ be32 data.length ++ data
+
+/-- The two-pixel witness in docs/audit/page.md. Template 1, REPLACE, no prediction.
+With reference 11 the two decisions use distinct contexts and give 01. With reference
+00 they share context zero and give 00. -/
+private def refinementStream (h y : Nat) (pixel : Bool) : List UInt8 :=
+  let info := be32 2 ++ be32 h ++ be32 0 ++ be32 0 ++ [if pixel then 6 else 2, 0x80, 1]
+  let region := be32 2 ++ be32 1 ++ be32 0 ++ be32 y ++ [4, 1, 0x3F, 0xFF, 0xAC]
+  pageSeg 0 48 info ++ pageSeg 1 42 region ++ pageSeg 2 50 (be32 y)
+
+/-- Compare visible pixels and page metadata on each public path. -/
+private def refinementChecks : IO Nat := do
+  let mut f := 0
+  for (mode, opt) in [("strict", DecodeOptions.strict), ("lenient", DecodeOptions.lenient)] do
+    for (h, y) in [(1, 0), (unknownPageHeight, 0), (unknownPageHeight, 0xFFFFFFFF)] do
+      for pixel in [true, false] do
+        let body := refinementStream h y pixel
+        let stream := pack body
+        let file := pack (fileId ++ [1] ++ be32 1 ++ body ++ pageSeg 3 49 [] ++ pageSeg 4 51 [])
+        let check := fun (result : Except Error Spec.Page) => match result with
+          | .ok p => y == 0 && p.number == 1 && p.info.height == h && p.defaultPixel == pixel &&
+            p.bitmap == ⟨2, 1, [[false, pixel]]⟩
+          | .error e => y != 0 && e.kind == .limitExceeded .pageSide && e.stage == .page
+        let checkFile := fun (result : Except Error (Array Spec.Page)) => match result with
+          | .ok ps => match ps.toList with
+            | [p] => check (.ok p)
+            | _ => false
+          | .error e => check (.error e)
+        let tag := s!"refinement {mode} h={h} y={y} default={pixel}"
+        f := f + (← expect s!"{tag} file"
+          (checkFile ((decodeFile Limits.tight file opt).map (Array.map Page.toSpec))))
+        f := f + (← expect s!"{tag} spec file" (checkFile (Spec.decodeFile Limits.tight file opt)))
+        f := f + (← expect s!"{tag} embedded"
+          (check ((decodeEmbedded Limits.tight none stream opt).map Page.toSpec)))
+        f := f + (← expect s!"{tag} spec embedded"
+          (check (Spec.decodeEmbedded Limits.tight none stream opt)))
+  -- Allocated zeroes must replace the default too. Only three columns are in the page.
+  let p := (Bitmap.alloc 4 2 false).set 2 1 true
+  let crop := fun (x y : Nat) (fill : Bool) (rows : List (List Bool)) =>
+    let ri : RegionInfo := ⟨4, 2, x, y, .replace⟩
+    let b := pageArea p ri fill
+    let expected : Spec.Bitmap := ⟨4, 2, rows⟩
+    b.data.size == 2 && b.toSpec == expected && Spec.pageArea p.toSpec ri fill == expected
+  let drawn := [false, true, false, false]
+  let blank := [false, false, false, false]
+  let clipped := [true, true, true, false]
+  f := f + (← expect "crop spans existing and missing rows" (crop 1 1 true [drawn, clipped]))
+  f := f + (← expect "crop without default fill" (crop 1 1 false [drawn, blank]))
+  f := f + (← expect "crop at maximum y" (crop 1 0xFFFFFFFF true [clipped, clipped]))
+  f := f + (← expect "crop beyond page width" (crop 4 0xFFFFFFFF true [blank, blank]))
+  return f
+
 /-! ## Suite -/
 
 /-- Runs every check; returns the number of failures. -/
@@ -462,6 +519,7 @@ def run : IO Nat := do
   f := f + (← overrideChecks)
   f := f + (← outsideChecks)
   f := f + (← stripedChecks)
+  f := f + (← refinementChecks)
   f := f + (← segmentChecks)
   f := f + (← runCorpus)
   return f
