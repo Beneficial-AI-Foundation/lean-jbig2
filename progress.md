@@ -34,7 +34,7 @@ Design document: Plan.md
 | 3 | `phase-3-generic` | `phase-2-arith` | [#4](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/4) | ready (2026-12-16) |
 | 4 | `phase-4-refine-huffman` | `phase-3-generic` | [#5](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/5) | ready (2026-12-16) |
 | 5 | `phase-5-symbols-text` | `phase-4-refine-huffman` | [#6](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/6) | ready (2026-12-16) |
-| 6 | `phase-6-halftone` | `phase-5-symbols-text` | — | none |
+| 6 | `phase-6-halftone` | `phase-5-symbols-text` | [#7](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/7) | draft |
 | 7 | `phase-7-api` | `phase-6-halftone` | — | none |
 | 8 | `phase-8-equivalence` | `phase-7-api` | — | none |
 | 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | — | none |
