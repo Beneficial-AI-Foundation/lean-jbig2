@@ -1524,3 +1524,7 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Encode.RoundTrip.symbols_trailerPrefix
 #print axioms JBIG2.Encode.RoundTrip.generic_structure
 #print axioms JBIG2.Encode.RoundTrip.symbols_structure
+
+-- Wave 57
+#print axioms JBIG2.Encode.RoundTrip.generic_validate
+#print axioms JBIG2.Encode.RoundTrip.symbols_validate

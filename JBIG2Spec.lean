@@ -1,3 +1,4 @@
+import JBIG2Spec.RoundTrip.Validation
 import JBIG2Spec.RoundTrip.Reference
 import JBIG2Spec.RoundTrip.Control
 import JBIG2Spec.RoundTrip.Start

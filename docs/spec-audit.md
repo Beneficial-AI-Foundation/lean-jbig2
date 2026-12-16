@@ -16,7 +16,7 @@ code and documentation. The ITU document retains its own terms.
 ## Evidence by procedure
 
 - [MMR, T.6 code tables, and block framing](audit/mmr.md)
-
+- [Arithmetic integers and symbol IDs](audit/integer.md)
 - [Arithmetic coding, Annexes E and G, and the complete H.2 trace](audit/mq.md)
 - [Annex H.1 pages](annex-h-audit.md) and [Annex K streams](annex-k-audit.md)
 
