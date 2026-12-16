@@ -23,7 +23,6 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
-* Wave 26 (2026-12-16): 6.5 (wt)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
@@ -161,8 +160,9 @@ Plan.md §7 row 6, §5.2 "Halftones"; T.88 6.6, 6.7, 7.4.4, 7.4.5, Annex C. Exit
 | 6.2 | Fast pattern dictionary and halftone region decoders; the grid's work and the grey-scale planes bounded by `Limits` before allocation; tests fast = spec on random data | 6.1, 3.2, 3.4, 3.8a | `JBIG2/PatternDict.lean`, `JBIG2/Halftone.lean`, `Tests/Halftone.lean` | new | done (2026-12-16) |
 | 6.3 | Reference encoders for pattern dictionaries and halftone regions | 6.1, 3.5 | `JBIG2Encode/Halftone.lean` | new | done (2026-12-16) |
 | 6.4 | C10: fast = spec for the three procedures | 6.2, 3.6 | `JBIG2Spec/HalftoneEquiv.lean` | new | done (2026-12-16) |
-| 6.5 | Segment wiring: pattern dictionary and halftone region segments in the control procedure | 6.2, 5.6 | `JBIG2/HalftoneSegment.lean`, `JBIG2/Decode.lean`, `Tests/Decode.lean` | wt | doing (2026-12-16) |
+| 6.5 | Segment wiring: pattern dictionary and halftone region segments in the control procedure | 6.2, 5.6 | `JBIG2/HalftoneSegment.lean`, `JBIG2/Decode.lean`, `Tests/Decode.lean` | wt | done (2026-12-16) |
 | 6.6 | The Annex H.1 example as a suite: every page against jbig2dec's output and the reference images published with the stream; every conformance group of 0.6 against its reference bitmaps or checksums; generated halftone files (6.3) through spec, implementation and jbig2dec | 6.3, 6.5, 4.8 | `Tests/AnnexH.lean`, `Tests/GeneratedHalftone.lean` | new | todo |
+| 6.8 | Test time: `lake exe tests` takes ~3.5 min compiled (corpus comparisons in `decode`, `page`, `halftone`, `generated*`); restore the < 1 min convention: corpus-wide comparisons behind `JBIG2_CORPUS=1` (CI sets it), a small fixed sample by default; keep CI's coverage unchanged | 6.5 | `Tests/Decode.lean`, `Tests/Page.lean`, `Tests/Halftone.lean`, `.github/workflows/ci.yml` | wt | todo |
 | 6.7 | M6 check | 6.1–6.6 | — | solo | todo |
 Exit criterion checked: [ ]
 
@@ -359,6 +359,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * Collective limit fix (5.6b): `SymbolDict.checkCollective` checks only the area (`L.check .pageArea (w * h) .symbolDict offset`); sides are covered per symbol by `checkSymbol`. `mmrCollective` calls `Mmr.decodeRows` (no own size check). `manysyms` now identical to jbig2dec.
 * Generated text/symbol streams (5.9): suite `generated-text` (`JBIG2_GENERATED_TEXT_CASES` default 10, `_SEED`, `_DIR`; manifest for `diff-generated.py`): dictionaries (arith/Huffman, all templates, collective uncompressed/MMR, export subsets, global; second dictionary with input symbols, refinement and aggregate symbols) + text regions (every corner/transposition/operator/default pixel/SBDSOFFSET/strips, refinement, arith/Huffman, standard and user tables, symbol-ID table with RUNCODE32–34); `decodeFile` = composition, spec = fast = plan per segment; ~1450 files, 0 failures. Not generated: context reuse, type 4. `scripts/gen-jbig2enc.py` (skips without `jbig2`; Debian package `jbig2`, Homebrew `jbig2enc`, or `agl/jbig2enc`; runnable from scratch via `apt-get download jbig2 libjbig2enc0t64 libleptonica6 libgif7` + `dpkg -x` + `LD_LIBRARY_PATH`): 0 lossless mismatches with jbig2dec; `-r` refused by jbig2enc 0.30. **jbig2enc multi-page symbol mode breaks 7.2.4: each page's dictionary has retain bit 0 but the text region refers to it — strict `decodeFile` rejects (segmentGraph); with `deadRefs := true` = jbig2dec. Real jbig2enc PDFs likely do this → weigh in 7.4 (default `deadRefs`).** jbig2dec 0.20 more gaps: reads SBRAT only when SBHUFF = 0 (Huffman text with SBREFINE = 1, SBRTEMPLATE = 0 misparsed); reads a symbol-ID table for Huffman dictionary aggregates; never copies SDRAT into the aggregate's SBRAT ("adaptive template pixel is out of field"); Huffman table builder fails on prefixes > 16 bits (`LOG_TABLE_SIZE_MAX`).
 
+* Halftone segments (6.5): `JBIG2/HalftoneSegment.lean` (`decodePatternDictSegment`, `decodeHalftoneSegment`, `PatternDictionary` with byte count); types 16 (stored, retention, `maxRetainedBytes`), 20 (stored — refinable), 22/23 (placed) via `referredPatterns`; only 54 (colour palette) still unsupported. annex-h.jbig2 decodes whole (3 pages = jbig2dec; `annexHCheck` hard-codes jbig2dec's document hash). `diff-pages.py` default types now every supported type: **374 streams, 250 identical, 8 both fail, 116 known, 0 unexplained**. New jbig2dec gaps (equivalent streams: hayro/SerenityOS halftone streams code one of `halftone.jbig2`, `halftone_tiles_replace.jbig2`/`composite_or_xor_replace.jbig2`, `bitmap.jbig2`): HDEFPIXEL = 1 fill byte 0x01 (5), no intermediate halftone region kept (3), HDPW > 128 refused (2), HBPP = 0 forced to one plane (1); `memory_halftone_grid` (2^20 cells, no data) decodes here, jbig2dec/hayro refuse — `Limits.tight` would refuse; hayro lenient refused here: `lenient_gray_value_out_of_range` (jbig2dec clamps), `lenient_end_of_page_of_previous_page`, `lenient_page_count_mismatch`, `lenient_page_without_end_of_page`; 15 T.89 `*-stripe` streams: only the 7.2.4 retention rule (= jbig2dec with `deadRefs`). **`lake exe tests` ~3.5 min compiled → task 6.8.** In Lean, `for` over a list of tuples needs a type ascription.
+
 ## Decisions and deviations from the design document
 
 * 2026-12-15 — Plan.md and this ledger were committed directly to `main` at the human's request (the skill's Appendix A would commit wave 0 on the first phase branch). Phase 0 still branches from `origin/main` and every later change goes through a phase PR.
@@ -414,3 +416,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 24 (phase 5, PR #6): 6.3, 6.4 (C10), 5.6b (wt, merged; diff-pages 184 identical, 85 known, 0 unexplained), 5.9 (generated text/symbol streams; jbig2enc script); none returned; commits "wave 24 (part): 6.3, 6.4 …", "wave 24: 5.6b, 5.9 …"
 * 2026-12-16 — wave 25 (phase 5, PR #6): 5.10 (solo, M5 check); commit "wave 25: 5.10 — M5 reached"
 * 2026-12-16 — phase 5 milestone: PR #6 marked ready for review
+* 2026-12-16 — wave 26 (phase 6, PR #7): 6.5 (wt, merged; diff-pages 374 streams: 250 identical, 8 both fail, 116 known, 0 unexplained); new task 6.8 (test time); commit "wave 26: 6.5 — pattern dictionary and halftone segments"
