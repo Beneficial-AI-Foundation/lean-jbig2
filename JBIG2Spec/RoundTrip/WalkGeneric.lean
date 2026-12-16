@@ -39,8 +39,7 @@ private theorem generic_update (hp : pageFits L p = true) (ha : n.assoc = .page 
   have hc : (L.forSegment n.seg.dataLen).check .decodedBytes
       (next.decoded + next.buffered) .page n.seg.dataStart = .ok () := by
     rw [hstate.1, hstate.2.1, Nat.zero_add]
-    simp only [pageFits, decide_eq_true_eq] at hp
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hb⟩ := hp
+    have hb := (pageFits_bytes hp).1
     exact (Limits.check_ok_iff ..).mpr hb
   change (do
     (L.forSegment n.seg.dataLen).check .decodedBytes

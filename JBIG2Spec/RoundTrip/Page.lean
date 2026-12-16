@@ -31,6 +31,14 @@ def finalPage (L : Limits) (p : Page) : Spec.PageState :=
 theorem pageFits_forSegment {L : Limits} {p : Page} (hp : pageFits L p = true) (len : Nat) :
     pageFits (L.forSegment len) p = true := hp
 
+/-- The final packed page fits both budgets, including after growth from zero rows. -/
+theorem pageFits_bytes {L : Limits} {p : Page} (hp : pageFits L p = true) :
+    Control.packedBytes p.bitmap.width p.bitmap.height ≤ L.maxDecodedBytes ∧
+    Control.packedBytes p.bitmap.width p.bitmap.height ≤ L.maxRetainedBytes := by
+  simp only [pageFits, decide_eq_true_eq] at hp
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bytes⟩ := hp
+  exact bytes
+
 /-- Both allocation cases pass the size check of the page information segment. -/
 theorem initialPage_new {L : Limits} {p : Page} (hp : pageFits L p = true) (off : Nat) :
     Spec.PageState.new L p.info off = .ok (initialPage L p) := by
@@ -66,6 +74,14 @@ theorem initialPage_bytes (L : Limits) {p : Page} {L₀ : Limits} (hp : pageFits
   · rename_i hn
     rw [hh.resolve_right (fun he => hn he.1)]
     rfl
+
+/-- Page information alone fits the retained budget, before any dictionary arrives. -/
+theorem initialPage_retained (P : Limits) {L : Limits} {p : Page} (hp : pageFits L p = true) :
+    (initialPage P p).bitmap.bytes ≤ L.maxRetainedBytes := by
+  rw [initialPage_bytes P hp]
+  split
+  · exact Nat.zero_le _
+  · exact (pageFits_bytes hp).2
 
 private theorem grow_empty (w h : Nat) (fill : Bool) :
     (Spec.Bitmap.new w 0 fill).growTo h fill = Spec.Bitmap.new w h fill := by

@@ -74,7 +74,11 @@ private def casesFor (symbols : Bool) (fmt : Format) : List (String × Bool) := 
     maxSegments := n, maxDecodedBytes := 18,
     maxPageArea := 102, maxPageSide := 17, maxPages := 1, maxReferredSegments := symbols.toNat,
     maxSymbolSide := 17, maxSymbolsPerDict := 1, maxSymbolsTotal := 1,
-    maxTextInstances := 1, maxRetainedBytes := 36, maxWork := 102 }
+    maxTextInstances := 1, maxRetainedBytes := if symbols then 36 else 18, maxWork := 102 }
+  -- Each 17-bit row needs three bytes. Unknown height initially costs zero,
+  -- then one raster after painting and releasing any referred dictionary.
+  let oneRaster := { exactLimit with maxSegments := n + 1, maxRetainedBytes := 18 }
+  let growing := { p with info := unknown }
   let mut cases := [
     ("single pixel", ok (sample 1 1 false .or false)),
     ("byte aligned", ok (sample 16 9 true .and false)),
@@ -84,6 +88,14 @@ private def casesFor (symbols : Bool) (fmt : Format) : List (String × Bool) := 
       number := 0xFFFFFFFF,
       info := { i with xRes := 0xFFFFFFFF, yRes := 0 } }),
     ("exact limits", checkPage symbols exactLimit fmt p),
+    ("retained bytes", (encode { exactLimit with maxRetainedBytes :=
+      exactLimit.maxRetainedBytes - 1 } fmt p).isNone),
+    ("unknown height one buffer", checkPage symbols oneRaster fmt growing),
+    ("unknown height short buffer",
+      (encode { oneRaster with maxRetainedBytes := 17 } fmt growing).isNone),
+    ("single pixel no buffer", (encode
+      { Limits.tight with maxDecodedBytes := 1, maxRetainedBytes := 0 } fmt
+      (sample 1 1 false .or false)).isNone),
     ("segment budget", (encode { exactLimit with maxSegments := n - 1 } fmt p).isNone),
     ("byte budget", (encode { exactLimit with maxDecodedBytes := 17 } fmt p).isNone),
     ("area budget", (encode { exactLimit with maxPageArea := 101 } fmt p).isNone),
@@ -105,9 +117,6 @@ private def casesFor (symbols : Bool) (fmt : Format) : List (String × Bool) := 
       ("symbol count", fail { exactLimit with maxSymbolsTotal := 0 }),
       ("instance count", fail { exactLimit with maxTextInstances := 0 }),
       ("reference count", fail { exactLimit with maxReferredSegments := 0 }),
-      ("retained bytes", fail { exactLimit with maxRetainedBytes := 35 }),
-      ("unknown height initial buffer", checkPage symbols
-        { Limits.tight with maxRetainedBytes := 18 } fmt { p with info := unknown }),
       ("work limit", fail { exactLimit with maxWork := 101 }),
       ("segment work exact", checkPage symbols scaled fmt p),
       ("segment work short", fail { scaled with workBase := scaled.workBase - 1 })] ++ cases
