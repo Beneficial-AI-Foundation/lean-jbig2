@@ -422,7 +422,7 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6afinal1 | Reconcile entire clause map with primary Edition 2018 and all audit reports, replace stale provisional claims and open questions. | 8.6p1, 8.6h2, 8.6o4, 8.6r2, 8.6m4 | docs/standard.md | wt | done (2026-12-16) |
 | 8.6afinal2 | Reconcile deviations and standard cross-checks with strict and lenient fixes and audit, rerun full corpus and Annex H and K checks. | 8.6afinal1 | docs/deviations-from-spec.md, docs/annex-h-audit.md, docs/annex-k-audit.md | wt | done (2026-12-16) |
 | 8.6afinal3 | Review coverage of all clauses, resolve residual claims and sign off with audited revision and evidence. | 8.6afinal2 | docs/spec-audit.md, docs/audit/ | wt | done (2026-12-16) |
-| 8.7 | `docs/verification.md` (what is proved, what is tested, what is assumed, in plain words) and the README section pointing to it | 8.5, 8.6, 8.6a | `docs/verification.md`, `README.md` | wt | todo |
+| 8.7 | `docs/verification.md` (what is proved, what is tested, what is assumed, in plain words) and the README section pointing to it | 8.5, 8.6, 8.6a | `docs/verification.md`, `README.md` | wt | done (2026-12-16) |
 | 8.8 | M8 check (axioms and specification audit) | 8.0–8.7 including 8.6a | — | solo | todo |
 Exit criterion checked: [ ]
 
@@ -730,6 +730,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 94: docs/resources.md distinguishes caller checks, live packed bytes, cumulative logical costs and process limits. Verified formulas and 34 links against the implementations.
 
+* Wave 95: docs/verification.md records the actual Lean claims and trust boundary, including shared parsing, visible-pixel equality, exact diagnostics and the excluded native costs. All 59 links verified.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -869,3 +871,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 92 (phase 8, PR #9): 8.6afinal3 8.6s3c5d2 done. 37 suites, 2020 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 92: sign off the bilevel specification audit and compose structure decoding".
 * 2026-12-16 — wave 93 (phase 8, PR #9): 8.6s3c5d3 done. 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 93: prove S3 for both public decoders through success and first error".
 * 2026-12-16 — wave 94 (phase 8, PR #9): 8.6s3c5e done. 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 94: document S3 resource formulas and operational limits".
+* 2026-12-16 — wave 95 (phase 8, PR #9): 8.7 done. 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 95: publish verification guide and auditable proof boundaries".
