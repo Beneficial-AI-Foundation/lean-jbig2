@@ -72,7 +72,11 @@ Plan.md §5.2 "Segments and pages", §8; T.88 7.1, clause 8 (secondary sources o
    Annex H.1 file (symbol dictionaries, text, generic and halftone regions), three pages,
    jbig2dec's document hash and, when installed, jbig2dec's pages. Interpreted, the corpus part is
    slow (minutes: the 1728×2339 `042_*` pages); use `runCorpusWith` with a name filter for
-   interpreted checks. Compiled, it takes seconds.
+   interpreted checks. Compiled, the whole walk takes ~3 min, almost all of it in
+   `slowStreams` (task 6.8), so by default only `defaultSample` is walked (a few seconds):
+   every stream of `agreeSample`, the first stream of each distinct `knownDeviations` reason,
+   the first of `deadRefsStreams` and every `jbig2decLoops` stream, none of `slowStreams`.
+   `JBIG2_CORPUS=1` walks every stream (CI sets it).
 -/
 
 namespace JBIG2.Tests.Decode
@@ -1172,8 +1176,47 @@ def annexHCheck : IO Nat := do
      | _, _ => false))
   return f
 
-/-- The corpus part over every stream. -/
-def runCorpus : IO Nat := runCorpusWith fun _ => true
+/-- Streams that dominate the full walk's time (task 6.8, measured compiled): jbig2dec 0.20
+takes ~80 s on `lenient_failing_region` (warns "too many NINSTANCES") and ~22 s on
+`malformed_symbol_dictionary_garbage_data`, on which our decoder takes ~80 s before refusing
+it. Walked only with `JBIG2_CORPUS=1`. -/
+def slowStreams : List String :=
+  ["lenient_failing_region.jbig2", "malformed_symbol_dictionary_garbage_data.jbig2"]
+
+/-- Streams that decode as jbig2dec does, walked by default: the Annex H.1 file, a 1728×2339
+text page (`042_1`), halftone (`amb_1`, T.89 `200-2-0`) and lossless generic pages, and one
+generic, MMR, symbol/text, refinement, halftone and striped stream of hayro and SerenityOS
+(among them the oracles of the deviations in `defaultSample`). -/
+def agreeSample : List String :=
+  [ "annex-h.jbig2", "042_1.jb2", "amb_1.jb2", "200-2-0.jb2", "200-lossless.jb2",
+    "generic_template0.jbig2", "generic_mmr.jbig2", "symbol.jbig2", "text_refine.jbig2",
+    "halftone.jbig2", "halftone_tiles_replace.jbig2", "halftone_single_pattern_mmr.jbig2",
+    "bitmap.jbig2", "bitmap-mmr.jbig2", "bitmap-symbol-refine.jbig2", "bitmap-halftone.jbig2",
+    "bitmap-stripe.jbig2", "bitmap-composite-and-xnor.jbig2" ]
+
+/-- The default corpus sample (module doc): `agreeSample`, for each distinct reason of
+`knownDeviations` its first stream not in `slowStreams` (so every deviation mechanism, with
+and without an oracle stream, stays exercised), the first T.89 striped stream and the
+streams jbig2dec does not terminate on. -/
+def defaultSample : List String := Id.run do
+  let mut reasons : List String := []
+  let mut picked : List String := []
+  for (n, r, _) in knownDeviations do
+    if slowStreams.contains n || reasons.contains r then continue
+    reasons := r :: reasons
+    picked := n :: picked
+  return agreeSample ++ picked.reverse ++ deadRefsStreams.take 1 ++ jbig2decLoops
+
+/-- Whether the whole corpus is walked: `JBIG2_CORPUS=1` (CI sets it). -/
+def corpusFull : IO Bool := return (← IO.getEnv "JBIG2_CORPUS") == some "1"
+
+/-- The corpus part: every stream with `JBIG2_CORPUS=1`, else `defaultSample`. -/
+def runCorpus : IO Nat := do
+  if ← corpusFull then runCorpusWith fun _ => true
+  else
+    IO.println s!"  decode: corpus sample of {defaultSample.length} names \
+      (JBIG2_CORPUS=1 walks every stream)"
+    runCorpusWith (defaultSample.contains ·)
 
 /-! ## Suite -/
 
