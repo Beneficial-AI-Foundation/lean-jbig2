@@ -37,8 +37,12 @@ many table references as custom selectors and OOB capability **only** for
 DS, where it is mandatory. The final table index is discarded and the
 selector does not check capability. A DS table without OOB cannot end a
 nonempty strip, but an extra table or unused OOB code can escape detection.
-Track with the [Huffman selector findings](huff.md). Preserve the known
-compatibility case when deciding strict versus lenient policy.
+Keep this compatibility behavior in both presets under 6.1 (p. 13).
+[FieldPolicy](../../Tests/FieldPolicy.lean) reproduces the 0001/1540
+case and nonzero SBRTEMPLATE (8011). With refinement off, 00C0 or 4000
+in the Huffman flags still require a table for RDW or RSIZE (detail 20
+if absent). Reserved RDW selector 0080 and high bit 8000 fail earlier
+in the segment parser (details 2 and 1). See [selector policy](huff.md).
 
 ## Bilevel procedure
 
@@ -108,24 +112,62 @@ byte slice, reporting truncation if short. It restarts arithmetic registers,
 carries refinement probabilities and advances by the full size. There is
 no independent check of arithmetic termination or actual consumption.
 Even a zero-byte slice can supply virtual fill ([MQ review](mq.md),
-E.3.6, p. 123). See the second refusal below. Treat termination validation
-as a separate malformed-input policy question.
+E.3.6, p. 123). See the second refusal below.
 
-**RI and CURT finding.** Table 11 (pp. 26–27) gives RI one unsigned bit
-and CURT three. The strip definition further confines CURT to 0…L−1.
-The arithmetic procedure gives no explicit recovery rule. Both modes
-use any nonzero RI for refinement and any non-OOB IAIT as a coordinate.
-For reproducible branch checks use the private `script` and `base` near
-line 670, set numInstances to 1 and read each number as `some`, OOB as
-`none`. With refinement enabled, `0 1 0 0 2 0 0 0 0 OOB` reaches
-the identity refiner with RI = 2. Instead keep refinement off and set
-logStrips to 1. Then `0 1 0 -1 0 OOB` places at y = 1 and replacing
-−1 by 2 places at y = 4, both outside strip [2,4). These are manual
-substitutions. Huffman raw widths preclude both anomalies.
-`JBIG2Encode/Text.lean instOk` checks arithmetic representability of t,
-so review caller-supplied plans too. Follow up with explicit strict
-checks and mode tests. Section 6.1 (p. 13) leaves malformed recovery
-unspecified. No valid-input disagreement identified.
+### Caller domains and malformed recovery (8.6h2c)
+
+**Refinement size.** For 6.4.11 step 7 and 6.5.8.2.2, count exactly
+the compressed refinement bytes. [Encode.Text.huffItem](../../JBIG2Encode/Text.lean)
+codes the length of `MQ.flushT88`, aligns, then emits those bytes.
+Keep the bounded reader in both presets. A prefetch position does not
+measure the logical length. Acceptance of a short unterminated block
+or surplus bytes inside the declared length is recovery under 6.1.
+
+`FieldPolicy.slices` uses a white reference. The terminated block
+and two surplus bytes inside its declared slice both yield white.
+An empty slice yields black even with following data, and one byte
+00 yields white. Asking for two bytes with only one available gives
+truncation at byte 1 (2/1). Negative and OOB sizes fail at byte 0
+(0/7 and 13/1). In `refinementFiles` a black reference and raw CURT 1
+give a dot at row 1 with RI 0. RI 1 with the exact size or two extra
+declared bytes yields blank and finds the following DS terminator.
+Zero size gives the dot again, and two requested bytes with one
+available fail before decoding.
+
+**Plan inputs.** Table 11 (pp. 26–27) requires signed 32-bit DT
+(including the initial value), DFS, IDS, RDWI, RDHI, RDXI, RDYI and
+coordinates STRIPT, FIRSTS, CURS, SI, TI. Keep each in −2147483648
+through 2147483647, including the scaled strip origin. SBDSOFFSET
+is signed five-bit (−16…15). Counts, sizes and IDI are unsigned
+32-bit. The ID must index SBSYMS and have an IAID of the given
+width or an assigned Huffman symbol code. Use a nonempty strip for
+each transmitted strip and exactly SBNUMINSTANCES instances overall.
+
+* CURT is zero without transmission for L = 1, otherwise 0…L−1
+  (IAIT or LOGSBSTRIPS raw bits). `planOf` rounds T down to the strip
+  origin, so this works for negative T too. `Plan.ordered` checks this
+  range and the encoder's ordering convention. The latter is stronger
+  than necessary for decoding (6.4.5 Note 2).
+* RI is implicitly zero without refinement. Otherwise transmit exactly
+  0 or 1 by IARI or one raw bit. `refItems` derives it from the optional
+  refinement. Require nonnegative resulting dimensions and valid
+  reference pixels, including a causal RA1 and signed-byte RA2.
+* `Plan.valid` checks arithmetic representability (magnitude at most
+  4436 + 2³² − 1) and the round-trip hypotheses. Callers still need the
+  narrower domains above and, for Huffman, the [table checks](huff.md).
+  Keep the low-level inversion hypotheses unchanged.
+
+**Evidence.** Run `lake exe tests`. `field-policy` checks 22 direct
+cases and 37 files through both public decoders in both modes. File
+errors must agree including offsets, with independent expectations
+for kind, stage and details. For STRIPT 2 and L = 2, IAIT 0 and 1
+place dots at rows 2 and 3. Recovery accepts −1 and 2 (rows 1 and 4)
+even in `Plan.valid`. One raw bit rejects both, three accept 7 and
+reject 8. IARI 0 gives a dot at row 0, while 1, −1 and 2 all refine
+to white. IAIT and IARI OOB fail at text with 7/1 and 8/1. RA1 (0,0)
+is tolerated unused and fails on use (0/4). RA2 (127,−128) works.
+A negative refined width fails (0/3). These out-of-domain recoveries
+are shared under 6.1. No conforming case required a decoder change.
 
 **Informative H.1 cross-check, pp. 149–150.** Segment 18 flags 8C12 hex
 give L = 1, top left, horizontal, offset 3, refinement template 1.
@@ -275,7 +317,7 @@ and `c9_text_huffman` for implementation agreement including diagnostic
 outcomes under their hypotheses. `JBIG2Spec/TextRoundTrip.lean`
 covers arithmetic composition under plan conditions. `Tests/Text.lean`
 exercises both codings and mutations, `Tests/GeneratedText.lean`
-covers custom coding. These are existing proofs and tests reviewed
-as source. No build or test suite was run for this document. Shared
+covers custom coding, including [malformed selector cases](huff.md).
+The 8.6h2c review ran the default build and test suite. Shared
 placement functions and matching decoder outcomes still require the
 independent standards checks above.

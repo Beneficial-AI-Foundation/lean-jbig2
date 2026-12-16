@@ -32,8 +32,8 @@ code assignment and does not impose the selector policy below.
 | 7.4.2.1, 55–58, Figs 32–36 | Read a big-endian 16-bit flag word, optional direct then refinement AT pairs, unsigned 32-bit export count then unsigned 32-bit new count. Counts may differ. | Matches `parseSymbolDictHeader`, `headerSize` = 10 + twice the number of pairs. `parseSymbolDictHeader_spec` proves lengths, byte bounds and count bounds. [Tests/SegmentData.runSymbolDict](../../Tests/SegmentData.lean) includes truncations. |
 | 7.4.2.1.1, 56–57 | Bits 0 and 1 select Huffman and refinement/aggregation. Bits 2–3 select DH (B.4, B.5, user for 0,1,3), 4–5 DW (B.2, B.3, user), 6 BMSIZE and 7 AGGINST (B.1 or user). Reserved 13–15 zero. | `decodeSymbolDictFlags`, `decodeSymbolDictFlags_ok` match extraction and reject selector 2 and reserved bits. Missing conditional zeros detailed below. |
 | 7.4.2.1.1, 56–57 | Context used and retained bits 8 and 9 both zero for direct Huffman. SDTEMPLATE 10–11 zero for Huffman. SDRTEMPLATE 12 zero without refinement. | `decodeSymbolSegment` checks context flags after parsing (malformed detail 23). Template conditions missing. See flag enumeration. |
-| 7.4.2.1.2–3, 57–58, 6.2.5.4, 17 and 6.3.5.3, 22–23 | Arithmetic only, four signed (X,Y) pairs for template 0 and one otherwise. Omitted A2–4 effectively zero. Add two signed refinement pairs exactly for SDREFAGG with SDRTEMPLATE 0. Direct ATs and RA1 causal, RA2 anywhere in signed byte square. | `atCount`, `refAtCount`, `readATs` match order and sizes. [Generic and refinement validation](bitmap.md) enforces positions on use. **Gap** in checking unused transmitted pairs below. |
-| 7.4.2.1.6, 58 | Exactly as many referred tables as custom selectors. Bind them in DH, DW, BMSIZE, AGGINST order. Only DW requires OOB, the other three forbid it. | `SymbolSegment.selectTables`, `selectTable`, `selectTables_eq` match order. Missing table fails with detail 20. Surplus and OOB capability unchecked (8.6h2). |
+| 7.4.2.1.2–3, 57–58, 6.2.5.4, 17 and 6.3.5.3, 22–23 | Arithmetic only, four signed (X,Y) pairs for template 0 and one otherwise. Omitted A2–4 effectively zero. Add two signed refinement pairs exactly for SDREFAGG with SDRTEMPLATE 0. Direct ATs and RA1 causal, RA2 anywhere in signed byte square. | `atCount`, `refAtCount`, `readATs` match order and sizes. [Generic and refinement validation](bitmap.md) enforces positions on use. Unused pairs follow the recovery policy below. |
+| 7.4.2.1.6, 58 | Exactly as many referred tables as custom selectors. Bind them in DH, DW, BMSIZE, AGGINST order. Only DW requires OOB, the other three forbid it. | `SymbolSegment.selectTables`, `selectTable`, `selectTables_eq` match order. Missing table fails with detail 20. Surplus and OOB capability follow the [selector policy](huff.md). |
 | 7.4.2.2 steps 3–7, 58–59, E.3.7–8, 123 | With reuse, require the **last referred dictionary** to retain contexts with matching SDHUFF, SDREFAGG, both templates and both AT lists. Restore GB and GR, otherwise zero index and MPS. Always reset integer contexts including IAID. Save final GB and GR only on request. | Matches `startContexts`, `sameParams`, `retained`, `decodeArith`, `decodeHuffman`. The arithmetic path appends fresh integer contexts to GR and extracts only the GR prefix on return. Huffman refinement carries GR alone, with no direct GB coding. `startContexts_eq`, `retained_eq`, [Tests/Decode.symbolTextChecks](../../Tests/Decode.lean) cover missing, unretained, mismatched and last dictionary selection (details 21–22). |
 
 ### Flag and AT policy
@@ -61,21 +61,25 @@ for f in range(65536):
 print(parse, segment, valid)
 ```
 
-Output `4608 3744 354`. For regression coverage include the accepted
-`042_22.jb2` dictionary at byte 215 with flags 1000 hex, expressly
-covered by the “sd 042_22 quirk accepted” test. The “sd huffman fields”
-fixture 03FD hex is parser-only and fails at segment level. Check
-surplus tables even on the arithmetic branch and check assigned OOB
-codes rather than just the presence of an OOB line of possibly zero
-prefix length. See [Huffman findings](huff.md).
+Output `4608 3744 354`. For generation use the conditional masks above
+and the [Huffman caller requirements](huff.md). Preserve the broader
+acceptance in both presets as 6.1 recovery, including `042_22.jb2`
+(dictionary at byte 215 with flags 1000 hex). Run `lake exe tests`
+and check `field-policy`. [dictionaryFiles](../../Tests/FieldPolicy.lean)
+covers that flags word, ignored Huffman selectors for arithmetic and
+accepted 0401 and 1001. Unused custom AGGINST in 0081 still consumes
+a table (missing gives detail 20). Direct Huffman 03FD and 0201 fail
+context checks first (detail 23). The parser rejects reserved selector
+0009 and high bit 2001 (details 2 and 1).
 
-A signed-byte check alone permits (0,0). For example, change the sole
-AT in an otherwise empty arithmetic template 1 dictionary to (0,0).
-`04 00 00 00` followed by eight zero count bytes parses. Append
-`9F FF AC` for the required zero run. No direct symbol reaches
-`Generic.validate`. An analogous unused RA1 can escape
-`Refine.validate`. Decide strict header validation even when no bitmap
-uses a field. Preserve the different rule for RA2.
+Require every transmitted generic AT and RA1 to have signed-byte
+coordinates with y < 0 or y = 0 and x < 0. RA2 can use the full
+signed-byte square. Both decoders check causality on use. For example,
+`04 00 00 00` followed by eight zero count bytes and `9F FF AC` for the
+zero export run supplies (0,0) without decoding any symbol. The tests
+accept that unused AT and an unused RA1 (0,0), but an active generic
+AT (0,0) fails at symbolDict with details 3/11. See the [text
+review](text.md) for active refinement checks.
 
 ## Decoding procedure
 
