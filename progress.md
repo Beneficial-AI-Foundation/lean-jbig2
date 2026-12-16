@@ -28,7 +28,7 @@ Design document: Plan.md
 | Phase | Branch | Base | PR | State |
 |---|---|---|---|---|
 | 0 | `phase-0-infra` | `origin/main` | [#1](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/1) | ready (2026-12-16) |
-| 1 | `phase-1-segments` | `phase-0-infra` | [#2](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/2) | draft |
+| 1 | `phase-1-segments` | `phase-0-infra` | [#2](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/2) | ready (2026-12-16) |
 | 2 | `phase-2-arith` | `phase-1-segments` | — | none |
 | 3 | `phase-3-generic` | `phase-2-arith` | — | none |
 | 4 | `phase-4-refine-huffman` | `phase-3-generic` | — | none |
@@ -72,8 +72,8 @@ Plan.md §7 row 1, §3, §5.2 "Segments and pages"; T.88 7.2–7.4, Annex D. Exi
 | 1.8 | Segment dump exe (`lake exe segment-dump <file> [globals]`), an independent Python walker (`scripts/walk-segments.py`, stdlib only, written from T.88 without reading the Lean parser) and `scripts/diff-segments.py` comparing the two on every corpus stream; the walker also prints the set of segment types per stream, which later phases use to pick their differential set | 1.6, 0.6 | `Tests/SegmentDump.lean`, `scripts/walk-segments.py`, `scripts/diff-segments.py` | new | split (into 1.8a, 1.8b) |
 | 1.8a | `lake exe segment-dump <file> [globals]` (and `--embedded <stream> [globals]`) printing the parsed segments (and `validate`'s verdict) in the JSON-lines format fixed in the wave-9 brief (recorded in `docs/segment-dump.md` by 1.8b) | 1.6 | `Tests/SegmentDump.lean`, `Tests/SegmentDumpMain.lean` | new | done (2026-12-16) |
 | 1.8b | Independent Python walker `scripts/walk-segments.py` (stdlib, written from T.88 / secondary sources WITHOUT reading the Lean parser), same JSON-lines format, plus the set of segment types per stream; `scripts/diff-segments.py` running both on every corpus stream and reporting differences | 0.6 | `scripts/walk-segments.py`, `scripts/diff-segments.py`, `docs/segment-dump.md` | new | done (2026-12-16) |
-| 1.9 | M1 check | 1.1–1.6, 1.7a, 1.7b, 1.8a, 1.8b | — | solo | todo |
-Exit criterion checked: [ ]
+| 1.9 | M1 check | 1.1–1.6, 1.7a, 1.7b, 1.8a, 1.8b | — | solo | done (2026-12-16) |
+Exit criterion checked: [x] (2026-12-16: `diff-segments.py` 539 streams — 534 identical, 0 differ, 5 rejected by both; round trips `JBIG2.Spec.SegmentRoundTrip.parse{Header,FileHeader,PageInfo,EndOfStripe}_serialise` and `JBIG2.Spec.SegmentDataRoundTrip.parse{RegionInfo,SymbolDictHeader,TextRegionHeader,PatternDictHeader,HalftoneHeader,GenericRegionHeader,RefineRegionHeader,CodeTableHeader}_ser`, axioms ⊆ {propext, Classical.choice, Quot.sound}; CI green at 04cad36)
 
 ## Phase 2 — Arithmetic and integer coding
 Plan.md §7 row 2, §5.2 "Arithmetic coder and integers", §10 "The MQ coder is ported"; T.88 Annex E, G, A. Exit: **M2**: C1, C2 and C3 proved; the arithmetic test sequence of Annex H.2 decodes; 10⁶ random round trips; decoder throughput measured.
@@ -321,3 +321,5 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 7 (phase 1, PR #2): 1.3, 1.5, 2.4 (C1), 2.5 (C2); none returned; commit "wave 7: 1.3, 1.5, 2.4, 2.5 — file organisations, segment data headers, C1, C2"
 * 2026-12-16 — wave 8 (phase 1, PR #2): 1.6, 1.7a, 1.7b (1.7 split), 2.6; none returned; commit "wave 8: 1.6, 1.7a, 1.7b, 2.6 — structure validation, header round trips, integer coding"
 * 2026-12-16 — wave 9 (phase 1, PR #2): 1.8a, 1.8b (1.8 split), 2.7; none returned; `diff-segments.py`: 534/539 identical, 5 both error; commit "wave 9: 1.8a, 1.8b, 2.7 — segment dump, independent walker, fast integer decoders"
+* 2026-12-16 — wave 10 (phase 1, PR #2): 1.9 (solo, M1 check); commit "wave 10: 1.9 — M1 reached"
+* 2026-12-16 — phase 1 milestone: PR #2 marked ready for review
