@@ -137,29 +137,69 @@ and `maxDecodedBytes` from `/Width × /Height`.
 
 ## Limits
 
-`JBIG2.Limits` (`JBIG2/Limits.lean`) bounds every size and count a stream declares. Each
-bound is checked before allocating. `Limits.default` is generous; `Limits.tight` suits
-fuzzing. The fields a PDF consumer maps its own budgets onto are:
+`JBIG2.Limits` controls dimensions, counts, packed storage and work.
+`Limits.default` is generous. `Limits.tight` suits fuzzing. A
+`limitExceeded k` error reports the requested value in `a` and the
+applicable bound in `b`.
 
-* `maxPageSide` and `maxPageArea` bound the page and every region bitmap.
-* `maxDecodedBytes` bounds the packed bytes of all emitted pages. One page is
-  `stride × height`.
-* `maxRetainedBytes` bounds bitmaps and dictionaries kept between segments, plus the open
-  page.
-* At segment dispatch, `decodeFile` and `decodeEmbedded` set the stage work limit to
-  `min(maxWork, workBase + workPerByte × segmentDataBytes)`. Defaults are 2³⁴,
-  2²⁵ and 8,192 respectively. The base accommodates small, highly compressed inputs.
-  Only the current segment's data counts, so unrelated pages and globals cannot
-  increase its allowance. Direct stage callers can use `Limits.forSegment` themselves.
-  Current work checks count new symbol pixels in a dictionary and halftone work.
-  A refusal reports `limitExceeded .work` with the effective bound in `b`.
-  These checks do not impose a wall-clock deadline or a cumulative document budget.
+### Page and storage budgets
 
-The remaining fields bound counts: `maxPages`, `maxSegments`, `maxReferredSegments`,
-`maxSymbolsPerDict`, `maxSymbolsTotal`, `maxSymbolSide`, `maxTextInstances`,
-`maxPatterns`, `maxGridCells` and `maxHuffmanLines`. When a bound is exceeded the error
-kind is `limitExceeded k`, where `k` names the field, `a` is the requested value and `b`
-is the bound.
+* `maxPageSide` and `maxPageArea` bound page and region dimensions and area.
+* `maxDecodedBytes` covers emitted pages plus all open page buffers.
+  Each raster costs `ceil(width / 8) × height` bytes. A known-height page
+  starts at full size. An unknown-height page starts at zero rows and
+  grows during region placement or at an end-of-stripe marker.
+* `maxRetainedBytes` covers **all open page buffers together** plus
+  intermediate bitmaps, pattern bitmaps, exported symbols and retained
+  dictionary contexts. Re-exported symbols may be charged more than once.
+  Code tables have separate line and segment limits. Emitting a page
+  removes its buffer and releases its page-local results.
+
+Before storing a result, the decoder checks the retained total including
+that result and the current buffers. At each continued segment boundary
+it checks again after applying the reference retention bits. This second
+check catches newly opened or grown pages. A refusal reports
+`limitExceeded .retainedBytes` at stage `page`, with the offset of the
+segment's first data byte. These limits concern logical storage between
+segments. Temporary decoding allocations and runtime overhead can make
+peak memory higher.
+
+For example, a text segment grows a page to 12 × 6 pixels (12 bytes)
+using a six-byte dictionary. If it releases the dictionary, the strict
+decoder succeeds with a 12-byte retained budget. Keeping the reference
+requires 18 bytes. With `graph.deadRefs` enabled, including in the lenient
+preset, the decoder skips this release and also requires 18 bytes.
+See `retainedChecks` in [Tests/Decode.lean](../Tests/Decode.lean).
+
+### Work and count budgets
+
+At segment dispatch, `decodeFile` and `decodeEmbedded` set the stage work
+limit to `min(maxWork, workBase + workPerByte × segmentDataBytes)`.
+Defaults are 2³⁴, 2²⁵ and 8,192 respectively. The base accommodates
+small, highly compressed inputs. Only the current segment's data counts,
+so unrelated pages and globals cannot increase its allowance. Direct
+stage callers can use `Limits.forSegment` themselves. Current work checks
+count new symbol pixels in a dictionary and halftone work.
+
+Both presets also apply two fixed per-dictionary limits in Huffman and
+arithmetic coding. Let `n` be the number of new symbols and `t` the
+number of input symbols plus `n`.
+
+| Operation | Limit | When checked |
+|---|---|---|
+| Empty height classes | `n + 1024` | After the class, including any collective bitmap data |
+| Export flag runs, including zero-length runs | `2 × t + 2 + 1024` | Before reading another run |
+
+Exceeding either count reports `limitExceeded .work` at stage
+`symbolDict` with the requested count and the corresponding table
+bound. Even a conforming stream can hit these limits. Increasing
+`maxWork` leaves them unchanged. See the [dictionary audit](audit/symbol.md#resource-policy).
+Work limits do not set a wall-clock deadline or cumulative document budget.
+
+The other count and size limits are `maxPages`, `maxSegments`,
+`maxReferredSegments`, `maxSymbolsPerDict`, `maxSymbolsTotal`,
+`maxSymbolSide`, `maxTextInstances`, `maxPatterns`, `maxGridCells`
+and `maxHuffmanLines`.
 
 ## Errors
 
