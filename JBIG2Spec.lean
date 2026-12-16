@@ -1,3 +1,7 @@
+import JBIG2Spec.Diagnostic.Rel
+import JBIG2Spec.Diagnostic.Text
+import JBIG2Spec.Diagnostic.Dict
+import JBIG2Spec.Decode.Control
 import JBIG2Spec.Decode.Sort
 import JBIG2Spec.Decode.Emit
 import JBIG2Spec.Decode.Contexts

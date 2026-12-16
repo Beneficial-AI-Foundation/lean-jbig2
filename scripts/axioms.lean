@@ -1310,3 +1310,27 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.TextSegment.readSymbolCodes_eq
 #print axioms JBIG2.Spec.TextSegment.readSymbolCodes_ok
 #print axioms JBIG2.Spec.TextSegment.readSymbolCodes_fast_ok
+
+-- Wave 42
+#print axioms JBIG2.Control.parseTable_eq
+#print axioms JBIG2.Control.State.ValidCodes.initial
+#print axioms JBIG2.Control.State.ValidCodes.inputs
+#print axioms JBIG2.Control.step_sim
+#print axioms JBIG2.Control.walkWith_sim
+#print axioms JBIG2.Control.walk_sim
+#print axioms JBIG2.Spec.Diagnostic.Dict.step
+#print axioms JBIG2.Spec.Diagnostic.Dict.read_step
+#print axioms JBIG2.Spec.Diagnostic.Dict.value_sim
+#print axioms JBIG2.Spec.Diagnostic.Dict.refineOne_sim
+#print axioms JBIG2.Spec.Diagnostic.Dict.symbolBitmap_sim
+#print axioms JBIG2.Spec.Diagnostic.Dict.addSymbol_sim
+#print axioms JBIG2.Spec.Diagnostic.Dict.classLoop_sim
+#print axioms JBIG2.Spec.Diagnostic.Dict.finishClass_sim
+#print axioms JBIG2.Spec.Diagnostic.Text.value_sim
+#print axioms JBIG2.Spec.Diagnostic.Text.instanceBitmap_sim
+#print axioms JBIG2.Spec.Diagnostic.Text.readCurT_sim
+#print axioms JBIG2.Spec.Diagnostic.Text.instanceStep_sim
+#print axioms JBIG2.Spec.Diagnostic.Text.startStrip_sim
+#print axioms JBIG2.Spec.Diagnostic.Text.stripLoop_sim
+#print axioms JBIG2.Spec.Diagnostic.Text.decodeLoop_sim
+#print axioms JBIG2.Spec.Diagnostic.Text.decodeWith_sim
