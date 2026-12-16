@@ -7,7 +7,7 @@ import JBIG2.TextSegment
 import JBIG2.HalftoneSegment
 
 /-!
-# The control procedure: stream → pages (Plan.md §1, §3, §5.2 "Segments and pages", §9; T.88 7.1, clause 8, Annex D; tasks 3.10, 4.7, 5.6, 6.5, 7.1)
+# The control procedure: stream → pages (Plan.md §1, §3, §5.2 "Segments and pages", §9; T.88 7.1, 7.2.4, clause 8, Annex D; tasks 3.10, 4.7, 5.6, 6.5, 7.1, 7.2)
 
 `JBIG2.decodeFile L bytes` decodes a JBIG2 file (sequential or random-access organisation,
 T.88 Annex D.1, D.2) into its pages, `JBIG2.decodeEmbedded L globals data` an embedded
@@ -67,10 +67,9 @@ alone.
 
 ## The pass (one step per node, `step`)
 
-* **Page information** (48, 7.4.8): parsed (`parsePageInfo`, stage `page`); a page still
-  open is first **finished and emitted** (as jbig2dec `jbig2_page_info` does when a new page
-  begins; in the embedded organisation pages have no end of page segment), then a new page
-  buffer is made (`PageState.new`, 8.1 steps 1–3).
+* **Page information** (48, 7.4.8): parsed (`parsePageInfo`, stage `page`); a new page
+  buffer is made (`PageState.new`, 8.1 steps 1–3) and the page is **opened** next to the
+  pages already open (below, "Several open pages").
 * **Immediate generic region** (38, 39 — lossless or not, 8.2 treats them alike):
   `decodeGenericSegment` (6.2, 7.4.6; unknown data length when the header declared
   `0xFFFFFFFF`, 7.2.7), then `PageState.placeRegion` (8.2 step 5a; the combination operator
@@ -119,8 +118,9 @@ alone.
   `PageState.placeRegion` and the region's external operator (8.2 step 5a), an intermediate
   one (20) stored like 36 (5b), for a refinement to refer to.
 * **End of stripe** (50, 7.4.10): `parseEndOfStripe`, `PageState.endOfStripe`.
-* **End of page** (49, 7.4.9): `parseEndOfPage`; the page is finished (`PageState.finish`,
-  final height of a striped page of unknown height) and emitted.
+* **End of page** (49, 7.4.9): `parseEndOfPage`; the segment's page is finished
+  (`PageState.finish`, final height of a striped page of unknown height) and emitted; the
+  other open pages stay open.
 * **End of file** (51, 7.4.11): `parseEndOfFile`; the pass stops (validation already
   rejects any segment after it).
 * **Profiles** (52, 7.4.12) and **extension** (62, 7.4.14, comments 7.4.15): parsed
@@ -131,8 +131,9 @@ alone.
   start, `a` = the type code, `b` = the segment number. (A reserved type cannot reach the
   pass: `validate` rejects it; it takes the same branch.) With task 6.5 every other type of
   T.88 is decoded.
-* After the last node, a page still open is finished and emitted (an embedded stream has
-  no end of page segment; in a file organisation `validate` requires one).
+* After the last node (or an end of file segment), the pages still open are finished and
+  emitted in the order of their page information segments (an embedded stream has no end
+  of page segment; in a file organisation `validate` requires one per page).
 
 ## The store of retained results (7.2.4, 8.2; `State.store`)
 
@@ -148,13 +149,16 @@ from **node index** to the result and its page number (0 for a global segment),
   segment's header is 0 is **released** (7.2.4: no later segment may refer to it), unless
   `Options.deadRefs`. An intermediate region is released as soon as a refinement consumes
   it (above).
-* When a page ends (end of page, a new page information segment, the end of the input) the
-  results of that page are released: a segment may refer only to segments of its own page
-  or global ones (7.3.2, `validate`'s `refPage`). Global results stay until retention
-  releases them.
+* When a page ends (its end of page segment, or the end of the input) the results of that
+  page are released: a segment may refer only to segments of its own page or global ones
+  (7.3.2, `validate`'s `refPage`). Global results stay until retention releases them (a
+  global dictionary or table is stored once and shared by every page that refers to it).
+  So what is retained at any time is the global results not yet released plus the results
+  of the open pages: a long multi-page file with per-page dictionaries keeps the store
+  bounded by one page's worth (tested in `Tests/Control.lean`).
 * **Retained memory** (Plan.md §3 rule 3): the packed bytes of the stored bitmaps are
   summed (`State.retained`); before a result is stored, the sum with it **and the open
-  page's buffer** is checked against `Limits.maxRetainedBytes` (`limitExceeded
+  pages' buffers** (`State.buffered`) is checked against `Limits.maxRetainedBytes` (`limitExceeded
   .retainedBytes`, stage `page`, offset = the segment's data start). A dictionary counts
   the packed bytes of its exported symbols and of its retained contexts
   (`SymbolDictionary.bytes`; a symbol re-exported by a later dictionary is shared but
@@ -163,21 +167,33 @@ from **node index** to the result and its page number (0 for a global segment),
   `Limits.maxHuffmanLines` (its lookup table by 2¹² entries) and their number by
   `Limits.maxSegments`.
 
-**One page at a time.** Segments of a page are applied to the page opened by its page
-information segment. T.88 does not forbid interleaving the segments of two pages, but no
-source decoder supports it (jbig2dec keeps one current page). A region, end of stripe or
-end of page segment whose page is not the page currently open is `unsupported`, stage
-`page`, offset = its header start, `a` = its page number, `b` = the open page's number (0
-when none is open) — a gap for 7.2 to close (keep several pages open) if a real stream
-needs it.
+**Several open pages** (task 7.2). T.88 does not forbid interleaving the segments of
+several pages (each segment carries its page association, 7.2.6), so the state keeps
+**one page buffer per open page**, keyed by page number (`State.opened`): a page opens at
+its page information segment and ends at its own end of page segment (or at the end of the
+input); every region and end of stripe segment is applied to the page of its own
+association. `validate` guarantees that such a page is open (`noPageInfo`,
+`afterEndOfPage`, `duplicatePageInfo`); if it were not, `openPage` returns `malformed`,
+stage `page`, offset = the header start, `a` = the page number, `b = 7`. The number of open
+pages is at most `Limits.maxPages` (`validate`'s `pageLimit` bounds the page information
+segments) and their buffers are counted against `maxDecodedBytes` and `maxRetainedBytes`
+(below). **Page order:** `decodeStructure` returns the pages in the order of their page
+information segments (`pageNumbers`), whatever order they end in. jbig2dec 0.20 keeps
+one current page (`ctx->current_page`): a page information segment marks the previous page
+complete, every region goes to the current page whatever its association, an end of page
+completes the current page, and `jbig2_page_out` returns completed pages in slot order,
+i.e. page information order. On a stream whose pages do not interleave (every corpus
+stream) the two agree; on an interleaved stream jbig2dec draws the regions on the wrong
+page and we do not follow it (recorded in the ledger).
 
 **Decoded bytes** (Plan.md §3 rule 3, `Limits.maxDecodedBytes`, §9): the packed size of
-every emitted page (`strideOf width × height`) is summed in `Nat`. For a page of known
-height the sum including the new page is checked **before** its buffer is allocated; every
-page's actual size is checked again when it is emitted (that is the check for a page of
-unknown height, whose buffer growth is bounded by `maxPageSide`/`maxPageArea` meanwhile).
-Excess: `limitExceeded .decodedBytes`, stage `page`, offset of the segment's data, `a` =
-the total, `b` = the bound.
+every emitted page (`strideOf width × height`) is summed in `Nat` (`State.decoded`). For a
+page of known height the sum with the open pages' buffers (`State.buffered`) and the new
+page is checked **before** its buffer is allocated; after every change to a page
+(`updatePage`: a region placed, an end of stripe — the buffer of a page of unknown height
+grows) the emitted bytes plus the open buffers are checked again; every page's final size
+is checked again when it is emitted. Excess: `limitExceeded .decodedBytes`, stage `page`,
+offset of the segment's data, `a` = the total, `b` = the bound.
 
 **Errors** are data (Plan.md §3 rule 6). Offsets are positions in the buffer the segment
 came from (`Segment.source`): the data offset for the page make-up errors of
@@ -189,7 +205,8 @@ calls is total. No fuel.
 **Source caveat.** No text of T.88 has been read in this project (`docs/standard.md` §1).
 The control procedure follows 7.1 and clause 8 as described by SerenityOS `JBIG2Loader.cpp`
 (`decode_data`) and jbig2dec `jbig2.c`/`jbig2_segment.c`/`jbig2_page.c`
-(`jbig2_data_in`, `jbig2_parse_segment`, `jbig2_page_info`, `jbig2_complete_page`) at the
+(`jbig2_data_in`, `jbig2_parse_segment`, `jbig2_page_info`, `jbig2_complete_page`,
+`jbig2_end_of_page`, `jbig2_page_out`) at the
 commits pinned in `docs/standard.md` §1.2, read only, nothing copied. Re-check against the
 text when it is available.
 -/
@@ -214,7 +231,7 @@ structure Page where
 
 /-- Which pages a decode produces (`DecodeOptions.pages`; module doc, "Page selection"). -/
 inductive PageSelection where
-  /-- Every page, in the order the pages end. -/
+  /-- Every page, in the order of their page information segments. -/
   | all
   /-- Only the page with this page number (page association, 7.2.6). -/
   | only (n : Nat)
@@ -281,13 +298,27 @@ def Stored.bytes : Stored → Nat
   | .dict d => d.bytes
   | .patterns d => d.bytes
 
-/-- The state of the control procedure between two segments: the page currently open (its
-number and page state), the pages emitted so far, the packed bytes of those pages, and the
-store of retained results with its size. -/
+/-- A page being made up (module doc, "Several open pages"): its page number, the index of
+its page information node, and its page state. -/
+structure OpenPage where
+  /-- The page number (page association, 7.2.6). -/
+  number : Nat
+  /-- The index of the page's page information node. -/
+  index : Nat
+  /-- The page under make-up. -/
+  state : PageState
+
+/-- The state of the control procedure between two segments: the pages open (being made up),
+the pages emitted so far, the packed bytes of those pages, and the store of retained results
+with its size. -/
 structure State where
-  /-- The page currently open: its number and state. -/
-  cur : Option (Nat × PageState) := none
-  /-- The pages emitted so far, in order. -/
+  /-- The open pages by page number (at most `Limits.maxPages`: `validate` bounds the page
+  information segments). -/
+  opened : Std.HashMap Nat OpenPage := ∅
+  /-- The bytes of the open pages' buffers (the sum of `bitmap.data.size` over `opened`). -/
+  buffered : Nat := 0
+  /-- The pages emitted so far, in the order they ended (`decodeStructure` returns them in
+  the order of their page information segments). -/
   pages : Array Page := #[]
   /-- The packed bytes of the emitted pages (`strideOf width × height` each). -/
   decoded : Nat := 0
@@ -311,6 +342,30 @@ def table? (st : State) (j : Nat) : Option (Spec.Huffman.Table × Huffman.FastTa
   | some (.table t ft) => some (t, ft)
   | _ => none
 
+/-- The open page with number `p`, if any. -/
+def page? (st : State) (p : Nat) : Option PageState :=
+  (st.opened.get? p).map (·.state)
+
+/-- Opens page `p` (page information node `i`) with state `ps`. -/
+def openNew (st : State) (p i : Nat) (ps : PageState) : State :=
+  { st with opened := st.opened.insert p { number := p, index := i, state := ps },
+            buffered := st.buffered + ps.bitmap.data.size }
+
+/-- Replaces the state of the open page with number `p` (no-op when none is open), keeping
+`buffered` up to date. -/
+def setPage (st : State) (p : Nat) (ps : PageState) : State :=
+  match st.opened.get? p with
+  | some op =>
+    { st with opened := st.opened.insert p { op with state := ps },
+              buffered := st.buffered - op.state.bitmap.data.size + ps.bitmap.data.size }
+  | none => st
+
+/-- Closes the open page with number `p`: the page and the state without it. -/
+def close (st : State) (p : Nat) : Option (OpenPage × State) :=
+  (st.opened.get? p).map fun op =>
+    (op, { st with opened := st.opened.erase p,
+                   buffered := st.buffered - op.state.bitmap.data.size })
+
 /-- Releases the stored result of node `j` (no-op when none is stored). -/
 def release (st : State) (j : Nat) : State :=
   match st.store.get? j with
@@ -323,33 +378,42 @@ def releasePage (st : State) (p : Nat) : State :=
   { st with store := st.store.filter (fun _ (q, _) => q != p), retained := st.retained - gone }
 
 /-- Stores the result `s` of node `i` of page `p` when `keep` (module doc): the retained
-bytes with it and the open page's buffer are checked against `Limits.maxRetainedBytes`
+bytes with it and the open pages' buffers are checked against `Limits.maxRetainedBytes`
 first (`limitExceeded .retainedBytes`, stage `page`, at `offset`). -/
 def put (L : Limits) (st : State) (i p : Nat) (s : Stored) (keep : Bool) (offset : Nat) :
     Except Error State := do
   if !keep then return st
-  let pageBytes := match st.cur with
-    | some (_, ps) => ps.bitmap.data.size
-    | none => 0
-  L.check .retainedBytes (st.retained + s.bytes + pageBytes) .page offset
+  L.check .retainedBytes (st.retained + s.bytes + st.buffered) .page offset
   let st := st.release i
   pure { st with store := st.store.insert i (p, s), retained := st.retained + s.bytes }
 
 end State
 
-/-- Finishes the open page, if any (`PageState.finish`, errors at `offset`), checks the
-decoded-bytes total, emits it and releases its stored results. -/
-def emit (L : Limits) (st : State) (offset : Nat) : Except Error State :=
-  match st.cur with
+/-- Finishes the open page `op` (`PageState.finish`, errors at `offset`), checks the
+decoded-bytes total, emits it and releases its stored results. The page must already be
+closed (`State.close`). -/
+def emitPage (L : Limits) (st : State) (op : OpenPage) (offset : Nat) : Except Error State := do
+  let b ← op.state.finish offset
+  let total := st.decoded + packedBytes b.width b.height
+  L.check .decodedBytes total .page offset
+  let page : Page :=
+    { number := op.number, info := op.state.info, bitmap := b,
+      defaultPixel := op.state.defaultPixel }
+  let st' : State := { st with decoded := total, pages := st.pages.push page }
+  pure (st'.releasePage op.number)
+
+/-- Finishes and emits the open page with number `p` (end of page, 7.4.9); no-op when none
+is open. -/
+def endPage (L : Limits) (st : State) (p : Nat) (offset : Nat) : Except Error State :=
+  match st.close p with
+  | some (op, st) => emitPage L st op offset
   | none => .ok st
-  | some (n, ps) => do
-    let b ← ps.finish offset
-    let total := st.decoded + packedBytes b.width b.height
-    L.check .decodedBytes total .page offset
-    let page : Page :=
-      { number := n, info := ps.info, bitmap := b, defaultPixel := ps.defaultPixel }
-    let st' : State := { st with cur := none, decoded := total, pages := st.pages.push page }
-    pure (st'.releasePage n)
+
+/-- Finishes and emits every open page, in the order of their page information segments
+(the end of the input; errors at `offset`). -/
+def emitAll (L : Limits) (st : State) (offset : Nat) : Except Error State :=
+  let ops := st.opened.toArray.map (·.2) |>.qsort (fun a b => a.index < b.index)
+  ops.foldlM (fun st op => emitPage L st op offset) { st with opened := ∅, buffered := 0 }
 
 /-- The page number of a node (0 for a global node; `validate` gives every region, end of
 stripe and end of page segment a page). -/
@@ -358,14 +422,22 @@ def pageOf (n : Node) : Nat :=
   | .page p => p
   | .global => 0
 
-/-- The open page's state when the node belongs to it; otherwise `unsupported` (module
-doc: one page at a time). -/
+/-- The open page of node `n` (module doc, "Several open pages"). None open — unreachable
+after `validate` (`noPageInfo`, `afterEndOfPage`) — is `malformed`, stage `page`, offset =
+the header start, `a` = the page number, `b = 7`. -/
 def openPage (st : State) (n : Node) : Except Error PageState :=
-  match st.cur with
-  | some (p, ps) =>
-    if pageOf n = p then .ok ps
-    else .error (Error.unsupported .page n.seg.headerStart (pageOf n) p)
-  | none => .error (Error.unsupported .page n.seg.headerStart (pageOf n) 0)
+  match st.page? (pageOf n) with
+  | some ps => .ok ps
+  | none => .error (Error.malformed .page n.seg.headerStart (pageOf n) 7)
+
+/-- Stores the new state `ps` of node `n`'s page and checks the decoded bytes so far — the
+emitted pages and every open page's buffer — against `Limits.maxDecodedBytes`
+(`limitExceeded .decodedBytes`, stage `page`, at `offset`; a page of unknown height grows). -/
+def updatePage (L : Limits) (st : State) (n : Node) (ps : PageState) (offset : Nat) :
+    Except Error State := do
+  let st := st.setPage (pageOf n) ps
+  L.check .decodedBytes (st.decoded + st.buffered) .page offset
+  pure st
 
 /-- Whether node `n`'s own result must be stored (its retention bit, or `deadRefs`). -/
 def keeps (opt : DecodeOptions) (n : Node) : Bool :=
@@ -431,16 +503,16 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
   match n.type with
   | .pageInfo =>
     let (pi, _) ← parsePageInfo L (r.withStage .page)
-    let st ← emit L st off
     if pi.height ≠ unknownPageHeight then
-      L.check .decodedBytes (st.decoded + packedBytes pi.width pi.height) .page off
+      L.check .decodedBytes (st.decoded + st.buffered + packedBytes pi.width pi.height)
+        .page off
     let ps ← PageState.new L pi off
-    pure (.cont { st with cur := some (pageOf n, ps) })
+    pure (.cont (st.openNew (pageOf n) i ps))
   | .immediateGeneric | .immediateLosslessGeneric =>
     let ps ← openPage st n
     let (ri, b) ← decodeGenericSegment L r n.seg.header.dataLength.isNone
     let ps ← ps.placeRegion ri b off opt.lenientOp
-    pure (.cont { st with cur := some (pageOf n, ps) })
+    pure (.cont (← updatePage L st n ps off))
   | .intermediateGeneric =>
     let _ ← openPage st n
     let (ri, b) ← decodeGenericSegment L r n.seg.header.dataLength.isNone
@@ -457,7 +529,7 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
       pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
     else
       let ps ← ps.placeRegion ri b off (opt.lenientOp || n.refs.isEmpty)
-      pure (.cont { st with cur := some (pageOf n, ps) })
+      pure (.cont (← updatePage L st n ps off))
   | .symbolDict =>
     let refs ← referredInputs st n
     let d ← decodeSymbolSegment L r refs
@@ -470,7 +542,7 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
       pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
     else
       let ps ← ps.placeRegion ri b off opt.lenientOp
-      pure (.cont { st with cur := some (pageOf n, ps) })
+      pure (.cont (← updatePage L st n ps off))
   | .patternDict =>
     let d ← decodePatternDictSegment L r
     pure (.cont (← st.put L i (pageOf n) (.patterns d) (keeps opt n) off))
@@ -482,7 +554,7 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
       pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
     else
       let ps ← ps.placeRegion ri b off opt.lenientOp
-      pure (.cont { st with cur := some (pageOf n, ps) })
+      pure (.cont (← updatePage L st n ps off))
   | .tables =>
     let (t, ft, _) ← Huffman.parseCodeTable L r
     pure (.cont (← st.put L i (pageOf n) (.table t ft) (keeps opt n) off))
@@ -490,11 +562,11 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
     let ps ← openPage st n
     let (e, _) ← parseEndOfStripe (r.withStage .page)
     let ps ← ps.endOfStripe e.endRow off
-    pure (.cont { st with cur := some (pageOf n, ps) })
+    pure (.cont (← updatePage L st n ps off))
   | .endOfPage =>
     let _ ← openPage st n
     let _ ← parseEndOfPage (r.withStage .page)
-    pure (.cont (← emit L st off))
+    pure (.cont (← endPage L st (pageOf n) off))
   | .endOfFile =>
     let _ ← parseEndOfFile r
     pure (.stop st)
@@ -523,19 +595,26 @@ def walk (L : Limits) (opt : DecodeOptions) (inp : Input) : List Node → Nat �
 
 end Control
 
-/-- The control procedure of T.88 7.1 over a validated `Structure` whose segments come from
-the buffers `inp` (module doc): walks the nodes in stream order and returns the pages in
-the order they end. Reused by the embedded entry point (task 7.1). -/
-def decodeStructure (L : Limits) (opt : DecodeOptions) (inp : Input) (s : Structure) :
-    Except Error (Array Page) := do
-  let st ← Control.walk L opt inp s.nodes.toList 0 {}
-  let st ← Control.emit L st 0
-  pure st.pages
-
 /-- The page numbers of a validated structure, in the order of their page information
 segments (`Structure.pages`). -/
 def pageNumbers (s : Structure) : List Nat :=
   s.pages.toList.map fun i => (s.nodes[i]?.map Control.pageOf).getD 0
+
+/-- The pages `ps` in the order of the page numbers `nums` (page numbers are unique,
+`validate`'s `duplicatePageInfo`); a page whose number is not listed is dropped. -/
+def orderPages (nums : List Nat) (ps : Array Page) : Array Page :=
+  let byNum : Std.HashMap Nat Page := ps.foldl (fun m p => m.insert p.number p) ∅
+  (nums.filterMap byNum.get?).toArray
+
+/-- The control procedure of T.88 7.1 over a validated `Structure` whose segments come from
+the buffers `inp` (module doc): walks the nodes in stream order, finishes the pages still
+open at the end, and returns the pages in the order of their page information segments
+(module doc, "Several open pages"). Reused by the embedded entry point (task 7.1). -/
+def decodeStructure (L : Limits) (opt : DecodeOptions) (inp : Input) (s : Structure) :
+    Except Error (Array Page) := do
+  let st ← Control.walk L opt inp s.nodes.toList 0 {}
+  let st ← Control.emitAll L st 0
+  pure (orderPages (pageNumbers s) st.pages)
 
 /-- Checks a page selection against the pages of a structure: `.only n` for a page `n` that
 the stream does not have is `malformed`, stage `decode`, `a = n`, `b = 3`. -/
@@ -545,7 +624,7 @@ def checkSelection (s : Structure) : PageSelection → Except Error Unit
 
 /-- Decodes a JBIG2 file (sequential or random-access organisation, T.88 Annex D.1, D.2):
 `parseFile`, `validate`, then the control procedure `decodeStructure` (module doc). Returns
-the pages in stream order — all of them, or with `opt.pages = .only n` exactly page `n`
+the pages in the order of their page information segments — all of them, or with `opt.pages = .only n` exactly page `n`
 (missing: `malformed`, stage `decode`, `a = n`, `b = 3`). The colour palette segment (54)
 is `unsupported` (module doc). -/
 def decodeFile (L : Limits) (bytes : ByteArray) (opt : DecodeOptions := {}) :

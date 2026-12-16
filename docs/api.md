@@ -52,8 +52,8 @@ def JBIG2.decodeFile (L : Limits) (bytes : ByteArray)
     number of pages). With `firstPage` (part of `lenient`) the first page is returned.
   * `pages := .only n` picks page `n`. If the stream lacks it: `b = 3`.
 * **`decodeFile`** decodes a JBIG2 file in the sequential or random-access organisation
-  (Annex D.1, D.2). It returns the pages in stream order: all of them, or only page `n`
-  with `pages := .only n` (`b = 3` if missing). Segments of pages that are not selected
+  (Annex D.1, D.2). It returns the pages in the order of their page information
+  segments: all of them, or only page `n` with `pages := .only n` (`b = 3` if missing). Segments of pages that are not selected
   are skipped and not decoded.
 * A stream that wrongly starts with a JBIG2 file header is currently refused by
   `decodeEmbedded`. `decodeFile` decodes such bytes. Task 7.4 decides the tolerance.
@@ -155,8 +155,9 @@ is the bound.
 For an embedded stream the offset points into the buffer the failing segment came from,
 either the globals or the image stream. `unsupported` marks what the decoder leaves out:
 the colour palette segment (54, the T.88 colour extension, which PDF cannot carry), an
-extension segment marked necessary that the decoder does not know, and segments of two
-pages interleaved in a file (stage `page`). Keep the typed result until the renderer
+extension segment marked necessary that the decoder does not know. (Since task 7.2 the
+segments of several pages may interleave in a file; `decodeFile` returns the pages in the
+order of their page information segments.) Keep the typed result until the renderer
 decides how to report the failure; rendering text is the caller's job.
 
 ## Guarantees
