@@ -54,6 +54,11 @@ meta if get_config? libraryOnly != some "true" then do
   lean_lib Bench where
     globs := #[.submodules `Bench]
 
+  /-- MQ and integer decoder throughput benchmark (task 2.9): `lake exe bench-mq`. Not a
+  default target. -/
+  lean_exe «bench-mq» where
+    root := `Bench.MQ
+
   /-- Fuzz library: every module under `Fuzz/` (not a default target). -/
   lean_lib Fuzz where
     globs := #[.submodules `Fuzz]

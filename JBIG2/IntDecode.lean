@@ -1,6 +1,5 @@
 import JBIG2.MQ
 import JBIG2Spec.IntCode
-import JBIG2Encode.IntCode
 
 /-!
 # Fast arithmetic integer and symbol-ID decoders (T.88 Annex A)
@@ -373,7 +372,7 @@ fresh contexts. -/
 def decodeIdsFresh (data : ByteArray) (len k : Nat) : List Nat :=
   decodeIdsAt 0 len k (Dec.init data 0 data.size (freshContexts (2 ^ len)))
 
-/-! ## Checks: fast = spec, encoder streams -/
+/-! ## Checks: fast = spec (encoder-backed checks: `Tests/IntCode.lean`) -/
 
 /-- A list of bytes as a `ByteArray` (test data only). -/
 private def bytesOf (l : List UInt8) : ByteArray := ⟨l.toArray⟩
@@ -447,46 +446,8 @@ private def interleaveAgree (len : Nat) (data : List UInt8) (pat : List Nat) : B
 #guard (List.range 9).all fun len => (List.range 12).all fun i =>
   interleaveAgree len (streams.getD i []) (pattern i 40)
 
-/-- Values in every range of Table A.1, both signs, boundaries and OOB. -/
-private def testValues : List (Option Int) :=
-  let ms : List Nat := [0, 1, 3, 4, 19, 20, 83, 84, 339, 340, 4435, 4436, 4437,
-    4436 + 2 ^ 31, JBIG2.Spec.IntCode.maxMagnitude - 1, JBIG2.Spec.IntCode.maxMagnitude]
-  (ms.map fun (m : Nat) => some (m : Int)) ++
-  ((ms.filter (· ≠ 0)).map fun (m : Nat) => some (-(m : Int))) ++ [none, some 0, none, none]
-
-/- Encoder streams (`JBIG2Encode/IntCode.lean`) decode back with the fast decoders. -/
-#guard decodeIntsFresh (bytesOf (JBIG2.Encode.IntCode.encodeInts testValues))
-  testValues.length = testValues
-#guard testValues.all fun v =>
-  decodeIntsFresh (bytesOf (JBIG2.Encode.IntCode.encodeInts [v])) 1 == [v]
-#guard (List.range 9).all fun len =>
-  let ids := if len ≤ 6 then List.range (2 ^ len) else
-    (List.range 60).map (fun i => i * 2654435761 % 2 ^ len) ++ [0, 2 ^ len - 1]
-  decodeIdsFresh (bytesOf (JBIG2.Encode.IntCode.encodeIds len ids)) len ids.length == ids
-
-/-- Interleaved encoder stream: `(tag, value)` coded with the layout offsets in one context
-space of `intContextsSize len`. -/
-private def encodeInterleaved (len : Nat) (items : List (Nat × Option Int)) : List UInt8 :=
-  JBIG2.Encode.MQ.encodeFresh (intContextsSize len) (items.flatMap fun (t, v) =>
-    if t = 0 then (JBIG2.Encode.IntCode.encodeIAx v).map fun (c, b) => (IAxKind.iadt.offset + c, b)
-    else if t = 1 then
-      (JBIG2.Encode.IntCode.encodeIAx v).map fun (c, b) => (IAxKind.iafs.offset + c, b)
-    else
-      (JBIG2.Encode.IntCode.encodeIAID len ((v.getD 0).toNat)).map fun (c, b) =>
-        (iaidOffset + c, b))
-
-private def interleavedItems (len seed : Nat) : List (Nat × Option Int) :=
-  (pattern seed testValues.length).zipIdx.map fun (t, i) =>
-    if t = 2 then (2, some (((i * 37 + seed) % 2 ^ len : Nat) : Int))
-    else (t, testValues.getD i none)
-
-#guard (List.range 9).all fun len => (List.range 3).all fun seed =>
-  let items := interleavedItems len seed
-  let data := encodeInterleaved len items
-  fastInterleave len (items.map (·.1)) (Dec.init (bytesOf data) 0 data.length (freshIntContexts len))
-    == items.map (·.2)
-
-/- jbig2dec-algorithm vectors (`JBIG2Encode/IntCode.lean`, decoded independently there). -/
+/- jbig2dec-algorithm vectors (`JBIG2Encode/IntCode.lean`, decoded independently there; the
+bytes are literals here, so no encoder import is needed). -/
 #guard decodeIntsFresh (bytesOf [156, 2, 229, 47, 216, 137, 238, 154, 153, 161, 184, 123, 235,
     57, 255, 172]) 10 =
   [some 0, some (-1), some 7, none, some 100, some (-5000), some 2147488084, some (-339),
