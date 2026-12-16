@@ -1134,3 +1134,23 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.TextEquiv.Refinement.decodeWith_checked
 #print axioms JBIG2.Spec.TextEquiv.Refinement.decodeWith_noLimits
 #print axioms JBIG2.Spec.TextEquiv.Refinement.decodeWith_ok
+
+-- Phase 8: concrete text sources
+#print axioms JBIG2.Spec.TextEquiv.Arithmetic.layout_init
+#print axioms JBIG2.Spec.TextEquiv.Arithmetic.integer_sim
+#print axioms JBIG2.Spec.TextEquiv.Arithmetic.refine_sim
+#print axioms JBIG2.Spec.TextEquiv.Arithmetic.contextCount_le
+#print axioms JBIG2.Spec.TextEquiv.Arithmetic.arith_sim
+#print axioms JBIG2.Spec.TextEquiv.Arithmetic.c9_text_checked
+#print axioms JBIG2.Spec.TextEquiv.Arithmetic.c9_text_fast_rel
+#print axioms JBIG2.Spec.TextEquiv.Arithmetic.c9_text_fast_some
+#print axioms JBIG2.Spec.TextEquiv.Arithmetic.c9_decodeRegion_checked
+#print axioms JBIG2.Spec.TextEquiv.Arithmetic.c9_decodeRegion
+#print axioms JBIG2.Spec.TextEquiv.HuffRel.position
+#print axioms JBIG2.Spec.TextEquiv.huffInt_sim
+#print axioms JBIG2.Spec.TextEquiv.rawInt_sim
+#print axioms JBIG2.Spec.TextEquiv.huffId_sim
+#print axioms JBIG2.Spec.TextEquiv.huff_sim
+#print axioms JBIG2.Spec.TextEquiv.c9_text_huffman_rel
+#print axioms JBIG2.Spec.TextEquiv.c9_text_huffman_eq
+#print axioms JBIG2.Spec.TextEquiv.decodeHuffman_of_sim

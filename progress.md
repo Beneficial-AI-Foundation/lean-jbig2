@@ -189,14 +189,16 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.1b | Compose the independent specification stages and page make-up into the skeleton and instantiate conditional C11. Split adapters by stage as needed. | 8.1a | JBIG2Spec/Decode.lean, JBIG2Spec/Decode/ | new | todo |
 | 8.2 | C9 completed: the refinement, aggregation and Huffman paths of text regions and symbol dictionaries | 5.7, 5.8, 4.4, 4.6a, 4.6b, 3.8b | `JBIG2Spec/TextEquiv/`, `JBIG2Spec/SymbolDictEquiv/` | new | split (into 8.2a, 8.2b, 8.2c, 8.2d, 8.2e) |
 | 8.2a | Generalise C9 text loop simulation to refinement using an explicit source simulation covering refine flags, offsets, context updates and refined bitmaps. Prove instanceBitmap through decodeWith for arbitrary refine, accounting for the extra fast size checks. | 5.7, 4.4 | JBIG2Spec/TextEquiv/Refinement.lean | new | done (2026-12-16) |
-| 8.2b | Discharge the text simulation for arithmetic refinement with C8, including context changes, errors and limits. | 8.2a | JBIG2Spec/TextEquiv/Arithmetic.lean | new | todo |
-| 8.2c | Prove Huffman text source simulation including refinement and custom tables. | 8.2a | JBIG2Spec/TextEquiv/Huffman.lean | new | todo |
+| 8.2b | Discharge the text simulation for arithmetic refinement with C8, including context changes, errors and limits. | 8.2a | JBIG2Spec/TextEquiv/Arithmetic.lean | new | done (2026-12-16) |
+| 8.2c | Prove Huffman text source simulation including refinement and custom tables. | 8.2a | JBIG2Spec/TextEquiv/Huffman.lean | new | split (into 8.2c1, 8.2c2) |
+| 8.2c1 | C9 Huffman text source: prove integer, raw bit and ID simulation for arbitrary well-coded tables with the right bit position and GR context relation, including failures. Provide a usable no-refinement decoder equivalence and prepare the source relation for huffRefine. | 8.2a | JBIG2Spec/TextEquiv/Huffman.lean | new | done (2026-12-16) |
+| 8.2c2 | C9 Huffman huffRefine simulation (alignment, BMSIZE and C8), instantiate full refined text simulation and prove Huffman text decoder equivalence. | 8.2c1 | JBIG2Spec/TextEquiv/HuffRefine.lean | new | todo |
 | 8.2d | Complete C9 for symbol dictionaries with refinement and aggregation, both coding paths. Split before selection. | 8.2b, 8.2c, 5.8 | JBIG2Spec/SymbolDictEquiv/ | new | todo |
 | 8.2e | Assemble C9 for all text and dictionary paths on every input including errors and limits. | 8.2d | JBIG2Spec/C9.lean | new | todo |
 | 8.3 | C11 with no hypotheses: the segment-data, structure and page make-up equivalences; 8.1's stage hypotheses discharged from C2–C10 | 8.1, 8.2, 6.4 | `JBIG2Spec/C11.lean`, `JBIG2Spec/C11/` | new | todo |
-| 8.4 | Reference encoder end to end: a page as one generic region; a page as a symbol dictionary and a text region; sequential file and embedded output | 5.5a, 5.5b, 4.8 | `JBIG2Encode/Encode.lean`, `Tests/Encode.lean` | new | split (into 8.4a, 8.4b) |
+| 8.4 | Reference encoder end to end: a page as one generic region; a page as a symbol dictionary and a text region; sequential file and embedded output | 5.5a, 5.5b, 4.8 | `JBIG2Encode/Encode.lean`, `Tests/Encode.lean` | new | done (2026-12-16 via 8.4a and 8.4b) |
 | 8.4a | Build the generic-region reference page encoder for sequential files and embedded streams with reusable framing and tests through the actual decoder. Preserve all page pixels and metadata for C12 and design the framing for reuse by the symbol path. | 5.5a, 4.8 | JBIG2Encode/Encode.lean, Tests/Encode.lean | new | done (2026-12-16) |
-| 8.4b | Encode a page via a symbol dictionary and text region with the same sequential and embedded framing, with tests. | 8.4a, 5.5b | JBIG2Encode/Encode.lean, Tests/Encode.lean | wt | todo |
+| 8.4b | Encode a page via a symbol dictionary and text region with the same sequential and embedded framing, with tests. | 8.4a, 5.5b | JBIG2Encode/Encode.lean, Tests/Encode.lean | wt | done (2026-12-16) |
 | 8.5 | C12: `decode (encode page) = page` for both encoders of 8.4 | 8.3, 8.4 | `JBIG2Spec/RoundTrip.lean` | new | todo |
 | 8.6 | S2 (totality: `#print axioms` on the public entry points, the hygiene guard, a closure audit) and S3 (allocation and work bounded by functions of `Limits` and the input length, per stage and composed; `limitExceeded` when a declared size is over) | 8.1 | `JBIG2Spec/Resources.lean`, `docs/resources.md`, `scripts/closure.lean` | new | todo |
 | 8.6a | Dedicated T.88 (08/2018) audit per `docs/spec-audit.md`, including Annex H.1 reference images. Split by clause, resolve findings and check the final spec before sign-off. | 8.0, 8.1, 8.2 | `docs/spec-audit.md`, `docs/standard.md`, `docs/deviations-from-spec.md` | wt | todo |
@@ -386,6 +388,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 34: Control.Stages uses @ for functions with default arguments. TextEquiv.Refinement.SourceSim extends the integer and ID simulation with the Table 12 call. decodeWith_checked compares against a spec with size guards. For C12 use Encode.encodeWith and sourceBitmap, compare all metadata and observable pixels (padding ignored).
 
+* Wave 35: Arithmetic.Layout frames the GR prefix around the shifted integer contexts. For Huffman refinement extend huff_sim with the rsize table and apply decodeHuffman_of_sim. Encode.encodeSymbols charges dictionary work on segment data bytes and retains the single symbol alongside the initial page.
+
 ## Decisions and deviations from the design document
 
 * 2026-12-16 — 7.4: accept the 38 strict matches to published BMPs, allow issue17871_top_right and issue17871_bottom_right only with deadRefs, reject jbig2_file_header, bug_867501 and both legacy variants in both modes, and require the consumer to reject bug_674771 on dimension mismatch. See docs/deviations-from-spec.md §2 for all 45 individual results. No decoder defect identified.
@@ -459,3 +463,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 32 (phase 7, PR #8): 7.4 done, 45 deviations reviewed including 40 independent bitmap matches, none returned. Commit "wave 32: 7.4 — record PDF decoding decisions".
 * 2026-12-16 — wave 33 (phase 7, PR #8): 7.5 done, none returned. Commit "wave 33: 7.5 — verify M7 across all 160 PDF streams".
 * 2026-12-16 — wave 34 (phase 8, PR #9): 8.1a 8.2a 8.4a done. 30 suites and 987 theorem checks passed. No tasks returned. Commit "wave 34: conditional C11, C9 refinement simulation and generic page encoding".
+* 2026-12-16 — wave 35 (phase 8, PR #9): 8.2b 8.2c1 8.4b done. Both encoder paths tested, 30 suites passed and 1005 theorem checks passed. None returned. Commit "wave 35: concrete text source proofs and the symbol page encoder".
