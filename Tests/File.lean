@@ -1,0 +1,310 @@
+import JBIG2.File
+
+/-!
+# Unit and corpus tests: file organisations (Plan.md §5.2 "Segments and pages"; T.88 Annex D, 7.2.7; task 1.3)
+
+Hand-built streams for each organisation of T.88 Annex D (clause numbers from secondary
+sources, see `docs/standard.md`): sequential (D.1), random access (D.2) and embedded with a
+globals stream (D.3); the file header flags (D.4.2: reserved bits, colour, the extended
+template bit, unknown page count) and the ID string (D.4.1); immediate generic regions of
+unknown length (7.2.7) with arithmetic coding (an `FF AC` inside the AT bytes must be
+skipped), MMR, template 1 and the extended template; every prefix of a stream (truncation);
+the segment and page limits; data readers over the returned ranges.
+
+The corpus part parses every `.jb2`/`.jbig2` file of the `jbig2dec`, `artifex-tests` and
+`serenity` groups under `corpus/files` (skipped when absent; run from the repository root)
+and hayro-jbig2's three unknown-length streams (plus its lenient intermediate one, which must
+be rejected); it reports how many parse and lists the failures.
+-/
+
+namespace JBIG2.Tests.File
+
+open JBIG2
+
+/-- Runs one named check, printing a line on failure; returns 1 on failure, 0 on success. -/
+def expect (name : String) (ok : Bool) : IO Nat := do
+  if ok then return 0
+  IO.eprintln s!"  FAIL file: {name}"
+  return 1
+
+/-- The error of an `Except`, if any (`Except` has no `BEq` instance). -/
+def err? {ε α : Type} : Except ε α → Option ε
+  | .ok _ => none
+  | .error e => some e
+
+/-- Whether the result is an error of the given kind and stage. -/
+def isErr {α : Type} (x : Except Error α) (k : ErrorKind) (st : Stage) : Bool :=
+  match x with
+  | .error e => e.kind == k && e.stage == st
+  | .ok _ => false
+
+/-- A minimal segment header (7.2): number, type, no references, 1-byte page, length
+(`0xFFFFFFFF` for unknown). -/
+def hdr (num type page len : Nat) : List UInt8 :=
+  be32 num ++ [UInt8.ofNat type, 0x00, UInt8.ofNat page] ++ be32 len
+
+/-- A segment header followed by its data. -/
+def seg (num type page : Nat) (data : List UInt8) : List UInt8 :=
+  hdr num type page data.length ++ data
+
+/-- A file header (D.4) with the given flags byte and, unless bit 1 is set, a page count. -/
+def fhdr (flags : Nat) (pages : Nat := 1) : List UInt8 :=
+  fileId ++ [UInt8.ofNat flags] ++ (if flags / 2 % 2 = 1 then [] else be32 pages)
+
+/-- 19 bytes of page information data (contents irrelevant here). -/
+def pageData : List UInt8 := List.replicate 19 7
+
+/-- Segment summary: number, type code, source, data start, data length. -/
+def summary (s : Segment) : Nat × Nat × Source × Nat × Nat :=
+  (s.header.number, s.header.type.toCode, s.source, s.dataStart, s.dataLen)
+
+/-- Parses a file given as a byte list. -/
+def pf (l : List UInt8) (L : Limits := Limits.default) : Except Error ParsedFile :=
+  parseFile L (pack l)
+
+/-- Segment summaries of a successful parse. -/
+def sums (x : Except Error ParsedFile) : Option (List (Nat × Nat × Source × Nat × Nat)) :=
+  match x with
+  | .ok p => some (p.segments.toList.map summary)
+  | .error _ => none
+
+/-- The bytes a data reader covers. -/
+def readerBytes (r : Reader) : List UInt8 :=
+  (r.data.data.toList.drop r.pos).take (r.stop - r.pos)
+
+/-- A sequential file: page info, end of page, end of file (13-byte file header). -/
+def seqFile : List UInt8 :=
+  fhdr 0x01 ++ seg 0 48 1 pageData ++ seg 1 49 1 [] ++ seg 2 51 0 []
+
+/-- File header tests (D.4). -/
+def runHeader : IO Nat := do
+  let mut f := 0
+  let hd (l : List UInt8) := parseFileHeader Limits.default (Reader.ofByteArray (pack l) .file)
+  let want1 : FileHeader := { organisation := .sequential, extTemplates := false, pageCount := some 5 }
+  let want2 : FileHeader := { organisation := .randomAccess, extTemplates := true, pageCount := none }
+  match hd (fhdr 0x01 5) with
+  | .ok (h, r) =>
+    f := f + (← expect "sequential, 5 pages"
+      (h == want1 && r.pos == 13 && h.encodedSize == 13 && h.flags == 1))
+  | .error _ => f := f + (← expect "header parses" false)
+  match hd (fhdr 0x06) with
+  | .ok (h, r) =>
+    f := f + (← expect "random access, unknown pages, extended templates"
+      (h == want2 && r.pos == 9 && h.encodedSize == 9 && h.flags == 6))
+  | .error _ => f := f + (← expect "header 0x06 parses" false)
+  f := f + (← expect "colour bit → unsupported" (isErr (hd (fhdr 0x09)) .unsupported .file))
+  for b in [0x10, 0x20, 0x40, 0x80, 0xF1] do
+    f := f + (← expect s!"reserved bit {b} → malformed" (isErr (hd (fhdr b)) .malformed .file))
+  f := f + (← expect "bad ID string → malformed"
+    (isErr (hd ([0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0B, 0x01] ++ be32 1))
+      .malformed .file))
+  f := f + (← expect "bad ID: error offset 0"
+    ((err? (hd ([0x98] ++ (fhdr 0x03).drop 1))).map (·.offset) == some 0))
+  f := f + (← expect "page count over maxPages → limitExceeded .pages"
+    ((err? (parseFileHeader Limits.tight (Reader.ofByteArray (pack (fhdr 0x01 17)) .file))).map
+      (·.kind) == some (.limitExceeded .pages)))
+  f := f + (← expect "page count = maxPages accepted"
+    (err? (parseFileHeader Limits.tight (Reader.ofByteArray (pack (fhdr 0x01 16)) .file))).isNone)
+  for k in [0:13] do
+    f := f + (← expect s!"header prefix {k} → truncated"
+      (isErr (hd ((fhdr 0x01).take k)) .truncated .file))
+  f := f + (← expect "startsWithFileId" (startsWithFileId (pack seqFile) &&
+    !startsWithFileId (pack (seg 0 48 1 pageData)) && !startsWithFileId (pack (fileId.take 7))))
+  return f
+
+/-- Organisation tests (D.1–D.3). -/
+def runOrganisations : IO Nat := do
+  let mut f := 0
+  -- sequential: data follows each header
+  f := f + (← expect "sequential segments" (sums (pf seqFile) ==
+    some [(0, 48, .main, 24, 19), (1, 49, .main, 54, 0), (2, 51, .main, 65, 0)]))
+  -- sequential without end of file: stops at end of input
+  let noEof := fhdr 0x03 ++ seg 0 48 1 pageData ++ seg 1 49 1 []
+  f := f + (← expect "sequential without EOF" (sums (pf noEof) ==
+    some [(0, 48, .main, 20, 19), (1, 49, .main, 50, 0)]))
+  -- trailing bytes after end of file are counted, not parsed
+  match pf (seqFile ++ [1, 2, 3]) with
+  | .ok p => f := f + (← expect "trailing bytes" (p.trailing == 3 && p.segments.size == 3))
+  | .error _ => f := f + (← expect "trailing bytes parse" false)
+  match pf seqFile with
+  | .ok p => f := f + (← expect "no trailing bytes" (p.trailing == 0 && p.header.isSome))
+  | .error _ => f := f + (← expect "seqFile parses" false)
+  -- random access: all headers (through end of file), then all data
+  let ra := fhdr 0x00 ++ hdr 0 48 1 19 ++ hdr 1 38 1 5 ++ hdr 2 49 1 0 ++ hdr 3 51 0 0 ++
+    pageData ++ [9, 9, 9, 9, 9]
+  f := f + (← expect "random-access segments" (sums (pf ra) ==
+    some [(0, 48, .main, 57, 19), (1, 38, .main, 76, 5), (2, 49, .main, 81, 0),
+          (3, 51, .main, 81, 0)]))
+  match pf ra with
+  | .ok p =>
+    f := f + (← expect "random-access header offsets"
+      (p.segments.toList.map (·.headerStart) == [13, 24, 35, 46]))
+    match p.segments[1]? with
+    | some s =>
+      match ({ main := pack ra } : Input).dataReader s with
+      | .ok r => f := f + (← expect "data reader bytes" (readerBytes r == [9, 9, 9, 9, 9] &&
+          r.stage == .segment))
+      | .error _ => f := f + (← expect "data reader" false)
+    | none => f := f + (← expect "segment 1 exists" false)
+  | .error _ => f := f + (← expect "random access parses" false)
+  -- random access with a data part too short
+  f := f + (← expect "random access, data truncated"
+    (isErr (pf (ra.take (ra.length - 1))) .truncated .file))
+  -- embedded: globals first, marked; no file header
+  let globals := seg 0 0 0 [1, 2, 3] ++ seg 1 53 0 [4, 5]
+  let main := seg 2 48 1 pageData ++ seg 3 38 1 [6, 7, 8, 9]
+  let inp : Input := { main := pack main, globals := pack globals }
+  match parseEmbedded Limits.default inp with
+  | .ok p =>
+    f := f + (← expect "embedded segments" (p.segments.toList.map summary ==
+      [(0, 0, .globals, 11, 3), (1, 53, .globals, 25, 2),
+       (2, 48, .main, 11, 19), (3, 38, .main, 41, 4)] && p.header.isNone && p.trailing == 0))
+    let bs := p.segments.toList.map fun s =>
+      match inp.dataReader s with
+      | .ok r => readerBytes r
+      | .error _ => []
+    f := f + (← expect "embedded data readers" (bs == [[1, 2, 3], [4, 5], pageData, [6, 7, 8, 9]]))
+  | .error _ => f := f + (← expect "embedded parses" false)
+  match parseEmbedded Limits.default { main := pack main } with
+  | .ok p => f := f + (← expect "embedded without globals" (p.segments.size == 2))
+  | .error _ => f := f + (← expect "embedded without globals parses" false)
+  -- the segment limit counts globals and main together
+  let L2 : Limits := { maxSegments := 3 }
+  f := f + (← expect "embedded segment limit"
+    ((err? (parseEmbedded L2 inp)).map (·.kind) == some (.limitExceeded .segments)))
+  f := f + (← expect "sequential segment limit"
+    ((err? (pf seqFile { maxSegments := 2 })).map (·.kind) == some (.limitExceeded .segments)))
+  f := f + (← expect "sequential at the segment limit" ((err? (pf seqFile { maxSegments := 3 })).isNone))
+  f := f + (← expect "random-access segment limit"
+    ((err? (pf ra { maxSegments := 3 })).map (·.kind) == some (.limitExceeded .segments)))
+  -- truncation: every prefix of the sequential file
+  let bounds := [13, 24 + 19, 54, 65]
+  for k in [0:seqFile.length] do
+    let x := pf (seqFile.take k)
+    if bounds.contains k then
+      f := f + (← expect s!"prefix {k} at a segment boundary parses" (err? x).isNone)
+    else
+      f := f + (← expect s!"prefix {k} → truncated" (isErr x .truncated .file))
+  -- every prefix of the embedded main stream
+  for k in [1:main.length] do
+    let x := parseEmbedded Limits.default { main := pack (main.take k) }
+    if k != 30 then
+      f := f + (← expect s!"embedded prefix {k} → truncated" (isErr x .truncated .file))
+  return f
+
+/-- A 17-byte region information field (contents irrelevant). -/
+def regionInfo : List UInt8 := List.replicate 17 0
+
+/-- Unknown-length immediate generic regions (7.2.7). -/
+def runUnknownLength : IO Nat := do
+  let mut f := 0
+  -- arithmetic, template 0: 8 AT bytes, one pair equal to FF AC (must be skipped)
+  let at0 : List UInt8 := [0xFF, 0xAC, 0x03, 0xFF, 0xFE, 0xFE, 0xFE, 0xFE]
+  let coded : List UInt8 := [0x12, 0xFF, 0x7F, 0x00, 0x00, 0x34]
+  let d0 := regionInfo ++ [0x00] ++ at0 ++ coded ++ [0xFF, 0xAC] ++ be32 3
+  let file0 := fhdr 0x01 ++ seg 0 48 1 pageData ++ hdr 1 38 1 0xFFFFFFFF ++ d0 ++
+    seg 2 49 1 [] ++ seg 3 51 0 []
+  f := f + (← expect "MQ, template 0, FF AC in AT bytes" (sums (pf file0) ==
+    some [(0, 48, .main, 24, 19), (1, 38, .main, 54, d0.length), (2, 49, .main, 54 + d0.length + 11, 0),
+          (3, 51, .main, 54 + d0.length + 22, 0)]))
+  f := f + (← expect "d0 length" (d0.length == 17 + 1 + 8 + 6 + 2 + 4))
+  -- MMR: no AT bytes; 00 00 ends it
+  let d1 := regionInfo ++ [0x01] ++ [0xAA, 0xFF, 0xAC, 0x55] ++ [0x00, 0x00] ++ be32 9
+  let file1 := fhdr 0x01 ++ hdr 0 38 1 0xFFFFFFFF ++ d1 ++ seg 1 51 0 []
+  f := f + (← expect "MMR" (sums (pf file1) ==
+    some [(0, 38, .main, 24, d1.length), (1, 51, .main, 24 + d1.length + 11, 0)]))
+  -- template 1: 2 AT bytes (FF AC there is skipped)
+  let d2 := regionInfo ++ [0x02] ++ [0xFF, 0xAC] ++ [0x01] ++ [0xFF, 0xAC] ++ be32 1
+  f := f + (← expect "template 1" (sums (pf (fhdr 0x01 ++ hdr 0 38 1 0xFFFFFFFF ++ d2)) ==
+    some [(0, 38, .main, 24, d2.length)]))
+  -- extended template 0: 24 AT bytes
+  let at24 : List UInt8 := (List.replicate 11 [0xFF, 0xAC]).flatten ++ [0x01, 0x02]
+  let d3 := regionInfo ++ [0x10] ++ at24 ++ [0x00, 0x00] ++ [0xFF, 0xAC] ++ be32 2
+  f := f + (← expect "extended template 0" (sums (pf (fhdr 0x05 ++ hdr 0 38 1 0xFFFFFFFF ++ d3)) ==
+    some [(0, 38, .main, 24, d3.length)]))
+  -- the marker must be followed by 4 bytes: a marker too close to the end is not taken
+  let d4 := regionInfo ++ [0x00] ++ List.replicate 8 0 ++ [0xFF, 0xAC, 0, 0, 0]
+  f := f + (← expect "marker without row count → truncated"
+    (isErr (pf (fhdr 0x01 ++ hdr 0 38 1 0xFFFFFFFF ++ d4)) .truncated .file))
+  f := f + (← expect "no marker → truncated"
+    (isErr (pf (fhdr 0x01 ++ hdr 0 38 1 0xFFFFFFFF ++ regionInfo ++ [0x00] ++
+      List.replicate 20 0x11)) .truncated .file))
+  f := f + (← expect "missing flags byte → truncated"
+    (isErr (pf (fhdr 0x01 ++ hdr 0 38 1 0xFFFFFFFF ++ regionInfo)) .truncated .file))
+  -- random access with an unknown-length region
+  let ra := fhdr 0x00 ++ hdr 0 38 1 0xFFFFFFFF ++ hdr 1 51 0 0 ++ d1
+  f := f + (← expect "random access, unknown length" (sums (pf ra) ==
+    some [(0, 38, .main, 35, d1.length), (1, 51, .main, 35 + d1.length, 0)]))
+  -- unknown length on another type is rejected by the segment header parser
+  f := f + (← expect "unknown length on type 36 → malformed"
+    (isErr (pf (fhdr 0x01 ++ hdr 0 36 1 0xFFFFFFFF ++ d1)) .malformed .segment))
+  return f
+
+/-- Groups of the corpus whose `.jb2`/`.jbig2` files must all parse. -/
+def corpusGroups : List String := ["jbig2dec", "artifex-tests", "serenity"]
+
+/-- Files of those groups known not to parse (none so far). -/
+def knownBad : List String := []
+
+/-- Parses every `.jb2`/`.jbig2` file of `corpusGroups`; skips when `corpus/files` is
+absent. -/
+def runCorpus : IO Nat := do
+  let root : System.FilePath := "corpus/files"
+  if !(← root.pathExists) then
+    IO.println "  file: corpus/files absent, corpus part skipped"
+    return 0
+  let mut f := 0
+  let mut total := 0
+  let mut okCount := 0
+  let mut segTotal := 0
+  let mut failures : Array String := #[]
+  for g in corpusGroups do
+    let dir := root / g
+    if !(← dir.pathExists) then continue
+    let files ← dir.walkDir
+    let files := files.qsort (fun a b => a.toString < b.toString)
+    for p in files do
+      if p.extension != some "jb2" && p.extension != some "jbig2" then continue
+      total := total + 1
+      let d ← IO.FS.readBinFile p
+      match parseFile Limits.default d with
+      | .ok pf =>
+        okCount := okCount + 1
+        segTotal := segTotal + pf.segments.size
+      | .error e =>
+        failures := failures.push s!"{p} ({repr e.kind}, {repr e.stage}, offset {e.offset})"
+        if !knownBad.any (p.toString.endsWith ·) then f := f + 1
+  IO.println s!"  file: corpus {okCount}/{total} files parse ({segTotal} segments)"
+  for x in failures do IO.println s!"    failed: {x}"
+  -- hayro-jbig2's unknown-length streams
+  let hayro := root / "hayro-jbig2" / "hayro-jbig2" / "tests" / "streams"
+  if ← hayro.pathExists then
+    for n in ["generic_unknown_length", "generic_unknown_length_mmr",
+              "generic_unknown_length_custom_at"] do
+      let p := hayro / (n ++ ".jbig2")
+      if ← p.pathExists then
+        let d ← IO.FS.readBinFile p
+        match parseFile Limits.default d with
+        | .ok pf =>
+          let unk := pf.segments.toList.filter (·.header.dataLength.isNone)
+          f := f + (← expect s!"hayro {n}: one unknown-length region, no trailing bytes"
+            (unk.length == 1 && pf.trailing == 0))
+        | .error e =>
+          f := f + (← expect s!"hayro {n} parses ({repr e.kind} at {e.offset})" false)
+    let p := hayro / "lenient_unknown_length_intermediate.jbig2"
+    if ← p.pathExists then
+      let d ← IO.FS.readBinFile p
+      f := f + (← expect "hayro lenient_unknown_length_intermediate rejected"
+        (isErr (parseFile Limits.default d) .malformed .segment))
+  return f
+
+/-- Runs every check of the suite; returns the number of failures. -/
+def run : IO Nat := do
+  let mut f := 0
+  f := f + (← runHeader)
+  f := f + (← runOrganisations)
+  f := f + (← runUnknownLength)
+  f := f + (← runCorpus)
+  return f
+
+end JBIG2.Tests.File
