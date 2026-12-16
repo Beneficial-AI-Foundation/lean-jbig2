@@ -10,7 +10,9 @@ and its region bitmap:
 
 1. **Header** (7.4.6.1–7.4.6.3): `parseGenericRegionHeader` — the region information field,
    the generic region flags (MMR, GBTEMPLATE, TPGDON, EXTTEMPLATE) and the AT pixels. Its
-   errors keep the reader's stage (the caller's; `Input.dataReader` gives `segment`).
+   errors keep the reader's stage (`Input.dataReader` gives `segment`).
+   `GenericFlags.checkMMR` then rejects MMR with a nonzero GBTEMPLATE as
+   `malformed` at the flags byte, with `a` = raw flags and `b` = 7 (forbidden combination).
 2. **Unknown data length** (7.2.7, 7.4.6.4): an immediate generic region whose segment
    header declared the data length `0xFFFFFFFF` (`unknownLength = true`; `parseFile`
    measured the length, which **includes** the end marker and the 4-byte row count,
@@ -36,8 +38,8 @@ and its region bitmap:
 For a known data length the coded data is everything after the header (the reader's end
 is the segment's end); what the decoders leave unread is not checked here.
 
-Errors are data (Plan.md §3 rule 6): this module's own errors (truncated row count, row
-count above the height) carry the reader's stage, the offset of the row count field and
+Errors are data (Plan.md §3 rule 6): row count errors (truncation or a count above
+the region height) carry the reader's stage, the offset of the row count field and
 `a` = row count, `b` = region height for the latter. Decoder errors keep the decoders'
 stages (`generic`, `mmr`, `mq`).
 
@@ -59,6 +61,13 @@ def splitRowCount (r : Reader) : Except Error (Nat × Reader) := do
   let (rows, _) ← r4.u32
   pure (rows, coded)
 
+/-- Check the coding restriction of 7.4.6.2 after reading the raw header.
+For MMR, GBTEMPLATE must be zero. TPGDON and EXTTEMPLATE are unused.
+Report the original flags byte at its absolute position in the source. -/
+def GenericFlags.checkMMR (fl : GenericFlags) (data : Reader) : Except Error Unit :=
+  if fl.mmr && fl.template != 0 then .error (.malformed data.stage (data.pos + 17) fl.encode 7)
+  else .ok ()
+
 /-- Decodes a generic region segment's data part (T.88 7.4.6; see the module doc): `data`
 is a reader over exactly the segment's data (`Input.dataReader`), `unknownLength` whether
 the segment header declared the data length unknown (7.2.7; the region bitmap then has the
@@ -67,6 +76,7 @@ the region bitmap. Unknown-length MMR requires EOFB before the segment delimiter
 def decodeGenericSegment (L : Limits) (data : Reader) (unknownLength : Bool) :
     Except Error (RegionInfo × Bitmap) := do
   let (hdr, r) ← parseGenericRegionHeader data
+  hdr.flags.checkMMR data
   let (hdr, coded) ←
     if unknownLength then do
       let (rows, coded) ← splitRowCount r

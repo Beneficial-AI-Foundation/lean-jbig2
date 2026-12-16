@@ -86,7 +86,8 @@ effect. Such fields are kept raw, so the round trip needs no extra condition for
   The AT field (7.4.6.3) occupies 0 bytes for MMR, 2 for arithmetic templates 1–3,
   8 for ordinary template 0 or 24 for extended template 0 (twelve signed pairs, Figure 50).
   See `docs/audit/bitmap.md` for the discrepancy with the printed field size.
-  Nonzero GBTEMPLATE with MMR is still tolerated.
+  The raw parser keeps GBTEMPLATE with MMR so the header round-trips.
+  `decodeGenericSegment` rejects nonzero values before decoding the body.
   The 4-byte row count at the end of an unknown-length immediate generic region (7.2.7) is
   task 1.3's / 3.9's business, not part of this header.
 * Generic refinement region flags (7.4.7.2): bits 2–7 reserved → `malformed` (SerenityOS;

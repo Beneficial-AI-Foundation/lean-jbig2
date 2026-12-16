@@ -53,6 +53,7 @@ replaces the declared height and is excluded from the coded payload. -/
 def decodeGenericSegment (L : Limits) (data : Reader) (unknownLength : Bool) :
     Except Error (RegionInfo × Bitmap) := do
   let (hdr, r) ← parseGenericRegionHeader data
+  hdr.flags.checkMMR data
   let (hdr, coded) ←
     if unknownLength then do
       let (rows, coded) ← splitRowCount r
@@ -222,7 +223,9 @@ theorem decodeGenericSegment_eq (L : Limits) (data : Reader) (unknownLength : Bo
   | error => rfl
   | ok z =>
     obtain ⟨hdr, r⟩ := z
-    simp only
+    simp only [GenericFlags.checkMMR]
+    split
+    · rfl
     cases unknownLength <;> simp only [Bool.false_eq_true, ↓reduceIte]
     case true =>
       cases splitRowCount r with
