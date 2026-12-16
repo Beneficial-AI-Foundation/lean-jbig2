@@ -1528,3 +1528,13 @@ end AxiomsSelfCheck
 -- Wave 57
 #print axioms JBIG2.Encode.RoundTrip.generic_validate
 #print axioms JBIG2.Encode.RoundTrip.symbols_validate
+
+-- Wave 58
+#print axioms JBIG2.c12_generic_file
+#print axioms JBIG2.c12_generic_embedded
+#print axioms JBIG2.c12_symbols_file
+#print axioms JBIG2.c12_symbols_embedded
+#print axioms JBIG2.Spec.Mmr.decodeTerminated_decode
+#print axioms JBIG2.Spec.MmrEquiv.c7_mmr_fast_eq_terminated
+#print axioms JBIG2.Spec.MmrEquiv.c7_mmr_spec_roundTrip_tail_terminated
+#print axioms JBIG2.Spec.MmrEquiv.c7_mmr_roundTrip_terminated

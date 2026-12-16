@@ -1,0 +1,201 @@
+# Huffman tables and code table segments
+
+**Result.** The 184 rows of Tables B.1–B.15 agree with Lean on all prefix
+codes, payload widths, bases, directions and OOB assignments. One printed
+interval endpoint conflicts with its own encoding. The code uses the
+encodable endpoint. The implementation also accepts some inputs outside
+the restrictions of the standard, including values beyond signed 32 bits.
+
+Reviewed 2026-12-16 at `a9a4198f9712b56ce3e0f990f1abf86d5d9ff157` throughout
+against the [verified ITU-T T.88 (08/2018) PDF](../standard.md#11-verified-downloads),
+SHA-256 `dff16153d2b959d78e0018bfc0a054bd4ba136b0a156021b03e4743bfa6af2d6`.
+Add 12 to printed page numbers for one-based PDF pages. Annex B is
+normative (p. 93). I compared the layout text, inspected Figure B.1 and
+verified the B.7 discrepancy in the PDF. This supplies primary evidence for
+the modules originally based on secondary sources.
+
+## Procedure checks
+
+Core declarations are in [Spec.Huffman](../../JBIG2Spec/Huffman.lean) and
+[Huffman](../../JBIG2/Huffman.lean). Proofs include
+[HuffmanEquiv](../../JBIG2Spec/HuffmanEquiv.lean) and
+[HuffmanRoundTrip](../../JBIG2Spec/HuffmanRoundTrip.lean).
+
+| Clause and pages | Requirement and implementation | Evidence and disposition |
+|---|---|---|
+| B.1–2, Figure B.1, pp. 93–94 | `Line`, `LineKind`, `Table`, `htoob` and `userTable` model ordered normal lines, then lower and upper lines and an optional OOB line. | Matches. `parseUserLines_spec` gives the lines, their bit representation, unread suffix and count bound. A zero-length prefix still occupies its transmitted slot. |
+| B.2 steps 1–3, B.2.1–3, pp. 93–94 and 5.4, pp. 11–12 | [parseCodeTableHeader](../../JBIG2/SegmentData.lean) reads one flags byte and two signed big-endian 32-bit bounds. `decodeCodeTableFlags` uses bit 0 for HTOOB and adds one to fields 1–3 and 4–6 for HTPS and HTRS. Bit 7 set gives `malformed`. | Matches. `decodeCodeTableFlags_encode`, `parseCodeTableHeader_spec` give widths 1–8 and nine bytes of progress. Header well-formedness alone imposes no ordering on the bounds. |
+| B.2 steps 4–5, pp. 93–94 | `readNormalLines` reads HTPS then HTRS bits, records the current base starting at HTLOW and advances by 2^RANGELEN even for an unused prefix. | `readNormalLines_spec`, `NormalChain`. Matches for HTLOW < HTHIGH, including stopping when the new base reaches or exceeds HTHIGH. See the boundary cases below. |
+| B.2 steps 6–11, p. 94 | `parseUserLines` reads two more HTPS-bit lengths at bases HTLOW−1 and HTHIGH, each with 32 offset bits, then one length without offset if HTOOB. `parseCodeTable` assigns codes and returns the byte-aligned reader. | Matches. The [line limit](../../JBIG2/Limits.lean) includes both fixed lines and optional OOB, even if unused. Default 4096. `parseUserLines_limit` and [Tests/Huffman](../../Tests/Huffman.lean) cover insufficient budget, exact budget and truncation. |
+| B.3, pp. 94–95 | `lenCount`, `lenMax`, `assignLoop`, `assignAtLen`, `assignPrefixCodes` start at length 1 with previous code and zero-length count both zero. Double the sum of the previous first code and previous count, then increment in line order among ties. | Matches. `assignPrefixCodes_eq`, `assignCodes_prefixFree`. `finish` drops unassigned entries and rejects oversized or oversubscribed codes. 255 covers all transmitted prefix lengths. Incomplete prefix codes are allowed. |
+| B.4 steps 1–5, p. 95 | `decodeFrom` and `lookup` stop at the first matching prefix. `readValue` and `readValueR` take an unsigned MSB-first offset, subtract on the lower line and add otherwise. OOB consumes only its prefix. | Matches. `FastTable.decode` uses up to 12 lookup bits, then `slowFind` with a 255-bit window. `finishHit` checks actual consumption despite padded lookahead. `c4_huffman_fast_eq` covers result and remaining bits after successful assignment, erasing error details. [decodeReader_eq](../../JBIG2Spec/Decode/SymbolCodes.lean) preserves errors for well-coded tables. |
+| B.4–5, pp. 95–102 | [Encode.Huffman](../../JBIG2Encode/Huffman.lean) uses `offsetFor`, `entryBits` and `encode` to invert the first applicable line. | `c4_huffman_roundTrip`, `c4_huffman_fast_roundTrip_bytes` cover successful encodings. `tableB1_complete` through `tableB15_complete` use representable bit ranges. These can exceed the B.2 numerical domain. |
+
+**B.4 example, pp. 95–96.** I replayed the 13 printed bytes
+`42 00 00 00 00 00 01 01 10 49 23 81 80`. Flags give no OOB, HTPS = 2,
+HTRS = 5. From 0, the three width increments 16, 256 and 65536 reach
+65808. The final four bytes split as `01 00100 / 10 01000 / 11 10000 / 00 / 11`
+and seven zero padding bits. The resulting codes in line order are
+`0, 10, 110, unused, 111`. Removing the unused lower line gives B.1.
+
+## B.5 comparison, pp. 96–102
+
+For each table number n below the implementation is
+[`tableBn`, `codedBn` and `tableBn_prefixCode`](../../JBIG2Spec/HuffmanTables.lean).
+The comparison at the end checks every printed line in order, including
+the residual expression. The prefix proofs and `codeNums` guards provide
+separate internal evidence. Omitted lower or upper lines contribute no code.
+
+| Table | Page | HTOOB | Lines checked | Disposition |
+|---|---:|---:|---:|---|
+| B.1 A | 96 | 0 | 4 | Match |
+| B.2 B | 97 | 1 | 7 | Match |
+| B.3 C | 97 | 1 | 9 | Match |
+| B.4 D | 97 | 0 | 6 | Match |
+| B.5 E | 97 | 0 | 8 | Match |
+| B.6 F | 98 | 0 | 14 | Match |
+| B.7 G | 98 | 0 | 15 | Printed endpoint on line 5 |
+| B.8 H | 99 | 1 | 21 | Match |
+| B.9 I | 99 | 1 | 22 | Match |
+| B.10 J | 100 | 1 | 21 | Match |
+| B.11 K | 100 | 0 | 13 | Match |
+| B.12 L | 101 | 0 | 13 | Match, final base 73 uses upper-line addition |
+| B.13 M | 101 | 0 | 13 | Match |
+| B.14 N | 101 | 0 | 5 | Match, no open ranges |
+| B.15 O | 102 | 0 | 13 | Match |
+
+**B.7 line 5.** The printed span ends at −32. Prefix `11011` has five
+offset bits at base −64, hence 32 values ending at −33. The next prefix
+`1010` with offset zero gives −32. This also agrees with B.2's base
+increment. Retain the Lean line. To inspect the print, render PDF page 110
+with `pdftoppm -f 110 -l 110 -singlefile -png docs/ITU-T_T_88__08_2018.pdf /tmp/t88-b7`.
+
+## Segment and caller checks
+
+| Clause and pages | Implementation | Evidence and disposition |
+|---|---|---|
+| 7.3–7.3.1, pp. 52–54 and 7.4.13, p. 80 | [SegmentType.ofCode](../../JBIG2/Segment.lean) maps 53 to tables. [mayRefer and refCountOk](../../JBIG2/Structure.lean) forbid outgoing references from tables and cap incoming table references per dictionary at four and per text region at eight. [Control.step](../../JBIG2/Decode.lean) parses and stores the table and lookup structure. | Matches. [Tests/Structure](../../Tests/Structure.lean) checks the caps and forbidden references. [Control.parseTable_eq](../../JBIG2Spec/Decode/Control.lean) preserves codes and errors. Both sides use the same line parser, so its independent evidence is `parseUserLines_spec` and the example above. |
+| 7.4.2.1.1 and 7.4.2.1.6, pp. 56, 58 | [SymbolSegment.selectTables](../../JBIG2/SymbolSegment.lean) selects DH from B.4/5, DW from B.2/3, BMSIZE and AGGINST from B.1, or user tables in that order. | Matches the selectors. `decodeSymbolDictFlags_ok` and [SymbolSegment.selectTables_eq](../../JBIG2Spec/Decode/Tables.lean). See usage restrictions below. |
+| 7.4.3.1.2 and 7.4.3.1.6, pp. 61–63 | [TextSegment.selectTables](../../JBIG2/TextSegment.lean) selects FS from B.6/7, DS from B.8–10, DT from B.11–13, RDW, RDH, RDX, RDY each from B.14/15, RSIZE from B.1, or user tables in that order. | Matches the selectors. `decodeTextHuffFlags_ok` and [TextSegment.selectTables_eq](../../JBIG2Spec/Decode/Tables.lean). Both selector lists advance only on a user table. |
+| 7.4.3.1.7, pp. 63–68 | `readSymbolCodes` assigns the 35 four-bit run lengths and the expanded symbol lengths via B.3. `readSymLengths` treats 0–31 literally, 32 as 3–6 copies of the previous length, 33 and 34 as 3–10 and 11–138 zeroes. It rejects a missing previous value or overflow. Alignment precedes text decoding. | Matches Table 32 (pp. 63–64), despite two references to Table 29 in the prose. [readSymbolCodes_eq and readSymbolCodes_ok](../../JBIG2Spec/Decode/SymbolCodes.lean). Replaying Example 1's 27 bytes from p. 64 reproduced all 32 lengths, four padding bits and 28 assigned symbols. |
+| 6.5.8.2–6.5.8.2.4, pp. 37–39 and 6.5.10 p. 40 | [SymbolDict.aggTables and huffSource](../../JBIG2/SymbolDict.lean) use B.6, B.8, B.11, B.15 for all four refinement deltas, and B.1 for refinement size. A single refinement reads the fixed-width ID, B.15 twice and B.1. Export runs use B.1. | Matches Table 17 and 6.5.8.2.2. The Y step repeats the X table name in print, but names the Y procedure and B.15. The ID width is at least one, based on inputs plus declared new symbols. [c9_dictionary_huffman](../../JBIG2Spec/C9.lean) covers the region path with valid table certificates. |
+
+## Findings and limits
+
+The following dispositions apply in **strict and lenient** modes. They share
+the header, table parser, assignment, decoding and selector logic. Clause 6.1
+(p. 13) leaves decoder behavior on streams violating restrictions undefined.
+None of these observations requires changing the standard prefix codes.
+
+* **Signed domain, B.2 p. 93.** The stated numerical range is −2³¹ through
+  2³¹−1. Lean performs B.4's arithmetic in Int for every possible offset.
+  B.1 prefix `111` followed by 32 ones yields 4295033103. The low-level
+  encoder explicitly permits this in a guard. On the lower side B.15
+  prefix `1111110` with 32 ones yields −4294967320. These are extensions
+  outside the stated domain. Decoder acceptance is a policy choice.
+  Restrict values to signed 32 bits when generating conforming Huffman data.
+  Review the encoder precondition separately from C4 inversion.
+* **Table boundaries, B.2 step 5 and B.2.2–3, pp. 93–94.** The printed
+  test follows the line read. Lean checks before each read, so HTLOW ≥
+  HTHIGH means no normal lines. Such bounds cannot describe a first and
+  last normal line under B.2.2–3. Also, step 5d exits on overshoot, which
+  Lean accepts even though B.2.3 defines HTHIGH as exactly one past the
+  last normal value. `Tests/Huffman.lean` checks equal bounds and the
+  `lenient_table_past_hthigh` fixture. Preserve these as permissive input
+  cases. `Control.step` also ignores any bytes left after table parsing.
+* **Writer fixture.** [File.serUserLines and serCodeTable](../../JBIG2Encode/File.lean)
+  write fields in the required order, MSB first with final zero padding.
+  [parseCodeTableHeader_ser](../../JBIG2Spec/SegmentDataRoundTrip.lean)
+  covers the header. The `sampleTable` guard checks parser agreement.
+  Its last normal line begins at 23 and spans eight values, ending at 30.
+  HTHIGH is 30, so the upper line overlaps that value. Set HTHIGH to
+  **31** for a conforming example. `UserTable.chainOk` allows overshoot
+  and `fieldsOk` checks widths. Together they cannot certify B.2.3.
+  [genUserTable](../../Tests/Generated.lean) chooses HTHIGH anywhere
+  from the last base plus one through the exact boundary. Only the
+  latter satisfies B.2.3. [genTable](../../Tests/GeneratedText.lean)
+  reuses that generator. Distinguish these robustness cases from
+  conforming examples when interpreting differential results.
+* **Custom selectors, pp. 56, 58, 61–63.** The parsers reject reserved
+  selector 2 where forbidden and reserved high bits. They do not enforce
+  all conditional zero fields, for example refinement selectors when
+  SBREFINE = 0. `Referred.tables` preserves order. A missing selected
+  table is malformed (detail 20), but surplus tables within the structural
+  caps are ignored. DW and DS must be able to code OOB and all other user
+  selectors must lack that capability. Selection does not check these
+  conditions. An OOB line with prefix length zero gives no usable OOB
+  code even when HTOOB is set. Decoding still checks actual values and
+  rejects OOB when a number is required. Review exact counts and active
+  OOB codes as validation policy.
+* **Invalid prefixes and insufficient data.** Three length-one entries
+  oversubscribe the tree and cause `malformed` with details 53 and 7
+  in `parseCodeTable`. A padded match requiring unavailable bits or an
+  incomplete offset yields `truncated`. No matching prefix yields
+  `malformed`, including when padding finds no candidate.
+  `Tests/Huffman.lean` covers incomplete trees, truncation, 255-bit
+  prefixes and lower-range offsets.
+
+## Reproduce the row comparison
+
+Run from the repository root with Poppler and Python. The script compares
+each line in print order, including singleton and OOB rows. It computes
+the canonical number independently by counting shorter code subtrees and
+earlier ties. It checks the Lean literals and guard expectations against
+the PDF, normalizing whitespace, minus, plus and infinity glyphs. Set
+`verbose = True` to display every comparison. Expected final output is
+`184 [(7, 5)]`. The two indices are one-based.
+
+```sh
+python3 -I - <<'PY'
+import re, subprocess, ast
+verbose = False
+pdf = 'docs/ITU-T_T_88__08_2018.pdf'
+raw = subprocess.check_output(['pdftotext','-layout','-f','108','-l','114',pdf,'-']).decode()
+raw = raw.translate(str.maketrans('–−\uf02b\uf0a5', '--+∞'))
+lean = open('JBIG2Spec/HuffmanTables.lean').read()
+parts = re.split(r'Table B\.\d+ - Standard Huffman table [A-O]', raw)[1:]
+assert len(parts) == 15
+total = 0
+diff = []
+for n, part in enumerate(parts,1):
+    src = lean.split(f'def tableB{n} : Table := [')[1].split(']')[0]
+    rows = re.findall(r'⟨(\d+), (\d+), \(?(-?\d+)\)?, \.(\w+)⟩',src)
+    codes = ast.literal_eval(lean.split(f'#guard codeNums codedB{n} == ')[1].splitlines()[0])
+    flag = int(part.split()[1])
+    assert flag == sum(k=='oob' for _,_,_,k in rows)
+    lines = [s.strip() for s in part.splitlines()
+             if re.match(r'^\s*(?:OOB|-?\d|-∞)',s) and 'Rec.' not in s]
+    assert len(lines) == len(rows) == len(codes), (n,lines)
+    lengths = [int(r[0]) for r in rows]
+    for i, ((p,r,b,k),line) in enumerate(zip(rows,lines),1):
+        p,r,b = map(int,(p,r,b))
+        c = sum(1 << (p-j) for j in lengths if 0<j<p) + lengths[:i-1].count(p)
+        assert c < 2**p and (p,c)==codes[i-1]
+        prefix = format(c,f'0{p}b')
+        expected = f'{b} {p} 0 {prefix}'
+        if k=='oob':
+            expected = f'OOB {p} {prefix}'
+            assert (r,b)==(0,0)
+        elif r:
+            hi = b+2**r-1
+            span = {'lower':f'-∞...{b}', 'upper':f'{b}...∞', 'normal':f'{b}...{hi}'}[k]
+            expr = f'({b}-VAL)' if k=='lower' else (f'(VAL{-b:+})' if b else 'VAL')
+            expected = f'{span} {p} {r} {prefix}+{expr} encoded as {r} bit' + ('s' if r!=1 else '')
+        if verbose:
+            print(n,i,expected)
+        if re.sub(r'\s','',line) != expected.replace(' ',''):
+            diff.append((n,i))
+            print(n,i,'printed',line,'computed',expected)
+    print(n,flag,len(rows))
+    total += len(rows)
+assert total == 184 and diff == [(7,5)]
+print(total,diff)
+PY
+```
+
+The table comparison and example replays were independent calculations.
+I inspected Lean proofs, guards and tests without rerunning the Lean suite.
+The worked examples illustrate the procedures. The encoder construction
+example on pp. 65–68 does not prescribe a unique way to choose lengths.
+No Annex B table or procedure is excluded. Bitmap payloads, MMR and
+arithmetic integers have separate audits.
