@@ -131,7 +131,9 @@ stream, so they differ from the standalone offsets in §1.
 Strict decoding succeeds on 38 of the 40 entries below. The two
 `issue17871` streams refer to a segment after its retention ended (T.88 §7.2.4).
 Strict decoding rejects them with `malformed segmentGraph 295 2 1`.
-Recovery requires `graph.deadRefs`, as in the lenient preset. The recovered images agree with jbig2dec.
+With only `graph.deadRefs` enabled, the next failure is `malformed page 356 2 1`.
+Segment 3 requests XOR despite the fixed OR page default. Recovery also needs
+`lenientOp` to honour the region operator. The recovered images agree with jbig2dec.
 
 In the task 7.4 comparison, dimensions and the SHA-1 of packed, black-is-one rows with padding
 cleared matched the independent BMP raster. The two `Jbig2_042` rows match UBC

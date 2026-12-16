@@ -449,7 +449,12 @@ Plan.md §7 row 9, §9. Exit: **M9**: safe-pdf renders every JBIG2 image of its 
 | 9.4b | Run actual worker on source PDFs with per-placement reference comparisons, validate tolerances and reject placeholders. Split first. | 9.3, 9.4a | safe-pdf JBIG2 differential gate | new | split (into 9.4b1, 9.4b2, 9.4b3) |
 | 9.4b1 | Implement worker source placement comparison gate with fixed views, negative and placeholder checks and strict metrics. | 9.3a, 9.3b, 9.4a | safe-pdf SRC/TEST/differential/jbig2/pages.py and test_pages.py | new | done (2026-12-16) |
 | 9.4b2 | Provide independent PDF.js page reference with diagnostics and versions for MuPDF failures. | 9.4a | safe-pdf SRC/TEST/differential/jbig2/pdfjs-page.mjs | new | done (2026-12-16) |
-| 9.4b3 | Run all confined worker placement comparisons and verify diagnostics. | 9.3, 9.4b1, 9.4b2 | safe-pdf JBIG2 differential report | new | todo |
+| 9.4b3 | Run all confined worker placement comparisons and verify diagnostics. | 9.3, 9.4b1, 9.4b2 | safe-pdf JBIG2 differential report | new | split (into 9.4b3a, 9.4b3b, 9.4b3c, 9.4b3d, 9.4b3e) |
+| 9.4b3a | Diagnose blank issue17871 placements using original file, standalone decoder and adapter. Add focused regression and fix if adapter issue. | 9.4b1, 9.4b2 | safe-pdf Quarantine/JBIG2.lean, Tests/JBIG2.lean | wt | done (2026-12-16) |
+| 9.4b3b | Investigate downscale mismatches against MuPDF. Quantify sampling versus decoding and design bounded production fix with evidence. | 9.4b1, 9.4b2 | safe-pdf SRC/TEST/differential/jbig2/sampling.md | new | done (2026-12-16) |
+| 9.4b3c | Establish independent reference selection for unreliable MuPDF bitmap suite via pinned native BMP oracle and PDF.js. Confirm exact comparisons and test failures. | 9.4b1, 9.4b2 | safe-pdf SRC/TEST/differential/jbig2/pages.py, test_pages.py | wt | done (2026-12-16) |
+| 9.4b3d | Investigate encrypted original and design isolated explicit password support in corpus worker path preserving empty-password defaults. | 9.4b1 | safe-pdf worker validation | new | todo |
+| 9.4b3e | Remediate all outstanding failures and run full source gate. | 9.4b3a, 9.4b3b, 9.4b3c, 9.4b3d | safe-pdf differential report | new | todo |
 | 9.4c | Reconcile results for every placement, reproduce and document on both sides. | 9.4b | safe-pdf SRC/DOC/jbig2-pages.md and consumer ledger | wt | todo |
 | 9.5 | M9 check: consumer tests and worker comparisons run, every JBIG2 occurrence checked, the result recorded in both ledgers. Stop after M9 with green CI and both PRs ready for review. Do not start Phase 10. | 9.4 | — | solo | todo |
 Exit criterion checked: [ ]
@@ -763,6 +768,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 102: Safe-pdf 71d154e. At 72 dpi with bounded repair, 110 of 157 required placements pass and all five negatives pass. 44 mismatches, two blanks, one nonempty-password file. Preserve strict thresholds.
 
+* Wave 103: Two issue17871 images also need lenientOp. Both now agree exactly with the independent reference. Pinned BMP selection resolves two native-size mismatches. Downsampling experiment predicts a fix for 42 cases, still requiring implementation and full verification.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -917,3 +924,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 100 (phase 9, PR #10): 9.2e 9.2f 9.2g done. 55 consumer suites and hygiene, 37 library suites, 2028 theorem checks and corpus passed locally. None returned. Commit "wave 100: record resource resolution and adapter regressions".
 * 2026-12-16 — wave 101 (phase 9, PR #10): 9.3a 9.3b 9.4a done. 56 consumer suites and hygiene, 37 library suites, 2028 theorem checks and corpus passed locally. Hosted consumer CI remains blocked by 9.c1. Commit "wave 101: verify JBIG2 routing and inventory source placements".
 * 2026-12-16 — wave 102 (phase 9, PR #10): 9.3c 9.4b1 9.4b2 done. Eight differential tests, 56 consumer suites, worker build, both hygiene gates, 37 decoder suites and corpus passed. M9 open. Commit "wave 102: exercise confined worker and check source comparison tools".
+* 2026-12-16 — wave 103 (phase 9, PR #10): 9.4b3a 9.4b3b 9.4b3c done. 56 safe-pdf suites, ten gate tests, 37 decoder suites, both hygiene gates and corpus passed. Worker matched both issue17871 pages and 96 bitmap cases in focused tests. Commit "wave 103: recover both expired references and identify sampling errors".
