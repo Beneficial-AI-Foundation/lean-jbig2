@@ -41,6 +41,13 @@ def decodeGenericMMR (L : Limits) (w h : Nat) (r : Reader) : Except Error Bitmap
   | .error e => throw { e with offset := e.offset + r.pos }
   | .ok (b, _) => pure b
 
+/-- An unknown-length generic region requires EOFB at the end of the MMR data. -/
+private def decodeTerminatedMMR (L : Limits) (w h : Nat) (r : Reader) : Except Error Bitmap := do
+  checkBitmapSize L w h .mmr r.pos
+  match Mmr.decodeTerminated w h (BitReader.ofReader r .mmr).remBits with
+  | .error e => throw { e with offset := e.offset + r.pos }
+  | .ok (b, _) => pure b
+
 /-- Generic segment (7.4.6). The trailing row count in an unknown-length segment
 replaces the declared height and is excluded from the coded payload. -/
 def decodeGenericSegment (L : Limits) (data : Reader) (unknownLength : Bool) :
@@ -53,7 +60,12 @@ def decodeGenericSegment (L : Limits) (data : Reader) (unknownLength : Bool) :
         throw (Error.malformed r.stage coded.stop rows hdr.region.height)
       pure ({ hdr with region := { hdr.region with height := rows } }, coded)
     else pure (hdr, r)
-  let b ← if hdr.flags.mmr then decodeGenericMMR L hdr.region.width hdr.region.height coded
+  let b ←
+    if hdr.flags.mmr then
+      if unknownLength then do
+        let body ← coded.subReader (coded.remaining - 2)
+        decodeTerminatedMMR L hdr.region.width hdr.region.height body
+      else decodeGenericMMR L hdr.region.width hdr.region.height coded
     else decodeGenericMQ L hdr coded
   pure (hdr.region, b)
 
@@ -124,6 +136,23 @@ theorem decodeGenericMMR_eq (L : Limits) (w h : Nat) (r : Reader) :
     · exact False.elim he
     · exact congrArg Except.ok he.1
 
+private theorem decodeTerminatedMMR_eq (L : Limits) (w h : Nat) (r : Reader) :
+    (JBIG2.Mmr.decodeTerminated L w h r).map (fun x => x.1.toSpec) =
+      decodeTerminatedMMR L w h r := by
+  unfold decodeTerminatedMMR
+  cases hc : checkBitmapSize L w h .mmr r.pos with
+  | error e => unfold JBIG2.Mmr.decodeTerminated; rw [hc]; rfl
+  | ok u =>
+    cases u
+    have he := MmrEquiv.c7_mmr_fast_eq_terminated L w h r hc
+    generalize JBIG2.Mmr.decodeTerminated L w h r = X at he ⊢
+    generalize Mmr.decodeTerminated w h (BitReader.ofReader r .mmr).remBits = Y at he ⊢
+    cases X <;> cases Y
+    · exact congrArg Except.error he
+    · exact False.elim he
+    · exact False.elim he
+    · exact congrArg Except.ok he.1
+
 /-- C6 for the arithmetic generic payload including parameter validation errors. -/
 theorem decodeGenericMQ_eq (L : Limits) (hdr : GenericRegionHeader) (r : Reader) :
     (JBIG2.Generic.decodeRegion L hdr r).map (fun x => x.1.toSpec) =
@@ -188,16 +217,21 @@ theorem decodeGenericSegment_eq (L : Limits) (data : Reader) (unknownLength : Bo
   | ok z =>
     obtain ⟨hdr, r⟩ := z
     simp only
-    split
-    · cases splitRowCount r with
+    cases unknownLength <;> simp only [Bool.false_eq_true, ↓reduceIte]
+    case true =>
+      cases splitRowCount r with
       | error => rfl
       | ok v =>
         simp only
         split
         · rfl
-        · simp only [← decodeGenericMMR_eq, ← decodeGenericMQ_eq]
+        · simp only [← decodeTerminatedMMR_eq, ← decodeGenericMQ_eq]
           split
-          · cases JBIG2.Mmr.decode L hdr.region.width v.1 v.2 <;> rfl
+          · cases v.2.subReader (v.2.remaining - 2) with
+            | error => rfl
+            | ok body =>
+              simp only
+              cases JBIG2.Mmr.decodeTerminated L hdr.region.width v.1 body <;> rfl
           · cases JBIG2.Generic.decodeRegion L
               { hdr with region := { hdr.region with height := v.1 } } v.2 <;> rfl
     · simp only [← decodeGenericMMR_eq, ← decodeGenericMQ_eq]

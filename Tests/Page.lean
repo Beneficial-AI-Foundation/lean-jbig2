@@ -249,7 +249,7 @@ def segmentChecks : IO Nat := do
   let bm := ofFn w h fun x y => (x * 7 + y * 3) % 5 < 2 || x == y
   let mq : Spec.Generic.Params := { width := w, height := h, gbTemplate := 0, atPixels := nominalT0 }
   let mqBytes := Encode.Generic.encodeBytes mq bm.toSpec
-  let mmrBytes := Encode.Mmr.encodeBytes bm.toSpec false
+  let mmrBytes := Encode.Mmr.encodeBytes bm.toSpec true
   for mmr in [false, true] do
     let flags : GenericFlags := { mmr, template := 0, tpgdon := false, ext := false }
     let ats := if mmr then [] else nominalT0
@@ -257,7 +257,8 @@ def segmentChecks : IO Nat := do
     let hdr (hh : Nat) : List UInt8 :=
       Encode.serGenericRegionHeader { region := mkRegion w hh 3 4 .or, flags, atPixels := ats }
     let tag := if mmr then "MMR" else "MQ"
-    match decodeGenericSegment Limits.default (rdr (hdr h ++ coded)) false with
+    let known := if mmr then Encode.Mmr.encodeBytes bm.toSpec false ++ [0, 0] else mqBytes
+    match decodeGenericSegment Limits.default (rdr (hdr h ++ known)) false with
     | .ok (ri, b) => f := f + (← expect s!"{tag} known length" (same b bm && ri.x == 3 && ri.y == 4))
     | .error e => f := f + (← expect s!"{tag} known length ({repr e})" false)
     match decodeGenericSegment Limits.default (rdr (hdr 0xFFFFFFFF ++ coded ++ be32 h)) true with

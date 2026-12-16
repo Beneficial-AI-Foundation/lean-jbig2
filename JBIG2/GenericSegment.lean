@@ -17,8 +17,9 @@ and its region bitmap:
    `JBIG2/File.lean`) ends with a 32-bit **row count**: the number of rows actually coded.
    The region bitmap then has that many rows (not the region information height), and the
    coded data handed to the decoder is the data after the header **minus those last 4
-   bytes** (the `FF AC` / `00 00` marker stays in: the MQ decoder reads `FF AC` as a marker,
-   MMR stops after the last row). A row count larger than the region information height is
+   bytes**. MQ reads the `FF AC` marker. MMR must contain EOFB immediately after the
+   last row, before alignment and the separate `00 00` delimiter. The MMR reader excludes
+   that delimiter. A row count larger than the region information height is
    `malformed` (as jbig2dec `jbig2_immediate_generic_region`: "segment contains more rows
    than stated in header"); fewer than 4 bytes after the header is `truncated`. The
    returned `RegionInfo` carries the row count as its height, so page make-up places the
@@ -27,7 +28,8 @@ and its region bitmap:
    influence a decode, so both give the same bitmap (Gotchas 3.7a: an unknown-length MMR
    region must be decoded with the row count, e.g. hayro `generic_unknown_length_mmr`,
    region height 150 vs 109 rows).
-3. **Dispatch** on the MMR bit: MMR = 1 → `JBIG2.Mmr.decode L w h` (6.2.6, task 3.8a);
+3. **Dispatch** on the MMR bit: MMR = 1 → `Mmr.decodeTerminated` for unknown data length
+   and `Mmr.decode` for known length (6.2.6);
    MMR = 0 → `JBIG2.Generic.decodeRegion L hdr` (6.2.5, task 3.4; fresh contexts, E.3.7).
    Both check `w × h` against `Limits` (`checkBitmapSize`) before allocating.
 
@@ -39,8 +41,8 @@ count above the height) carry the reader's stage, the offset of the row count fi
 `a` = row count, `b` = region height for the latter. Decoder errors keep the decoders'
 stages (`generic`, `mmr`, `mq`).
 
-**Source caveat.** No text of T.88 has been read in this project (`docs/standard.md` §1).
-The unknown-length rules come from jbig2dec `jbig2.c` / `jbig2_generic.c`
+For MMR framing see T.88 (08/2018) 6.2.6, 7.2.7 and 7.4.6.4 (`docs/audit/mmr.md`).
+The original unknown-length rules used jbig2dec `jbig2.c` / `jbig2_generic.c`
 (`jbig2_immediate_generic_region`) at commit `27817ffbb6aa4ba9d3ef4601538c1f83a74de5b9` and
 hayro-jbig2 (commits pinned in `docs/standard.md` §1.2), read only, nothing copied.
 -/
@@ -61,7 +63,7 @@ def splitRowCount (r : Reader) : Except Error (Nat × Reader) := do
 is a reader over exactly the segment's data (`Input.dataReader`), `unknownLength` whether
 the segment header declared the data length unknown (7.2.7; the region bitmap then has the
 row count's number of rows). Returns the region information field (with that height) and
-the region bitmap; MMR = 1 is decoded by `Mmr.decode`, MMR = 0 by `Generic.decodeRegion`. -/
+the region bitmap. Unknown-length MMR requires EOFB before the segment delimiter. -/
 def decodeGenericSegment (L : Limits) (data : Reader) (unknownLength : Bool) :
     Except Error (RegionInfo × Bitmap) := do
   let (hdr, r) ← parseGenericRegionHeader data
@@ -73,7 +75,11 @@ def decodeGenericSegment (L : Limits) (data : Reader) (unknownLength : Bool) :
       pure ({ hdr with region := { hdr.region with height := rows } }, coded)
     else pure (hdr, r)
   if hdr.flags.mmr then
-    let (b, _) ← Mmr.decode L hdr.region.width hdr.region.height coded
+    let (b, _) ←
+      if unknownLength then do
+        let body ← coded.subReader (coded.remaining - 2)
+        Mmr.decodeTerminated L hdr.region.width hdr.region.height body
+      else Mmr.decode L hdr.region.width hdr.region.height coded
     pure (hdr.region, b)
   else
     let (b, _) ← Generic.decodeRegion L hdr coded
