@@ -1,3 +1,6 @@
+import JBIG2Spec.Resources.State
+import JBIG2Spec.Resources.QSort
+import JBIG2Spec.Resources.PageOrder
 import JBIG2Spec.Resources.Stored
 import JBIG2Spec.Resources.Buffers
 import JBIG2Spec.Resources.Symbols

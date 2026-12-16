@@ -331,8 +331,8 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6s3c2b | Prove actual sum of opened page buffers ≤ buffered and PageInv preserved by openNew, setPage, close and updatePage, plus size, guard and operation costs. | 8.6s3c1 | JBIG2Spec/Resources/Buffers.lean | new | done (2026-12-16) |
 | 8.6s3c3 | Compose stored result invariants, references and emitted page limits, including emitAll and sorting. Split first. | 8.6s3c1, 8.6s3c2, 8.6s3b9 | JBIG2Spec/Resources/State.lean | new | split (into 8.6s3c3a, 8.6s3c3b, 8.6s3c3c, 8.6s3c3d) |
 | 8.6s3c3a | Define concrete Stored invariant covering shape, counts, contexts and table bounds with StoreCosts. Preserve across reference lookup(s), release, failures, and prove ReferredInputs, pattern and refinement validity. | 8.6s3c2a, 8.6s3b9 | JBIG2Spec/Resources/Stored.lean | new | done (2026-12-16) |
-| 8.6s3c3b | Prove resource accounting for actual emitAll sorting implementation, cardinality and preservation of predicate on open pages. | 8.6s3c2b | JBIG2Spec/Resources/PageOrder.lean | new | todo |
-| 8.6s3c3c | Compose store, buffered and decoded into state invariant, show transitions open, update, put and release, including guards and failures. | 8.6s3c3a, 8.6s3c2b | JBIG2Spec/Resources/State.lean | new | todo |
+| 8.6s3c3b | Prove resource accounting for actual emitAll sorting implementation, cardinality and preservation of predicate on open pages. | 8.6s3c2b | JBIG2Spec/Resources/{QSort,PageOrder}.lean | new | done (2026-12-16) |
+| 8.6s3c3c | Compose store, buffered and decoded into state invariant, show transitions open, update, put and release, including guards and failures. | 8.6s3c3a, 8.6s3c2b | JBIG2Spec/Resources/State.lean | new | done (2026-12-16) |
 | 8.6s3c3d | Meter emitPage, endPage and emitAll incl errors, preserving state, decoded bytes and page counts. | 8.6s3c3b, 8.6s3c3c | JBIG2Spec/Resources/Emit.lean | new | todo |
 | 8.6s3c4 | Meter control step with all segment decoders and all errors. Split first. | 8.6s3b, 8.6s3c3 | JBIG2Spec/Resources/Control.lean | new | todo |
 | 8.6s3c5 | Meter walk, orderPages, public entry points, compose explicit S3 bounds and document resource model. Split first. | 8.6s3c4 | JBIG2Spec/Resources.lean, docs/resources.md | new | todo |
@@ -398,6 +398,10 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6pra | Make readU32s stack safe with a tail recursive accumulator and prove exact equality to old behavior and parseProfiles_spec. Check stack-safe compiled shape and fully supplied count tests without large allocations. Preserve all related proofs. | 8.6aprofile | JBIG2/PageInfo.lean, Tests/Region.lean | wt | done (2026-12-16) |
 | 8.6prb | Separate conforming profile and comment tests from malformed robustness fixtures, review strict/lenient acceptance and disposition profile findings. | 8.6pra | Tests/Control.lean, docs/audit/profile.md | wt | done (2026-12-16) |
 | 8.6h2d | Add conformance generator cases omitting inactive selectors and surplus table references while preserving existing stress cases. Recheck seeds 0 and 1 and update audit. | 8.6h2c | Tests/GeneratedText.lean, docs/audit/huff.md | wt | done (2026-12-16) |
+| 8.6live | Enforce documented maxRetainedBytes at every segment boundary after releases. Preserve unchanged C11/C12 acceptance criteria. | 8.6s3c2 | decode, spec, encoder, tests | wt | split (into 8.6live1, 8.6live2, 8.6live3) |
+| 8.6live1 | Check final packed page bytes fit maxRetainedBytes in encoder pageFits. Adapt dependent lemmas and tests. Preserve all public round trip statements. | 8.6s3c2 | JBIG2Encode/Encode.lean, JBIG2Spec/RoundTrip, Tests/Encode.lean | wt | done (2026-12-16) |
+| 8.6live2 | Enforce retained plus buffered after releaseReferred in walkWith for continued steps, both pipelines, preserve C11 C12 and existing tests. Charge at n.seg.dataStart. | 8.6live1 | JBIG2/Decode.lean, JBIG2Spec/Decode/Control.lean, JBIG2Spec/RoundTrip walkthrough proofs | wt | todo |
+| 8.6live3 | Add page boundary tests incl known and unknown height, stripe and region growth, interleaving, retention and release, strict and lenient, exact limit diagnostics, update docs. | 8.6live2 | Tests/Decode.lean, docs/api.md | wt | todo |
 | 8.6afinal | Reconcile clause map, audit all dispositions and corrections, rerun corpus and sign off. | all audit rows and fixes | docs/spec-audit.md, docs/standard.md, docs/deviations-from-spec.md | wt | todo |
 | 8.7 | `docs/verification.md` (what is proved, what is tested, what is assumed, in plain words) and the README section pointing to it | 8.5, 8.6, 8.6a | `docs/verification.md`, `README.md` | wt | todo |
 | 8.8 | M8 check (axioms and specification audit) | 8.0–8.7 including 8.6a | — | solo | todo |
@@ -687,6 +691,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 84: 100 generated selector pairs supplement stress cases. Buffers shows an open 1×1 page can exceed maxRetainedBytes=0 when maxDecodedBytes=1. Enforce the documented retained cap across segment boundaries after releases, preserving the one-buffer unknown-height symbol case. See 8.6live.
 
+* Wave 85: pageFits_bytes and initialPage_retained supply the retained cap. StateInv covers intermediate steps, with combined cap checked after releases. QSort meters actual pivot choices and permits full array copies.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -816,3 +822,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 82 (phase 8, PR #9): 8.6m4b 8.6s3b9g6 8.6s3c1 done. 37 suites, 1806 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 82: bound dictionary bodies and page operations and settle padding audit".
 * 2026-12-16 — wave 83 (phase 8, PR #9): 8.6h2c 8.6s3b9h3 8.6s3c2a done. 37 suites, 1836 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 83: bound retained stores and symbol segments and document field policies".
 * 2026-12-16 — wave 84 (phase 8, PR #9): 8.6h2d 8.6s3c2b 8.6s3c3a done. 37 suites, 1873 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 84: pair selector fixtures and account for open pages and stored results".
+* 2026-12-16 — wave 85 (phase 8, PR #9): 8.6live1 8.6s3c3b 8.6s3c3c done. 37 suites, 1908 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 85: preflight retained bytes and prove state and page ordering bounds".
