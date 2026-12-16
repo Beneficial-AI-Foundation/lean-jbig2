@@ -172,10 +172,6 @@ KNOWN = {
     "text_instance_far_left.jbig2":
         ("jbig2dec 0.20 renders an instance placed far to the left differently from hayro's "
          "reference image (honeycomb)", "symbol.jbig2"),
-    "bitmap-symbol-symhuff-texthuff-manysyms.jbig2":
-        ("Limits: the collective bitmap is 2359296 pixels wide, over maxPageSide = 2^17 "
-         "(task 5.4 checkCollective uses checkBitmapSize); with maxPageSide = 2^22 the page "
-         "equals jbig2dec's", None),
     "lenient_failing_region.jbig2": (LENIENT_ID, None),
     "lenient_symbol_out_of_range.jbig2": (LENIENT_ID, None),
     "lenient_missing_final_oob.jbig2": (LENIENT_OOB, None),

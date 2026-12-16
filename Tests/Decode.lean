@@ -823,9 +823,7 @@ def symbolDeviations : List (String × String × Option String) :=
     "bitmap-symbol-texthuffrefinecustomsize"] ++
   hay "jbig2dec renders an instance placed far to the left differently from hayro's reference"
     ["text_instance_far_left"] ++
-  [ ("bitmap-symbol-symhuff-texthuff-manysyms.jbig2", "Limits: collective bitmap 2359296 \
-      wide > maxPageSide (5.4 checkCollective); with maxPageSide 2^22 = jbig2dec's page", none),
-    ("lenient_failing_region.jbig2", lenId, none),
+  [ ("lenient_failing_region.jbig2", lenId, none),
     ("lenient_symbol_out_of_range.jbig2", lenId, none),
     ("lenient_missing_final_oob.jbig2", lenOob, none),
     ("lenient_missing_final_oob_huffman.jbig2", lenOob, none),

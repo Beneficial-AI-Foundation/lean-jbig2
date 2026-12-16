@@ -96,8 +96,9 @@ passes the retained set as `gb` (SDREFAGG = 0) or as the prefix `[0, R)` of `d.c
 bitmaps are allocated unchecked. With `some L` (as `decodeRegion` sets it), before each
 allocation: every symbol (SYMWIDTH × HCHEIGHT: direct, refined, aggregate, and in collective
 mode each width) against `maxSymbolSide` and `checkBitmapSize`; REFAGGNINST against
-`maxTextInstances`; the collective bitmap TOTWIDTH × HCHEIGHT against `checkBitmapSize`; and
-the aggregate's refined instances through `Text.Params.refineLimits`. BMSIZE against the
+`maxTextInstances`; the collective bitmap's area TOTWIDTH · HCHEIGHT against `maxPageArea`
+(not its sides: TOTWIDTH may exceed `maxPageSide`; each width and HCHEIGHT is a symbol side);
+and the aggregate's refined instances through `Text.Params.refineLimits`. BMSIZE against the
 remaining data is checked always (as the specification). `decodeRegion` /
 `decodeRegionHuffman` check first SDNUMNEWSYMS and SDNUMEXSYMS against `maxSymbolsPerDict`,
 SDNUMINSYMS + SDNUMNEWSYMS (in `Nat`) against `maxSymbolsTotal`, and SBSYMCODELEN ≤ 63
@@ -245,11 +246,14 @@ def checkInstances (p : Params) (n offset : Nat) : Except Error Unit :=
   | none => .ok ()
   | some L => L.check .textInstances n .symbolDict offset
 
-/-- The `w × h` collective bitmap: `checkBitmapSize`. -/
+/-- The `w × h` collective bitmap: its area against `maxPageArea`. Not its sides: it is an
+intermediate buffer TOTWIDTH (Σ widths) wide, so its width may well exceed `maxPageSide`
+(serenity `bitmap-symbol-symhuff-texthuff-manysyms`: 2359296 px); each cut symbol's width
+and HCHEIGHT have already passed `checkSymbol`. -/
 def checkCollective (p : Params) (w h offset : Nat) : Except Error Unit :=
   match p.limits with
   | none => .ok ()
-  | some L => checkBitmapSize L w h .symbolDict offset
+  | some L => L.check .pageArea (w * h) .symbolDict offset
 
 /-! ## The decoding back end -/
 
