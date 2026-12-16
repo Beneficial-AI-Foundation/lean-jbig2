@@ -1,3 +1,4 @@
+import JBIG2Spec.Decode
 import JBIG2Spec.C9
 import JBIG2Spec.Decode.Symbols
 import JBIG2Spec.Decode.Pipeline

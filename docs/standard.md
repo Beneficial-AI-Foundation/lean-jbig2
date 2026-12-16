@@ -150,7 +150,7 @@ template. Amendment 3 (2011) adds colour [S]. Clause numbers are the 2018 ones.
 ## 4. Annex H
 
 * **H.1 — datastream example.** Shipped by jbig2dec as `annex-h.jbig2` (860 bytes, SHA-256
-  above). Our walk [W] (not yet checked against the text): sequential organisation, file
+  above). Our walk [W] (bytes checked against the printed listing): sequential organisation, file
   header declaring 3 pages, 21 segments.
   * Page 1 (64×56): a global symbol dictionary (segment 0, page 0), then a page symbol
     dictionary, an immediate lossless text region referring to both, an immediate lossless
@@ -165,9 +165,9 @@ template. Amendment 3 (2011) adds colour [S]. Clause numbers are the 2018 ones.
     page and end of file.
   * Absent: refinement region segments (types 40–43), intermediate regions, end of stripe,
     code table segments, profiles, extensions, the extended template and colour.
-  * Plan §8.1 and ledger task 6.6 use H.1 as the end-to-end test. Page bitmaps come from
-    jbig2dec. Reference images "published with the stream" are not available until the
-    text (or Annex K) is read.
+  * Plan §8.1 and ledger task 6.6 use H.1 as the end-to-end test. All three pages match
+    the official figures. See the [Annex H comparison](annex-h-audit.md) and
+    [Annex K findings](annex-k-audit.md) for the differences in the attachments.
 * **H.2 — arithmetic coder test sequence.** 256 bits of source data (32 bytes) coded with a
   single context, giving 30 bytes ending `0xFF 0xAC`. The first 28 bytes equal the T.800
   `FLUSH` output. These values were checked in jpeg2000-lean@e8114f5 (`Spec/MQ.lean`,

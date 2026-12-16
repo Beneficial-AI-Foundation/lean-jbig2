@@ -1380,3 +1380,9 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.c9_dictionary_arithmetic
 #print axioms JBIG2.Spec.c9_text_huffman
 #print axioms JBIG2.Spec.c9_dictionary_huffman
+
+-- Wave 47
+#print axioms JBIG2.Spec.Control.payloads_sim
+#print axioms JBIG2.Spec.decodeStructure_eq_of_sim
+#print axioms JBIG2.Spec.decodeFile_eq_of_sim
+#print axioms JBIG2.Spec.decodeEmbedded_eq_of_sim
