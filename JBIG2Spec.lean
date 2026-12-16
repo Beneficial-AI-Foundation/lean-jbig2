@@ -1,3 +1,5 @@
+import JBIG2Spec.RoundTrip.Ordered
+import JBIG2Spec.Resources.Bitmap
 import JBIG2Spec.RoundTrip
 import JBIG2Spec.RoundTrip.Validation
 import JBIG2Spec.RoundTrip.Reference
