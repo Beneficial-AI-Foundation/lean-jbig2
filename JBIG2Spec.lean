@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Read
+import JBIG2Spec.Resources.Huffman
 import JBIG2Spec.Resources.Header
 import JBIG2Spec.Resources.HuffFast
 import JBIG2Spec.Resources.Mmr

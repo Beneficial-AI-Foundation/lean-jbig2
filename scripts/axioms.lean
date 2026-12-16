@@ -1722,3 +1722,27 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.hit_advance
 #print axioms JBIG2.Resources.FastBound.decode
 #print axioms JBIG2.Resources.FastBound.decodeNoOOB
+
+-- Wave 68
+#print axioms JBIG2.Resources.scanEnd_bound
+#print axioms JBIG2.Resources.meteredUnknown_eq
+#print axioms JBIG2.Resources.unknownLength_bound
+#print axioms JBIG2.Resources.dataLengthAt_bound
+#print axioms JBIG2.Resources.meteredData_eq
+#print axioms JBIG2.Resources.readData_bound
+#print axioms JBIG2.Resources.parseHeader_offset
+#print axioms JBIG2.Resources.meteredSegment_eq
+#print axioms JBIG2.Resources.readSegment_bound
+#print axioms JBIG2.Resources.SegmentSpan.fits
+#print axioms JBIG2.Resources.SegmentSpan.reader
+#print axioms JBIG2.Resources.meteredNormals_eq
+#print axioms JBIG2.Resources.meteredUserLines_eq
+#print axioms JBIG2.Resources.meteredCodeHeader_eq
+#print axioms JBIG2.Resources.meteredCodeTable_eq
+#print axioms JBIG2.Resources.user_decode
+#print axioms JBIG2.Resources.standard_fields
+#print axioms JBIG2.Resources.meteredStandard_eq
+#print axioms JBIG2.Resources.meteredStandards_eq
+#print axioms JBIG2.Resources.standard_fast
+#print axioms JBIG2.Resources.standard_decode
+#print axioms JBIG2.Resources.normal_increment
