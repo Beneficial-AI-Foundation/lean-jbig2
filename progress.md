@@ -43,7 +43,7 @@ Leave Phases 10 and 11 for a future request.
 | 6 | `phase-6-halftone` | `phase-5-symbols-text` | [#7](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/7) | ready (2026-12-16) |
 | 7 | `phase-7-api` | `phase-6-halftone` | [#8](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/8) | ready (2026-12-16) |
 | 8 | `phase-8-equivalence` | `phase-7-api` | [#9](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/9) | awaiting-ci |
-| 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | — | none |
+| 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | [#10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) | draft |
 | 10 | `phase-10-speed` | `phase-9-safe-pdf` | — | none |
 | 11 | `phase-11-hardening` | `phase-10-speed` | — | none |
 States: none · draft · awaiting-ci · ready (<date>) · changes-requested · merged · closed.
@@ -430,7 +430,7 @@ Exit criterion checked: [x] M8 passed locally on 2026-12-16 at 7e8e43e. lake bui
 Plan.md §7 row 9, §9. Exit: **M9**: safe-pdf renders every JBIG2 image of its corpus, matches MuPDF/pdf.js within the image tolerance, no placeholder boxes for JBIG2.
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 9.1 | Packaging for consumers: a scratch consumer package that requires this repository at a pinned revision with `libraryOnly=true`, builds, and calls the public API; the tested pin recorded; `docs/api.md` final | 7.1, 8.8 | `README.md`, `docs/api.md`, `lakefile.lean` | solo | todo |
+| 9.1 | Packaging for consumers: a scratch consumer package that requires this repository at a pinned revision with `libraryOnly=true`, builds, and calls the public API; the tested pin recorded; `docs/api.md` final | 7.1, 8.8 | `README.md`, `docs/api.md`, `lakefile.lean` | solo | done (2026-12-16) |
 | 9.2 | safe-pdf side (separate repo, its own PR): follow jpeg2000-lean for CI and release fetches, pin the HTTPS Lake dependency by full revision with `libraryOnly` enabled and record it in Decisions; the pure `Quarantine.JBIG2` adapter (`/JBIG2Globals` from `/DecodeParms`, dimensions checked against the image dictionary, sample convention, budgets and typed errors) with tests | 9.1 | (safe-pdf) Lake files, `SafePdf/Quarantine/JBIG2.lean`, adapter tests | wt | todo |
 | 9.3 | safe-pdf side: wire image XObjects, stencil masks and mask streams into the confined render path next to the CCITT route; tests per Plan §9 check 3 | 9.2 | (safe-pdf) raster image code and integration tests | wt | todo |
 | 9.4 | safe-pdf side: a source-PDF gate from pinned JBIG2-bearing PDFs — every placement against the page reference at a fixed view and tolerance, reference versions recorded | 9.3, 0.8 | (safe-pdf) corpus and worker render comparisons | wt | todo |
@@ -734,6 +734,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 96: M8 verified at 7e8e43e. Both CI push jobs must pass on the submitted revision before marking PR #9 ready. Phase 9 stacks on that revision.
 
+* Wave 97: The scratch HTTPS consumer at 4466c7ed6c5733e8acb8e3923ba396736793ca6c built 150 jobs with its own Tests.Main, only jbig2 in its manifest. One black pixel, both Decode polarities, bad dimensions and framing checked.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -763,6 +765,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 ## Unplanned work
 
 * Legacy support for the 1999 single-instance coding used in `042_13` and `042_14`. Do not schedule, implement or include this in Phase 11 unless a human explicitly asks for it.
+
+* 2026-12-16 (9.1): Consumer pin `4466c7ed6c5733e8acb8e3923ba396736793ca6c` via HTTPS with `libraryOnly=true`. Scratch package `smoke` owned its own Tests.Main and called both public APIs. The manifest contained only jbig2.
 
 ## Blocked / questions for the human
 
@@ -875,3 +879,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 94 (phase 8, PR #9): 8.6s3c5e done. 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 94: document S3 resource formulas and operational limits".
 * 2026-12-16 — wave 95 (phase 8, PR #9): 8.7 done. 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 95: publish verification guide and auditable proof boundaries".
 * 2026-12-16 — wave 96 (phase 8, PR #9): 8.8 done. 37 suites, 2028 theorem checks, closure, 730 corpus files and both annex scripts passed. None returned. Commit "wave 96: verify M8 and submit the phase for final CI".
+* 2026-12-16 — wave 97 (phase 9, PR #10): 9.1 done. Consumer smoke, 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 97: verify the pinned libraryOnly consumer and document PDF preflight".

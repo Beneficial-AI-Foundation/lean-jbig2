@@ -4,11 +4,12 @@ The library is pure Lean 4 (`leanprover/lean4:v4.36.0`, no Lake dependencies). C
 pin it by full Git revision and set `libraryOnly`, which omits the `Tests`, `Bench` and
 `Fuzz` globs and the executables, so the consumer can declare its own `Tests.*` modules
 (Plan.md §9). Run `lake update jbig2` and commit the generated manifest with the
-declaration.
+declaration. The revision below was tested in an independent package with its own
+`Tests.Main` module.
 
 ```lean
 require jbig2 from git
-  "https://github.com/Beneficial-AI-Foundation/lean-jbig2.git" @ "<full commit>"
+  "https://github.com/Beneficial-AI-Foundation/lean-jbig2.git" @ "4466c7ed6c5733e8acb8e3923ba396736793ca6c"
   with NameMap.empty.insert `libraryOnly "true"
 ```
 
@@ -122,7 +123,9 @@ under `/Decode [0 1]` and where its sample is 1 under `[1 0]`. Either way, the p
 pixels are the **0 bits of `toPdfSamples decodeInverted`**. With the default `/Decode`
 these are the JBIG2 black pixels. The consumer composes the mask.
 
-Plan.md §10 (M7) leaves this convention open until it is confirmed against two readers.
+If the consumer already applies `/Decode`, pass `false` here. Applying the inversion
+twice silently reverses the intended polarity. Verify this at the rendered placement,
+including stencil paint, when integrating a new reader.
 
 ## Dimensions
 
@@ -130,10 +133,18 @@ The page comes from the stream's page information segment, not from the image di
 Re-validate it against the dictionary with `page.checkDims width height`. A width mismatch
 fails with `malformed`, stage `decode`, `a` = the page width, `b = 4`. A height mismatch
 fails with `a` = the page height, `b = 5`. For example, pdfium's `bug_674771` declares
-400×400 for a 3562×851 page. Whether to reject, crop or pad is the consumer's choice. The
-page has already been allocated within `Limits` by then. To refuse an oversized stream
-before decoding, derive the limits from the dictionary, e.g. `maxPageSide`, `maxPageArea`
-and `maxDecodedBytes` from `/Width × /Height`.
+400×400 for a 3562×851 page. The example above
+checks dimensions after decoding, so allocation has already happened within `Limits`.
+
+For a strict PDF consumer, preflight the page before allocating its bitmap.
+Use `parseEmbedded` with the two buffers, apply `ParsedFile.orderEmbedded`,
+`validate` with the same graph options, and select with `embeddedPage`. Read the
+selected page information segment through `Input.dataReader` and `parsePageInfo`.
+Require the declared width and known height to match the dictionary. For an unknown
+striped height, enforce the decoded-byte cap during growth and check the final
+height. Keep the final `checkDims` in either case. Packed rows require
+`((width + 7) / 8) * height` bytes with integer division. Bound the consumer's
+expanded samples and rendering buffers separately.
 
 ## Limits
 

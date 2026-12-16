@@ -5,6 +5,8 @@ It reads sequential and random-access files and PDF `/JBIG2Decode` image
 streams with optional `/JBIG2Globals`. See the [decoder API](docs/api.md)
 for a Lean example, page selection, sample conversion and error handling.
 
+For a Lake dependency, use the [tested revision and `libraryOnly` configuration](docs/api.md#decoder-api-for-pdf-consumers) and import `JBIG2.Image`.
+
 ## Verification
 
 For any input bytes, options and limits, Lean proves that the production
