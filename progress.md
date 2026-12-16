@@ -23,6 +23,7 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
+* Wave 27 (2026-12-16): 6.6 (new), 6.8 (wt), 7.1 (wt)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
@@ -161,8 +162,8 @@ Plan.md §7 row 6, §5.2 "Halftones"; T.88 6.6, 6.7, 7.4.4, 7.4.5, Annex C. Exit
 | 6.3 | Reference encoders for pattern dictionaries and halftone regions | 6.1, 3.5 | `JBIG2Encode/Halftone.lean` | new | done (2026-12-16) |
 | 6.4 | C10: fast = spec for the three procedures | 6.2, 3.6 | `JBIG2Spec/HalftoneEquiv.lean` | new | done (2026-12-16) |
 | 6.5 | Segment wiring: pattern dictionary and halftone region segments in the control procedure | 6.2, 5.6 | `JBIG2/HalftoneSegment.lean`, `JBIG2/Decode.lean`, `Tests/Decode.lean` | wt | done (2026-12-16) |
-| 6.6 | The Annex H.1 example as a suite: every page against jbig2dec's output and the reference images published with the stream; every conformance group of 0.6 against its reference bitmaps or checksums; generated halftone files (6.3) through spec, implementation and jbig2dec | 6.3, 6.5, 4.8 | `Tests/AnnexH.lean`, `Tests/GeneratedHalftone.lean` | new | todo |
-| 6.8 | Test time: `lake exe tests` takes ~3.5 min compiled (corpus comparisons in `decode`, `page`, `halftone`, `generated*`); restore the < 1 min convention: corpus-wide comparisons behind `JBIG2_CORPUS=1` (CI sets it), a small fixed sample by default; keep CI's coverage unchanged | 6.5 | `Tests/Decode.lean`, `Tests/Page.lean`, `Tests/Halftone.lean`, `.github/workflows/ci.yml` | wt | todo |
+| 6.6 | The Annex H.1 example as a suite: every page against jbig2dec's output and the reference images published with the stream; every conformance group of 0.6 against its reference bitmaps or checksums; generated halftone files (6.3) through spec, implementation and jbig2dec | 6.3, 6.5, 4.8 | `Tests/AnnexH.lean`, `Tests/GeneratedHalftone.lean` | new | doing (2026-12-16) |
+| 6.8 | Test time: `lake exe tests` takes ~3.5 min compiled (corpus comparisons in `decode`, `page`, `halftone`, `generated*`); restore the < 1 min convention: corpus-wide comparisons behind `JBIG2_CORPUS=1` (CI sets it), a small fixed sample by default; keep CI's coverage unchanged | 6.5 | `Tests/Decode.lean`, `Tests/Page.lean`, `Tests/Halftone.lean`, `.github/workflows/ci.yml` | wt | doing (2026-12-16) |
 | 6.7 | M6 check | 6.1–6.6 | — | solo | todo |
 Exit criterion checked: [ ]
 
@@ -170,7 +171,7 @@ Exit criterion checked: [ ]
 Plan.md §7 row 7, §1 "What we build", §9; T.88 7.1, clause 8, Annex D; ISO 32000 §7.4.7. Exit: **M7**: every stream of the PDF-extracted corpus decodes through `decodeEmbedded` bit-identically to jbig2dec and to a decoder of independent lineage, or its deviation is recorded and agreed.
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 7.1 | Consumer API: `JBIG2.decodeEmbedded : Limits → Option ByteArray → ByteArray → Except Error Page`, `Page` (dimensions, packed rows, resolution), the PDF sample-convention helper, `Options` (strict or lenient, page selection); `docs/api.md` | 6.5 | `JBIG2/Image.lean`, `JBIG2/Decode.lean`, `docs/api.md`, `Tests/Api.lean` | wt | todo |
+| 7.1 | Consumer API: `JBIG2.decodeEmbedded : Limits → Option ByteArray → ByteArray → Except Error Page`, `Page` (dimensions, packed rows, resolution), the PDF sample-convention helper, `Options` (strict or lenient, page selection); `docs/api.md` | 6.5 | `JBIG2/Image.lean`, `JBIG2/Decode.lean`, `docs/api.md`, `Tests/Api.lean` | wt | doing (2026-12-16) |
 | 7.2 | Control procedure, complete: random-access files, multi-page files, global segments used by several pages, retention flags releasing dictionaries and intermediate regions (so retained memory is bounded), end of stripe with unknown page height, profile and extension segments | 7.1 | `JBIG2/Decode.lean`, `JBIG2/Page.lean`, `Tests/Control.lean` | wt | todo |
 | 7.3 | PDF corpus differential: `scripts/diff-pdf-streams.py` (every `pdf_jbig2` stream with its globals through `page-dump`, jbig2dec and the second oracle; dimensions against the image dictionary) and a suite over the fetched corpus | 7.1, 0.8 | `scripts/diff-pdf-streams.py`, `Tests/Pdf.lean` | new | todo |
 | 7.4 | Deviations: every disagreement or rejected real stream from 7.3 triaged (our defect → a fix task in the phase it belongs to; a producer's deviation → tolerated or rejected, as jbig2dec and the second oracle do or do not), each recorded in `docs/deviations-from-spec.md` and in Decisions | 7.2, 7.3 | `docs/deviations-from-spec.md` | solo | todo |
