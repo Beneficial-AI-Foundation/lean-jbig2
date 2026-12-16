@@ -469,8 +469,29 @@ Plan.md §7 row 9, §9. Exit: **M9**: safe-pdf renders every JBIG2 image of its 
 | 9.4c1 | Document reproducible original-source worker comparisons, versions, tolerances, counts, exclusions, and support limits. | 9.4b | safe-pdf SRC/DOC/jbig2-pages.md | new | done (2026-12-16) |
 | 9.4c2 | Integrate offline coverage checker, comparator tests and encryption fixture regeneration into consumer CI. | 9.4b | safe-pdf .github/workflows/ci.yml | wt | done (2026-12-16) |
 | 9.4c3 | Audit integration and release documents for stale claims after sampling and explicit authentication, link reproducible results. | 9.4b | safe-pdf README.md, SRC/DOC/api.md, SRC/DOC/deviations-from-spec.md, differential/jbig2/encrypted.md | wt | done (2026-12-16) |
-| 9.5 | M9 check: consumer tests and worker comparisons run, every JBIG2 occurrence checked, the result recorded in both ledgers. Stop after M9 with green CI and both PRs ready for review. Do not start Phase 10. | 9.4 | — | solo | todo |
+| 9.5 | M9 check: consumer tests and worker comparisons run, every JBIG2 occurrence checked, the result recorded in both ledgers. Stop after M9 with green CI and both PRs ready for review. Do not start Phase 10. | 9.4 | — | solo | split (into 9.5a, 9.5b) |
+| 9.5a | Audit actual worker pin, original-file replay, full decoder corpus, local consumer checks and both ledgers at final revisions. | 9.4 | progress.md | solo | done (2026-12-16) |
+| 9.5b | Require green hosted checks on both final PR heads, mark both ready, record M9 and stop. | 9.5a, 9.c1 | progress.md | solo | todo |
 Exit criterion checked: [ ]
+
+**Local M9 evidence (2026-12-16)**
+
+[Consumer PR #60](https://github.com/Beneficial-AI-Foundation/safe-pdf/pull/60)
+pins `4466c7ed6c5733e8acb8e3923ba396736793ca6c`. The local offline
+build used Lake path overrides for the two checkouts. Their tracked files
+matched the Git pins byte for byte. The release archive also matched the
+decoder tree and the recorded SHA-256. These checks do not establish public access.
+
+The [source verification](https://github.com/Beneficial-AI-Foundation/safe-pdf/blob/798aae58f38a7a36e7036e2ae7785af241c42880/SRC/DOC/jbig2-pages.md)
+covers 153 decoder PDFs and 81 host PDFs. The final replay on `798aae5`
+matched the saved report byte for byte. All 157 required placements passed
+at 72 dpi, 102 exactly. The worst difference was 0.82648% (limit 1%).
+Five required rejections passed. Object 103 of issue12963 was unused.
+The malformed bug_552046 chain had no reference paint and its document
+failed to open. Neither exclusion counts as a match or rejection.
+The worker opened the original encrypted issue3371 with its published
+user password. No production code changed in the consumer since `1aec64d`.
+9.c1 and 9.5b remain open. Stop here once CI passes and the two PRs are ready.
 
 ## Phase 10 — Speed
 Plan.md §7 row 10, §6. Exit: **M10**: the §6 target met on the benchmark set, with numbers in the ledger.
@@ -791,6 +812,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 107: Consumer [PR #60](https://github.com/Beneficial-AI-Foundation/safe-pdf/pull/60) at 798aae5 records [results](https://github.com/Beneficial-AI-Foundation/safe-pdf/blob/798aae58f38a7a36e7036e2ae7785af241c42880/SRC/DOC/jbig2-pages.md) for pin 4466c7ed6c5733e8acb8e3923ba396736793ca6c. The untraceable malformed document additionally failed the original-file probe at byte 226 for missing /Length, without rejection credit.
 
+* Wave 108: Consumer paths, Git pins and archive verified byte for byte. Public fetch failed on safe-pdf run 49926407283. No visibility change was made. The branch chain is intact, PRs target main and no changes were merged.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -827,7 +850,7 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 ## Blocked / questions for the human
 
-* 9.c1 — safe-pdf run 49913698703 failed at Lake fetch of the private dependency. Public access like jpeg2000-lean requires a visibility decision. Local integration continues with verified pinned sources.
+* 9.c1 — [safe-pdf CI](https://github.com/Beneficial-AI-Foundation/safe-pdf/actions/runs/49926407283/job/153878313728) at `798aae58f38a7a36e7036e2ae7785af241c42880` failed while fetching private lean-jbig2 over HTTPS. Public access like jpeg2000-lean requires explicit permission to publish this repository. Local worker and corpus gates passed with the exact pinned sources. After access is resolved, verify anonymous checkout and the archive hash, rerun both CI and Windows on PR #60, check both PR heads and finish 9.5b.
 
 * Not blocking — Plan §10 "proposed, to confirm": the decisions carried over from jpeg2000-lean and the four new ones.
 
@@ -950,3 +973,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 105 (phase 9, PR #10): 9.4b3e3a 9.4b3e3b 9.4b3e3c done. All 157 placements and five negatives passed at 72 dpi, with 129 MuPDF and 27 PDF.js reference pages. 57 safe-pdf suites, 13 gate tests, 37 library suites, both hygiene gates and corpus passed. Commit "wave 105: verify original encrypted source through strict authenticated open".
 * 2026-12-16 — wave 106 (phase 9, PR #10): 9.4b3e3d1 9.4b3e3d2 9.4b3e3d3 done. Two matching worker runs. 57 consumer suites, 13 gate tests, 18 regenerated encryption fixtures, 37 decoder suites, both hygiene gates and corpus passed. Commit "wave 106: publish byte-reproducible worker report and authentication controls".
 * 2026-12-16 — wave 107 (phase 9, PR #10): 9.4c1 9.4c2 9.4c3 done. Reverified 153 plus 81 PDF inventory, offline report, 13 comparator tests, 18 fixture regenerations, 57 consumer suites, 37 library suites, both hygiene gates and corpus. Hosted consumer CI remains pending access. Commit "wave 107: document original PDF coverage and add offline CI checks".
+* 2026-12-16 — wave 108 (phase 9, PR #10): 9.5a done. Final original-source replay matched the saved report. All 37 decoder suites with JBIG2_CORPUS=1, all 57 consumer suites, hygiene, macosFfi Lean target, spec checks, 2000 fuzz cases and 730 decoder file checks passed locally. Commit "wave 108: verify local M9 results and record the remaining access blocker".
