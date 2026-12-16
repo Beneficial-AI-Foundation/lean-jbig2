@@ -1,12 +1,12 @@
 # Pattern dictionaries, halftones and gray-scale planes
 
-Checked revision `df67c59e71f21af97c1489b75831c9d323174257` throughout against
+Originally checked revision `df67c59e71f21af97c1489b75831c9d323174257` against
 [T.88 (08/2018)](../standard.md#11-verified-downloads), printed page numbers
-(PDF page = printed page + 12). The audit found two defects in the
-header flags and the framing of MMR planes. Both affect the Lean specification
-and the fast decoder. The plane fix landed at `b6730b2`. The comparisons below use the primary text and diagrams.
-Proofs and tests are source references at this revision. I ran the independent
-figure and flag comparisons below, without rebuilding or rerunning Lean.
+(PDF page = printed page + 12). Both findings are resolved in the
+specification and fast decoder. Every MMR plane requires EOFB
+(`b6730b2`). Segment dispatch enforces the MMR flag combinations
+(`f7eab9d`). At `b9de296` the figure and flag checks below reproduced
+their results. See the [corpus recheck](mmr.md#flag-and-corpus-recheck).
 
 ## Segment syntax and dispatch
 
@@ -19,10 +19,10 @@ Header test names refer to [Tests/SegmentData](../../Tests/SegmentData.lean).
 | Clause and printed pages | Requirement and implementation | Evidence and disposition |
 |---|---|---|
 | 7.3–7.3.2, 52–54, 7.4.5, 70, 8.2, 83–84 | Type 16 refers to nothing and may be global or page-local. Types 20, 22 and 23 require a page and exactly one 16 on that page or global. All use the same payload. Store 20 as an intermediate result and place 22 and 23 on the page. | Matches `mayRefer`, `refCountOk`, `SegmentType.needsPage`, `checkRefPages`, `referredPatterns`, `step`. [Tests/Structure](../../Tests/Structure.lean) covers wrong types and zero, one and two references. [GeneratedHalftone](../../Tests/GeneratedHalftone.lean) exercises composition. General retention and page rules belong to the control audit. |
-| 7.4.4.1, 69, Figs 41–42 | 7 bytes. At offset 0, HDMMR bit 0 (0 arithmetic, 1 MMR), HDTEMPLATE bits 1–2, reserved bits 3–7 zero. HDTEMPLATE must be zero with MMR. | `decodePatternFlags` matches extraction and reserved checks. **Defect F** in MMR validation. `decodePatternFlags_encode` proves the broader acceptance. |
+| 7.4.4.1, 69, Figs 41–42 | 7 bytes. At offset 0, HDMMR bit 0 (0 arithmetic, 1 MMR), HDTEMPLATE bits 1–2, reserved bits 3–7 zero. HDTEMPLATE must be zero with MMR. | `decodePatternFlags` matches extraction and reserved checks. `decodePatternFlags_encode` preserves raw flags. `PatternDictHeader.checkMMR` enforces HDTEMPLATE at dispatch. |
 | 7.4.4.1.2–4, 69 | HDPW and HDPH at offsets 1 and 2 are positive unsigned bytes. GRAYMAX at 3 is unsigned 32-bit, one less than pattern count. | Matches `parsePatternDictHeader`, `checkPatternSide`, `parsePatternDictHeader_spec` and `runPattern` zero-side, truncation and reader position cases. |
 | 7.4.1, 54–55, 7.4.5.1, 70, Figs 30–31, 43 | Start with four unsigned 32-bit fields (width, height, page X, page Y) then external operator bits 0–2, colour bit 3, reserved high nibble zero. | Bilevel fields match `parseRegionInfo`, `decodeRegionFlags`, `parseRegionInfo_spec`. Colour excluded, `runHalftone` checks unsupported colour. Page position is independent of grid origin. |
-| 7.4.5.1.1, 70–71, Fig. 44 | Byte 17 has HMMR bit 0, HTEMPLATE 1–2, HENABLESKIP 3. Both latter fields must be zero for MMR. HCOMBOP 4–6 selects OR, AND, XOR, XNOR or REPLACE in order 0–4. HDEFPIXEL 7 sets every initial region pixel. | `decodeHalftoneFlags`, `CombOp.ofNat?` match extraction and reject operators 5–7. **Defect F**. `decodeHalftoneFlags_ok` and `decodeHalftoneFlags_encode` concern the weaker `WF`. |
+| 7.4.5.1.1, 70–71, Fig. 44 | Byte 17 has HMMR bit 0, HTEMPLATE 1–2, HENABLESKIP 3. Both latter fields must be zero for MMR. HCOMBOP 4–6 selects OR, AND, XOR, XNOR or REPLACE in order 0–4. HDEFPIXEL 7 sets every initial region pixel. | `decodeHalftoneFlags`, `CombOp.ofNat?` match extraction and reject operators 5–7. `decodeHalftoneFlags_ok` and `decodeHalftoneFlags_encode` cover wire syntax. `HalftoneFlags.checkMMR` enforces HTEMPLATE and HENABLESKIP at dispatch. |
 | 7.4.5.1.2–3, 71–72, Figs 45–46 | Offsets 18, 22 hold unsigned 32-bit HGW, HGH. Offsets 26, 30 hold signed 32-bit HGX, HGY. Offsets 34, 36 hold unsigned 16-bit HRX, HRY. Last four fields use 1/256 pixel. | Matches `parseHalftoneHeader`, `parseHalftoneHeader_spec` (38 bytes), `runHalftone` negative origin, maximal unsigned vector component and truncated vector. No explicit positivity rule here for grid dimensions. |
 | 7.4.4.2, 69–70, Table 35, 7.4.5.2, 72, Table 36, E.3.7, 123 | Start each arithmetic segment with zero index and MPS statistics. Forward all five dictionary fields. Region dimensions give HBW/HBH, flags and grid supply corresponding fields, one dictionary gives HNUMPATS, HPATS, HPW and HPH. | Matches `Spec.PatternDict.Params.ofHeader`, `Generic.decodeFresh`, `Spec.Halftone.Params.ofHeader`, `GrayScale.codedPlanes`. Fast code takes dimensions from pattern zero, justified by `patternDict_decodeRegion_dims` and `paramsOf_eq`. See `decodePatternDictSegment_eq`, `decodeHalftoneSegment_eq` and [MQ audit](mq.md). |
 
@@ -49,12 +49,14 @@ and [Tests/Halftone](../../Tests/Halftone.lean).
 
 ## Findings and boundaries
 
-**F. Forbidden MMR combinations.** Table 20's unused fields still have
-mandatory wire values. The tests `runPattern` and `runHalftone` actually expect
-success for 05 hex (HDMMR, template 2) and CB hex (HMMR, template 1, skip,
-REPLACE, fill 1). Even 03 and 09 separately expose the two halftone violations.
-The exhaustive loops in Tests/SegmentData also accept these. Reproduce the
-acceptance counts directly from the two decoder predicates by enumerating bytes.
+**F. Forbidden MMR combinations (8.6m3c).** Table 20 marks some
+procedure inputs unused. The segment clauses nevertheless require zero
+values for these fields with MMR. Both segment decoders check them
+immediately after raw header parsing, before the pattern or grid limits
+and body reads. A forbidden combination gives `malformed` at the absolute
+flags offset with the reader's stage, raw byte in `a` and 7 in `b`.
+The following enumeration distinguishes representable bytes, admitted
+combinations and rejected combinations.
 
 ```python
 for pattern in (True, False):
@@ -63,12 +65,27 @@ for pattern in (True, False):
     print(len(accepted), len(accepted) - len(bad), len(bad))
 ```
 
-Observed current, required and excess counts are `8 5 3` and `160 90 70`.
-Strengthen the parsers, header well-formedness and serialization hypotheses.
-Use 04 and CA for corresponding arithmetic positives, retain MMR positives
-with template and skip zero and test each forbidden combination. The
-[segment emitters](../../JBIG2Encode/Halftone.lean) serialize caller flags.
-GeneratedHalftone already clears those fields for MMR.
+Observed `8 5 3` and `160 90 70`. For patterns, all four arithmetic
+templates and the single MMR form pass. For halftones, each of five
+operators and two fill values allows eight arithmetic combinations
+and one MMR combination. The [segment emitters](../../JBIG2Encode/Halftone.lean)
+serialize the caller's fields, preserving test data such as `05` (MMR
+pattern with template 2) and `CB` (MMR halftone with template 1 and
+skip). Both still parse and both fail at dispatch. Their arithmetic
+counterparts `04` and `CA` pass. Halftone `03` and `09` isolate the two
+forbidden fields. All bytes here are hexadecimal.
+
+`runPattern` and `runHalftone` check all 8 and 160 representable bytes
+with `embeddedHalftone` in both public presets and both decoders.
+The fixture selects a black one-pixel pattern and verifies the result
+for each combination operator and initial pixel, or the exact diagnostic.
+[GeneratedHalftone](../../Tests/GeneratedHalftone.lean) clears the
+forbidden fields on MMR input. The [header proofs](../../JBIG2Spec/SegmentDataRoundTrip.lean)
+`parsePatternDictHeader_ser` and `parseHalftoneHeader_ser` still cover
+raw syntax. The segment equivalence proofs above include the new errors.
+[`meteredPatterns_eq`](../../JBIG2Spec/Resources/Patterns.lean) and
+[`halftone_bound`](../../JBIG2Spec/Resources/Halftone.lean) account for
+early exits within the fixed header cost.
 
 **M. Plane framing (8.6m2c).** Both `GrayScale.mmrPlanes` implementations
 and the diagnostic `mmrPlanesE` now use `Mmr.decodeTerminated`. For a 1 × 1 white plane
@@ -97,7 +114,7 @@ omissions at all positions. Dictionary termination remains optional. See [findin
   replacement for a missing entry. The spec returns none, the fast decoder
   reports malformed detail 3. See the `renderRows` guard in Spec.Halftone.
   A dictionary with no entries cannot arise from the count formula.
-- **Strict and lenient** share both defects and all the above payload choices.
+- **Strict and lenient** share the flag checks, framing and payload choices.
   `DecodeOptions.lenient` can tolerate dead references and external page
   operator differences in surrounding control. It supplies no alternate
   internal HCOMBOP, gray index, template or plane policy. Profile constraints

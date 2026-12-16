@@ -1,10 +1,10 @@
 # MMR coding and framing audit
 
-**Mandatory markers corrected. Flag and padding findings remain open.** The mode and run tables match T.6. Every MMR block in
-the printed H.1 example ends at the expected offset. The reference file
-writer now includes mandatory EOFB for unknown-length MMR (8.6m1).
-Both decoder modes still accept some nonconforming inputs. These findings
-need disposition before M8 sign-off.
+**Mandatory markers and MMR flag checks are corrected.** The mode and
+run tables match T.6. Every MMR block in the printed H.1 example ends
+at the expected offset. The reference file writer includes mandatory
+EOFB for unknown-length MMR (8.6m1). Padding and invalid row handling
+remain under review in 8.6m4b.
 
 Initial audit on 2026-12-16 at `118fd4ee7f015b49d922284619216ebc555ac477`.
 Writer regression rechecked with the 8.6m1 fix on base `d30e239`.
@@ -75,16 +75,19 @@ The following byte was outside each slice.
    including missing first, middle, last and sole markers. The proofs
    `mmrPlanes_rel`, `mmrPlanesE_eq` and `mmrPlanes_encode` use the
    mandatory-marker C7 theorems from `bbaf2a8`.
-3. **MMR flag combinations.** Sections 7.4.4.1.1, 7.4.5.1.1 and 7.4.6.2
-   (pp. 69, 70, 73) require zero template fields with MMR, plus zero
-   HENABLESKIP for halftones. [SegmentData](../../JBIG2/SegmentData.lean)
-   accepts `03` in `decodePatternFlags` and `decodeGenericFlags`, and `0B`
-   in `decodeHalftoneFlags`. These select template 1 and the last sets skip.
-   The dispatch paths do not enforce these combinations. Separately,
-   Table 2 (pp. 14–15) marks EXTTEMPLATE unused for MMR. Lean refuses
-   EXTTEMPLATE with MMR (`11` hex). Section 7.4.6.2 does not explicitly
-   require that bit to be zero. Review this stricter interpretation with
-   the extended-template audit. TPGDON is ignored for MMR.
+3. **MMR flag combinations (8.6m3).** Sections 7.4.4.1.1, 7.4.5.1.1
+   and 7.4.6.2 (pp. 69, 70, 73) require zero template fields with MMR,
+   plus zero HENABLESKIP for halftones. [Raw parsers](../../JBIG2/SegmentData.lean)
+   keep these fields for byte-exact header inversion. In both decoders,
+   [generic](../../JBIG2/GenericSegment.lean) and
+   [pattern and halftone](../../JBIG2/HalftoneSegment.lean) dispatch
+   now reject forbidden combinations after parsing the header. For
+   example, generic and pattern `03` and halftone `0B` give `malformed`
+   at the original flags byte with `a` equal to that byte and `b = 7`.
+   TPGDON and EXTTEMPLATE are unused in generic MMR (Table 2, pp. 14–15).
+   All four forms `01 09 11 19` decode. See the [generic](bitmap.md#exttemplate-findings)
+   and [halftone](pattern.md#findings-and-boundaries) audits for the
+   distinction between raw syntax and dispatch.
 4. **Padding and invalid rows.** Raw collective row padding must be zero
    (6.5.9 step 3). A 1×1 raw byte `7F` succeeds as white at bit 8. T.6
    specifies zero padding after EOFB. Lean skips alignment bits without
@@ -95,9 +98,9 @@ The following byte was outside each slice.
    case consumes one mode per row in this model. T.6 gives no explicit
    zero-width row convention.
 
-These paths share the same checks in strict and lenient decoding. Record an
-explicit decision on tolerating invalid data or add rejection checks and
-regressions. The equivalence proofs include the current permissive behaviour.
+Strict and lenient decoding share these checks. [Padding tests](../../Tests/Padding.lean)
+exercise finding 4 in both presets. Its policy review must also account for
+the unused final bits in 7.1. The equivalence proofs cover current behaviour.
 
 ## Reproduction
 
@@ -175,4 +178,85 @@ with supported types and 160 embedded streams, including 11 with globals.
 There were no unexplained embedded differences. The existing comparator
 exceptions remain recorded in the [deviations ledger](../deviations-from-spec.md).
 The build checked C11 again and the hygiene guard checked 1,343 theorems.
-Flags and padding are tracked separately in 8.6m3 and 8.6m4.
+The flag recheck follows below.
+
+## Flag and corpus recheck
+
+At `b9de296` all 37 suites passed under both `lake exe tests` and
+`JBIG2_CORPUS=1 lake exe tests`. The build and hygiene checks
+covered 1,655 theorems including raw header inversion, segment agreement,
+C11, C12 and the pattern and halftone resource bounds. The
+[`segmentdata` suite](../../Tests/SegmentData.lean) supplies forbidden
+combinations and unused bit cases absent from the framed corpus.
+
+The full [standalone comparison](../../Tests/Decode.lean) covered 374
+streams with supported types. Lean decoded 336. There were 257 agreements
+with jbig2dec (matching output or both failed) and 116 known deviations.
+For one malformed empty-class stream, the suite verifies Lean's refusal
+without invoking jbig2dec because it does not terminate. The
+[embedded comparison](../../Tests/Pdf.lean) covered 160 streams,
+including 11 with globals. Of these, 115 matched both reference readers,
+12 matched only jbig2dec, 31 had known deviations and two required
+lenient decoding. None were unchecked or unexplained.
+
+The independent scan below counts headers, including in streams that
+later fail decoding. Its input set also includes the Annex K files.
+
+| Segment types | Flag offset in data | Headers | MMR | Forbidden MMR flags |
+|---|---:|---:|---:|---:|
+| Generic (36, 38, 39) | 17 | 380 | 12 | 0 |
+| Pattern dictionary (16) | 0 | 133 | 9 | 0 |
+| Halftone (20, 22, 23) | 17 | 284 | 10 | 0 |
+
+All 31 MMR bytes were `01`. Only four generic headers set bit 4, all
+using arithmetic template 0. Hayro's `generic_template0_ext.jbig2` and
+`generic_template0_ext_custom_at.jbig2` use `10`, and
+`generic_template0_ext_custom_at_tpgdon.jbig2` uses `18`. The three
+declare file bit 2 and match their ordinary-template reference pages
+in the full decoder suite. jbig2dec rejects the extended forms. The
+fourth is [Annex K TT7](../annex-k-audit.md), segment 3 with `10` and
+file bit 2 clear. It fails first in its symbol dictionary. The D.4.2
+file-level declaration remains a separate review (8.6r2).
+
+To reproduce the structural count, use the [dictionary scan](symbol.md#zero-total-corpus-evidence)
+with `python3 -I`. Initialize `counts = {}` before walking files,
+keep `head` as the first result of `walk` and replace everything from
+`exports = {}` onward with the following code. This includes globals on every use. The
+walker framed 385 standalone and 158 embedded streams, excluding four
+standalone and two embedded framing failures.
+
+```python
+    for s in segs:
+        t = s["type"]
+        if t not in (16, 20, 22, 23, 36, 38, 39):
+            continue
+        i = 0 if t == 16 else 17
+        assert s["len"] > i
+        v = buf[s["src"]][s["data"] + i]
+        if t >= 36 and v & 16:
+            print(p.name, s["num"], hex(v), head["ext"])
+        key = (16 if t == 16 else 20 if t < 36 else 36, v)
+        counts[key] = counts.get(key, 0) + 1
+for t in (36, 16, 20):
+    group = {v:n for (kind,v),n in counts.items() if kind == t}
+    print(t, sum(group.values()), {hex(v):n for v,n in group.items() if v & 1})
+```
+
+### Dictionary diagnostics during the recheck
+
+Three Hayro malformed streams still fail. A focused replay used the
+arithmetic dictionary loops from `1101ef1` in the replaceable
+`Control.fast.symbolDict` stage of `decodeFileWith`. Current
+`decodeFile` and `Spec.decodeFile` agreed in both presets. All errors
+below have stage `symbolDict`. The three numbers are byte offset,
+`a` and `b`.
+
+| File under Hayro's streams | Before the dictionary fixes | At `b9de296` |
+|---|---|---|
+| `malformed_reused_contexts_of_another_template.jbig2` | malformed 78, 0, 22 | malformed 66, 0, 9 |
+| `malformed_symbol_dictionary_empty_height_classes.jbig2` | malformed 75, 0, 7 | limitExceeded work 77, 1026, 1025 |
+| `malformed_symbol_dictionary_empty_export_runs.jbig2` | malformed 102, 0, 9 | limitExceeded work 102, 1029, 1028 |
+
+The first now fails on a missing arithmetic export payload before
+reusing contexts. The others exceed the [dictionary work limits](symbol.md#resource-policy).
+The [Annex K](../annex-k-audit.md) diagnostics stayed unchanged.
