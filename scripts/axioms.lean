@@ -1373,3 +1373,10 @@ end AxiomsSelfCheck
 #print axioms JBIG2.c11_structure_of_payloads
 #print axioms JBIG2.c11_file_of_payloads
 #print axioms JBIG2.c11_embedded_of_payloads
+
+-- Wave 46
+#print axioms JBIG2.Spec.decodeSymbolSegment_eq
+#print axioms JBIG2.Spec.c9_text_arithmetic
+#print axioms JBIG2.Spec.c9_dictionary_arithmetic
+#print axioms JBIG2.Spec.c9_text_huffman
+#print axioms JBIG2.Spec.c9_dictionary_huffman

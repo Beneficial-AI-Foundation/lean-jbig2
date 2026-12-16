@@ -1,3 +1,5 @@
+import JBIG2Spec.C9
+import JBIG2Spec.Decode.Symbols
 import JBIG2Spec.Decode.Pipeline
 import JBIG2Spec.Diagnostic.DictHuff
 import JBIG2Spec.Decode.Text
