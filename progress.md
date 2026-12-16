@@ -23,6 +23,7 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
+* Wave 29 (2026-12-16): 6.10 (wt)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
@@ -164,7 +165,8 @@ Plan.md §7 row 6, §5.2 "Halftones"; T.88 6.6, 6.7, 7.4.4, 7.4.5, Annex C. Exit
 | 6.6 | The Annex H.1 example as a suite: every page against jbig2dec's output and the reference images published with the stream; every conformance group of 0.6 against its reference bitmaps or checksums; generated halftone files (6.3) through spec, implementation and jbig2dec | 6.3, 6.5, 4.8 | `Tests/AnnexH.lean`, `Tests/GeneratedHalftone.lean` | new | done (2026-12-16) |
 | 6.8 | Test time: `lake exe tests` takes ~3.5 min compiled (corpus comparisons in `decode`, `page`, `halftone`, `generated*`); restore the < 1 min convention: corpus-wide comparisons behind `JBIG2_CORPUS=1` (CI sets it), a small fixed sample by default; keep CI's coverage unchanged | 6.5 | `Tests/Decode.lean`, `Tests/Page.lean`, `Tests/Halftone.lean`, `.github/workflows/ci.yml` | wt | done (2026-12-16) |
 | 6.9 | Resource bound (Plan §3 rule 3, S3): our decoder spends ~81 s on the 3 KB hayro `malformed_symbol_dictionary_garbage_data.jbig2` before refusing it (huge exported-symbol count / export runs — jbig2dec warns "exporting 4294967243 symbols, capping"); find the unbounded work (export runs? empty height classes? per-symbol allocation before a count check?), bound it by a `Limits` check before the work (the spec's acceptance must not change unless the input exceeds limits — rule 5), add a regression test with a time bound | 6.8 | `JBIG2/SymbolDict.lean`, `JBIG2/SymbolSegment.lean`, `Tests/SymbolDict.lean` | wt | done (2026-12-16) |
-| 6.7 | M6 check | 6.1–6.6 | — | solo | todo |
+| 6.10 | M6 gap: conformance streams `042_13` and `042_14` have a published reference bitmap (`042.bmp`) but both we and jbig2dec 0.20 refuse them (042_13: OOB in a one-instance refinement, symbolDict b=1; 042_14: Huffman). Find out whether the streams are valid: what SerenityOS (its tests include the UBC streams? check `Tests/LibGfx`) and hayro (`tests/`) do with them, read the failing segment by hand (`walk-segments.py`, our error offset), compare with T.88 6.5.8.2.2 as quoted by SerenityOS; if our decoder is wrong, fix it (spec first, fast follows by rule 5; proofs stay green); if the streams are non-conforming, document precisely why and what a decoder would have to tolerate to produce `042.bmp`, and record it for 7.4 | 6.6 | `JBIG2Spec/SymbolDict.lean`, `JBIG2/SymbolDict.lean`, `JBIG2Spec/Text.lean`, `JBIG2/Text.lean`, `Tests/AnnexH.lean`, `docs/deviations-from-spec.md` (new) | wt | doing (2026-12-16) |
+| 6.7 | M6 check | 6.1–6.6, 6.9, 6.10 | — | solo | todo |
 Exit criterion checked: [ ]
 
 ## Phase 7 — Embedded streams and the public API
