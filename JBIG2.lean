@@ -1,0 +1,6 @@
+/-!
+# JBIG2 — the decoder (umbrella module)
+
+Shared registry: imports every module under `JBIG2/`. Only the orchestrator edits this file;
+subagents report the import lines to add. See Plan.md §3 and §12.
+-/

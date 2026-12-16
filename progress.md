@@ -23,12 +23,11 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
-* Wave 1 (2026-12-16): 0.1 (solo, orchestrator)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
 |---|---|---|---|---|
-| 0 | `phase-0-infra` | `origin/main` | — | none |
+| 0 | `phase-0-infra` | `origin/main` | [#1](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/1) | draft |
 | 1 | `phase-1-segments` | `phase-0-infra` | — | none |
 | 2 | `phase-2-arith` | `phase-1-segments` | — | none |
 | 3 | `phase-3-generic` | `phase-2-arith` | — | none |
@@ -46,7 +45,7 @@ States: none · draft · awaiting-ci · ready (<date>) · changes-requested · m
 Plan.md §7 row 0, §3 ground rules, §8, §12, §13 "First steps". Exit: **M0**: CI green; `scripts/fetch-corpus.py --check` verifies every file; jbig2dec baseline numbers recorded.
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 0.1 | Lake skeleton adapted from jpeg2000-lean@e8114f5: `lean-toolchain` (v4.36.0), `lakefile.lean` (package `jbig2`; default-target libs `JBIG2`, `JBIG2Spec`, `JBIG2Encode`; lib `Tests` by glob, exe `tests`, libs `Bench` and `Fuzz` all inside `meta if get_config? libraryOnly != some "true"`; `autoImplicit = false`, `relaxedAutoImplicit = false`), umbrellas `JBIG2.lean`/`JBIG2Spec.lean`/`JBIG2Encode.lean`, `Tests/Main.lean` runner (suite list, nonzero exit on failure), `.gitignore` (`.lake/`, `corpus/files`, `.claude/worktrees/`, `__pycache__/`), `CLAUDE.md` (commands, the gate, concurrent-build rule, Lean MCP rule, shared registries, layout, conventions incl. Plan §3 rules 5 and 6, attribution — every item of the skill's Appendix B), `.mcp.json` (`lean-lsp-mcp==0.33.0`, `lean_build` disabled), a README stub | — | `lean-toolchain`, `lakefile.lean`, `JBIG2.lean`, `JBIG2Spec.lean`, `JBIG2Encode.lean`, `Tests/Main.lean`, `.gitignore`, `CLAUDE.md`, `.mcp.json`, `README.md` | solo | doing (2026-12-16) |
+| 0.1 | Lake skeleton adapted from jpeg2000-lean@e8114f5: `lean-toolchain` (v4.36.0), `lakefile.lean` (package `jbig2`; default-target libs `JBIG2`, `JBIG2Spec`, `JBIG2Encode`; lib `Tests` by glob, exe `tests`, libs `Bench` and `Fuzz` all inside `meta if get_config? libraryOnly != some "true"`; `autoImplicit = false`, `relaxedAutoImplicit = false`), umbrellas `JBIG2.lean`/`JBIG2Spec.lean`/`JBIG2Encode.lean`, `Tests/Main.lean` runner (suite list, nonzero exit on failure), `.gitignore` (`.lake/`, `corpus/files`, `.claude/worktrees/`, `__pycache__/`), `CLAUDE.md` (commands, the gate, concurrent-build rule, Lean MCP rule, shared registries, layout, conventions incl. Plan §3 rules 5 and 6, attribution — every item of the skill's Appendix B), `.mcp.json` (`lean-lsp-mcp==0.33.0`, `lean_build` disabled), a README stub | — | `lean-toolchain`, `lakefile.lean`, `JBIG2.lean`, `JBIG2Spec.lean`, `JBIG2Encode.lean`, `Tests/Main.lean`, `.gitignore`, `CLAUDE.md`, `.mcp.json`, `README.md` | solo | done (2026-12-16) |
 | 0.2 | `Limits` (page side and area, pages, segments, referred-to segments per segment, symbols per dictionary and in total, symbol side, text-region instances, patterns, halftone grid cells, Huffman table lines, retained bitmap bytes, decoded bytes, per-stage work) with documented defaults and a `check` that returns `Error.limitExceeded`; `Error` as data (kind: `truncated`, `malformed`, `unsupported`, `limitExceeded`; a stage; an offset; at most a few numbers; no formatted text — Plan §3 rule 6) + a unit suite | 0.1 | `JBIG2/Limits.lean`, `JBIG2/Error.lean`, `Tests/Basic.lean` | new | todo |
 | 0.3 | Hygiene guard adapted from jpeg2000-lean@e8114f5 (`scripts/hygiene.py`, `scripts/check-hygiene.sh`): forbidden constructs in `JBIG2/`, `JBIG2Spec/`, `JBIG2Encode/` (Plan §3 rule 1), `sorry`, `axiom` and `native_decide` anywhere; every non-private theorem of `JBIG2/` and `JBIG2Spec/` listed in `scripts/axioms.lean`; `#print axioms` check; `--self-test` | 0.1 | `scripts/check-hygiene.sh`, `scripts/hygiene.py`, `scripts/axioms.lean` | new | todo |
 | 0.4 | CI on Linux + macOS adapted from jpeg2000-lean@e8114f5: pinned actions and elan, build, tests, hygiene guard and its self-test, Python lint; corpus fetch + verify as a cached step before the tests | 0.1 | `.github/workflows/ci.yml` | new | todo |
@@ -244,6 +243,9 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * Oracles: `jbig2dec` (AGPL; Debian and Homebrew package `jbig2dec`; `-t pbm`, `-e`/`--embedded` for a PDF-style stream with its globals, `-m`/`--hash`). pdf.js has no decoder of its own any more: since April 2026 it runs PDFium's, compiled to WebAssembly — pdf.js and PDFium are one lineage. Independent lineages: xpdf/poppler (`pdfimages`, PDFs only), PDFium, hayro-jbig2, SerenityOS. jbig2enc (Homebrew `jbig2enc`, command `jbig2`) emits generic, symbol/text and refinement coding only.
 * PDF (ISO 32000-1 §7.4.7, read in full; 32000-2 not read): embedded organisation only; no file header, end-of-page or end-of-file segments; page association should be 1; `/JBIG2Globals` holds the page-0 segments and may be shared; not allowed in inline images; always 1-bit samples. The clause does NOT state the black/white convention or anything about unknown-length regions or stripes — the inversion is reader practice.
 
+* Lake persists `-K` options: after `lake -R -KlibraryOnly=true build`, a plain `lake build tests` fails with "unknown target `tests`" until `lake -R build` reconfigures without the option. Test library mode in a scratch copy or reconfigure afterwards.
+* Wave 1 had no CI; the repository has no `.github/workflows/` yet (task 0.4), so `gh pr checks` reports nothing until then.
+
 ## Decisions and deviations from the design document
 
 * 2026-12-15 — Plan.md and this ledger were committed directly to `main` at the human's request (the skill's Appendix A would commit wave 0 on the first phase branch). Phase 0 still branches from `origin/main` and every later change goes through a phase PR.
@@ -260,3 +262,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 ## Log (append-only; one line per integrated wave)
 
 * 2026-12-15 — wave 0: ledger written from Plan.md §7 (12 phases, 92 tasks) and committed to `main` at the human's request; no phase branch or PR yet.
+* 2026-12-16 — wave 1 (phase 0, PR #1): 0.1 (solo); none returned; commit "wave 1: 0.1 — Lake skeleton, CLAUDE.md, README stub"
