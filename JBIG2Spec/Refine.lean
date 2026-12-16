@@ -1,4 +1,5 @@
 import JBIG2Spec.Generic
+import JBIG2Encode.MQ
 
 /-!
 # Spec: generic refinement region decoding (T.88 6.3)
