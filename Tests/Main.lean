@@ -34,6 +34,8 @@ import Tests.Pdf
 import Tests.Padding
 import Tests.GraphPolicy
 import Tests.Selectors
+import Tests.DictionaryLimits
+import Tests.FieldPolicy
 import Tests.Control
 
 /-!
@@ -89,6 +91,8 @@ def suites : List Suite :=
     { name := "padding", run := JBIG2.Tests.Padding.run },
     { name := "graphpolicy", run := JBIG2.Tests.GraphPolicy.run },
     { name := "selectors", run := JBIG2.Tests.Selectors.run },
+    { name := "dictionary-limits", run := JBIG2.Tests.DictionaryLimits.run },
+    { name := "field-policy", run := JBIG2.Tests.FieldPolicy.run },
     { name := "control", run := JBIG2.Tests.Control.run } ]
 
 end JBIG2.Tests
