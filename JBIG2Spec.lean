@@ -32,6 +32,8 @@ import JBIG2Spec.TextEquiv
 import JBIG2Spec.TextRoundTrip
 import JBIG2Spec.SymbolDict
 import JBIG2Spec.SymbolDict.Checks
+import JBIG2Spec.SymbolDictEquiv
+import JBIG2Spec.SymbolDictRoundTrip
 
 /-!
 # JBIG2Spec — executable specifications and theorems (umbrella module)
