@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Refine
+import JBIG2Spec.Resources.MmrSteps
 import JBIG2Spec.Resources.MQ
 import JBIG2Spec.Resources.Generic
 import JBIG2Spec.RoundTrip.Ordered
