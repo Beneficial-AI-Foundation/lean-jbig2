@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Gray
+import JBIG2Spec.Resources.Patterns
 import JBIG2Spec.Resources.Parse
 import JBIG2Spec.Resources.SymbolCodes
 import JBIG2Spec.Resources.Read
