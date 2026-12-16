@@ -191,7 +191,11 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.1b2 | Independent generic (MQ and MMR) and refinement segment specifications returning Except Error (RegionInfo × Spec.Bitmap). Prove map-toSpec agreement via C6–C8 for every input including malformed ones. Share the structural header parser and enforce the same limits. Never use fast results to define the specification. | 8.1a | JBIG2Spec/Decode/Regions.lean | new | done (2026-12-16) |
 | 8.1b3 | Pattern dictionary and halftone segment specs and observational equivalence via C10. | 8.1a | JBIG2Spec/Decode/Halftone.lean | new | done (2026-12-16) |
 | 8.1b4 | Symbol dictionary and text segment specs with precise errors and observational equivalence via C9. Split before selection. | 8.2e | JBIG2Spec/Decode/Symbols.lean, JBIG2Spec/Decode/Text.lean | new | todo |
-| 8.1b5 | Build the independent control state on Spec bitmaps and prove conditional walk and emission simulation with errors, ignoring only unobservable padding. | 8.1b1 | JBIG2Spec/Decode/Control.lean | new | todo |
+| 8.1b5 | Build the independent control state on Spec bitmaps and prove conditional walk and emission simulation with errors, ignoring only unobservable padding. | 8.1b1 | JBIG2Spec/Decode/Control.lean | new | split (into 8.1b5a, 8.1b5b, 8.1b5c, 8.1b5d) |
+| 8.1b5a | Define Spec.SymbolDictionary (list of Spec.Bitmap, retained contexts), Spec.Referred, Spec.Page, Spec.Control.Stored and OpenPage, plus toSpec conversions preserving bytes, referred inputs, dictionary symbols, tables and counts. Carry table codes and MQ context values fit for the independent source specs. No decoder calls. Use these for the later control state. | 8.1b1, 8.1b3 | JBIG2Spec/Decode/Stored.lean | new | done (2026-12-16) |
+| 8.1b5b | Implement Spec.Control.State and store/open/close/release/put transition simulation including retention and page releases. | 8.1b5a | JBIG2Spec/Decode/State.lean | new | todo |
+| 8.1b5c | Emission, updatePage, reference lookup and releaseReferred simulation. | 8.1b5b | JBIG2Spec/Decode/Emit.lean | new | todo |
+| 8.1b5d | Prove step and walk simulation with explicit symbol and text segment hypotheses over abstract references. Split by segment family if needed. | 8.1b5c | JBIG2Spec/Decode/Control.lean | new | todo |
 | 8.1b6 | Instantiate both spec entry points from the preceding stages. Derive conditional C11 on page metadata, pixels and error kind. | 8.1b1–8.1b5 | JBIG2Spec/Decode.lean | new | todo |
 | 8.2 | C9 completed: the refinement, aggregation and Huffman paths of text regions and symbol dictionaries | 5.7, 5.8, 4.4, 4.6a, 4.6b, 3.8b | `JBIG2Spec/TextEquiv/`, `JBIG2Spec/SymbolDictEquiv/` | new | split (into 8.2a, 8.2b, 8.2c, 8.2d, 8.2e) |
 | 8.2a | Generalise C9 text loop simulation to refinement using an explicit source simulation covering refine flags, offsets, context updates and refined bitmaps. Prove instanceBitmap through decodeWith for arbitrary refine, accounting for the extra fast size checks. | 5.7, 4.4 | JBIG2Spec/TextEquiv/Refinement.lean | new | done (2026-12-16) |
@@ -205,7 +209,9 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.2d3 | Lift checked class handling to classLoop, heightLoop and decode for all modes with exact symbol and work guards. Relate the unlimited version to the original spec. | 8.2d1, 8.2d2 | JBIG2Spec/SymbolDictEquiv/Loop.lean | new | done (2026-12-16) |
 | 8.2d4 | Discharge concrete arithmetic dictionary source simulation with refinement, aggregation, C3, C8 and text refinement contexts. | 8.2d1 | JBIG2Spec/SymbolDictEquiv/Arithmetic.lean | new | done (2026-12-16) |
 | 8.2d5 | Prove Huffman collective bitmap source simulation, both raw and MMR, with exact reader position. | 8.2c | JBIG2Spec/SymbolDictEquiv/Collective.lean | new | done (2026-12-16) |
-| 8.2d6 | Prove Huffman dictionary source simulation including one-instance and aggregate refinement and table well-formedness. | 8.2d1, 8.2d5 | JBIG2Spec/SymbolDictEquiv/Huffman.lean | new | todo |
+| 8.2d6 | Prove Huffman dictionary source simulation including one-instance and aggregate refinement and table well-formedness. | 8.2d1, 8.2d5 | JBIG2Spec/SymbolDictEquiv/Huffman.lean | new | done (2026-12-16 via 8.2d6a and 8.2d6b) |
+| 8.2d6a | Prove WellCoded for uniformTable at actual dictionary total and max codeLen 1, standard fast B1/6/8/11/15 and SymbolDict.aggTables (HuffTablesOK plus rsize). Discharge all table assumptions needed for refinement. | 8.2d5 | JBIG2Spec/SymbolDictEquiv/Tables.lean | new | done (2026-12-16) |
+| 8.2d6b | Prove Symbol.SourceSim for concrete Huffman dictionary decoding using TextEquiv.HuffRel, including aggregate and single-instance refinement, under explicit WellCoded on selected dictionary tables and aggTables (HuffTablesOK and rsize). The aggTables certificates are task 8.2d6a. | 8.2d1, 8.2d5 | JBIG2Spec/SymbolDictEquiv/Huffman.lean | new | done (2026-12-16) |
 | 8.2d7 | Apply loop theorems to derive full dictionary decoder and region equivalence in both modes. | 8.2d3, 8.2d4, 8.2d6 | JBIG2Spec/SymbolDictEquiv/Region.lean | new | todo |
 | 8.2e | Assemble C9 for all text and dictionary paths on every input including errors and limits. | 8.2d | JBIG2Spec/C9.lean | new | todo |
 | 8.3 | C11 with no hypotheses: the segment-data, structure and page make-up equivalences; 8.1's stage hypotheses discharged from C2–C10 | 8.1, 8.2, 6.4 | `JBIG2Spec/C11.lean`, `JBIG2Spec/C11/` | new | todo |
@@ -409,6 +415,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 38: Checked.decode_sim takes Symbol.SourceSim and conditional Columns.CollectiveSim, applies Symbol.checked internally. Arithmetic.region_sim gets code length from checkDict. Collective.collective_sim uses TextEquiv.HuffRel and WellCoded on bmSize.
 
+* Wave 39: Stored.toSpec_bytes handles retained dictionary contexts via IntCodeEquiv.cxOf. Control.collectInputs_eq needs lookup agreement. Tables.aggTables_ok discharges HuffmanSource.source_sim aggregate table requirements even without refinement. Selected DH, DW, AGGINST and BMSIZE need WellCoded.
+
 ## Decisions and deviations from the design document
 
 * 2026-12-16 — 7.4: accept the 38 strict matches to published BMPs, allow issue17871_top_right and issue17871_bottom_right only with deadRefs, reject jbig2_file_header, bug_867501 and both legacy variants in both modes, and require the consumer to reject bug_674771 on dimension mismatch. See docs/deviations-from-spec.md §2 for all 45 individual results. No decoder defect identified.
@@ -487,3 +495,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 36 (phase 8, PR #9): 8.1b1 8.1b2 8.2c2 done. All 30 suites and 1025 axiom checks passed. None returned. Commit "wave 36: page make-up, generic and refinement segments, Huffman refinement".
 * 2026-12-16 — wave 37 (phase 8, PR #9): 8.1b3 8.2d1 8.2d2 done. 30 suites, 1047 axiom checks passed. None returned. Commit "wave 37: halftone segment equality and symbol dictionary simulations".
 * 2026-12-16 — wave 38 (phase 8, PR #9): 8.2d3 8.2d4 8.2d5 done. 30 suites and 1066 theorem checks passed. None returned. Commit "wave 38: checked dictionary loops and arithmetic and collective source proofs".
+* 2026-12-16 — wave 39 (phase 8, PR #9): 8.1b5a 8.2d6a 8.2d6b done. All 30 suites and 1091 theorem audits passed. None returned. Commit "wave 39: retention, aggregation tables and dictionary Huffman proofs".

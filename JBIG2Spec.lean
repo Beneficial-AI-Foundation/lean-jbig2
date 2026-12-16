@@ -1,3 +1,6 @@
+import JBIG2Spec.Decode.Stored
+import JBIG2Spec.SymbolDictEquiv.Tables
+import JBIG2Spec.SymbolDictEquiv.Huffman
 import JBIG2Spec.SymbolDictEquiv.Arithmetic
 import JBIG2Spec.SymbolDictEquiv.Loop
 import JBIG2Spec.SymbolDictEquiv.Collective
