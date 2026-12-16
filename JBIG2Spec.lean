@@ -1,3 +1,6 @@
+import JBIG2Spec.RoundTrip.Dictionary
+import JBIG2Spec.RoundTrip.Paint
+import JBIG2Spec.RoundTrip.Text
 import JBIG2Spec.C11
 import JBIG2Spec.Decode
 import JBIG2Spec.C9

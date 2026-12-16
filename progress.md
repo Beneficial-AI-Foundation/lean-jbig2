@@ -236,7 +236,14 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.4 | Reference encoder end to end: a page as one generic region; a page as a symbol dictionary and a text region; sequential file and embedded output | 5.5a, 5.5b, 4.8 | `JBIG2Encode/Encode.lean`, `Tests/Encode.lean` | new | done (2026-12-16 via 8.4a and 8.4b) |
 | 8.4a | Build the generic-region reference page encoder for sequential files and embedded streams with reusable framing and tests through the actual decoder. Preserve all page pixels and metadata for C12 and design the framing for reuse by the symbol path. | 5.5a, 4.8 | JBIG2Encode/Encode.lean, Tests/Encode.lean | new | done (2026-12-16) |
 | 8.4b | Encode a page via a symbol dictionary and text region with the same sequential and embedded framing, with tests. | 8.4a, 5.5b | JBIG2Encode/Encode.lean, Tests/Encode.lean | wt | done (2026-12-16) |
-| 8.5 | C12: `decode (encode page) = page` for both encoders of 8.4 | 8.3, 8.4 | `JBIG2Spec/RoundTrip.lean` | new | todo |
+| 8.5 | C12: `decode (encode page) = page` for both encoders of 8.4 | 8.3, 8.4 | `JBIG2Spec/RoundTrip.lean` | new | split (into 8.5a, 8.5b, 8.5c, 8.5d, 8.5e, 8.5f, 8.5g) |
+| 8.5a | Prove sourceBitmap WF and dimensions, and full-page combination of sourceBitmap on fill yields p.bitmap.toSpec for canPaint p, all ops. Include reusable pointwise and bitmap equality theorems. | 8.3, 8.4 | JBIG2Spec/RoundTrip/Paint.lean | new | done (2026-12-16) |
+| 8.5b | Specialize SymbolDictRoundTrip to dictionaryData encoder plan for arbitrary well-formed positive source bitmap with pageFits dimension bounds. Prove validity and exact single exported source bitmap via decodeArithFresh, prepare budget facts. | 8.3, 8.4 | JBIG2Spec/RoundTrip/Dictionary.lean | new | done (2026-12-16) |
+| 8.5c | Specialize TextRoundTrip to the one-symbol textData encoder plan. Prove validity and exact decoded source bitmap via decodeArithFresh for any well-formed positive source of matching region size. | 8.3, 8.4 | JBIG2Spec/RoundTrip/Text.lean | new | done (2026-12-16) |
+| 8.5d | Generic, dictionary and text segment payload proofs including segment resource limits, parser, diagnostics, retained result. Split first. | 8.5b, 8.5c | JBIG2Spec/RoundTrip/Segments.lean | new | todo |
+| 8.5e | Parse the reference file and embedded builder output including data slicing and all offsets. Split first. | 8.3, 8.4 | JBIG2Spec/RoundTrip/Framing.lean | new | todo |
+| 8.5f | Graph validation and control walk for both builder outputs including page information, composition, stripes, finalization and limits. Split first. | 8.5a, 8.5d, 8.5e | JBIG2Spec/RoundTrip/Control.lean | new | todo |
+| 8.5g | Compose C12 unconditional on accepted pages, both encoders and formats with original limits and strict options. | 8.5f | JBIG2Spec/RoundTrip.lean | new | todo |
 | 8.6 | S2 (totality: `#print axioms` on the public entry points, the hygiene guard, a closure audit) and S3 (allocation and work bounded by functions of `Limits` and the input length, per stage and composed; `limitExceeded` when a declared size is over) | 8.1 | `JBIG2Spec/Resources.lean`, `docs/resources.md`, `scripts/closure.lean` | new | split (into 8.6s2, 8.6s3) |
 | 8.6s2 | S2 totality on every input. Implement executable Lean closure audit for public decoder entry points, check transitive dependencies, axioms, termination and disallowed primitives, document actual trust boundary. Parent integrates hygiene and CI. | 8.1 | scripts/closure.lean, docs/totality.md | new | done (2026-12-16) |
 | 8.6s3 | S3 per stage and composed allocation and work bounds by Limits and input length, limitExceeded on oversize. Split first. | 8.1 | JBIG2Spec/Resources.lean, docs/resources.md | new | todo |
@@ -463,6 +470,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 48: C11 shares parsing, graph validation and page selection. Audit scripts/closure.lean checks every incoming panic support edge, including ten expected Lean library dependencies. See docs/totality.md for the trust boundary.
 
+* Wave 49: Encode.RoundTrip.dictionary_source also proves both complete dictionary segment decoders with packed byte charge using the segment-specific work budget. combine_sourceBitmap requires only canPaint.
+
 ## Decisions and deviations from the design document
 
 * 2026-12-16 — M6 outstanding H.1 comparison resolved. The 860-byte printed stream matches the corpus. All three Lean pages match the PDF, DOCX figures and Annex K TT1 BMPs. TT1 itself differs at 155–156. Keep the seven malformed informational Annex K files as strict refusal cases, never as pixel matches. See docs/annex-h-audit.md and docs/annex-k-audit.md. Task 8.6x tracks the separate zero-run issue.
@@ -553,3 +562,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 46 (phase 8, PR #9): 8.1b4e 8.2e6 done. 8.6k1 returned and split after seven failures. Existing 30 suites, 1209 theorem checks and 730 integrity checks passed. Commit "wave 46: complete C9 and symbol segment diagnostics, open Annex K investigations".
 * 2026-12-16 — wave 47 (phase 8, PR #9): 8.1b6b 8.6k1a 8.6k1b done. 30 suites and 1213 theorem checks passed. Both annex evidence scripts passed. None returned. Commit "wave 47: instantiate the specification and audit Annex H and K examples".
 * 2026-12-16 — wave 48 (phase 8, PR #9): 8.3 8.6k1c 8.6s2 done. 31 suites, 1216 theorem checks, 6118 closure declarations and 730 corpus files passed. None returned. Commit "wave 48: prove C11, check decoder totality and exercise Annex K".
+* 2026-12-16 — wave 49 (phase 8, PR #9): 8.5a 8.5b 8.5c done. 31 suites, 1238 theorem checks, closure audit and 730 corpus files passed. None returned. Commit "wave 49: prove page painting and single-symbol dictionary and text round trips".

@@ -1391,3 +1391,27 @@ end AxiomsSelfCheck
 #print axioms JBIG2.c11_structure
 #print axioms JBIG2.c11_file
 #print axioms JBIG2.c11_embedded
+
+-- Wave 49
+#print axioms JBIG2.Encode.RoundTrip.dictionary_valid
+#print axioms JBIG2.Encode.RoundTrip.dictionary_roundTrip
+#print axioms JBIG2.Encode.RoundTrip.dictionaryHeader_wf
+#print axioms JBIG2.Encode.RoundTrip.dictionary_checkDict
+#print axioms JBIG2.Encode.RoundTrip.dictionary_budget
+#print axioms JBIG2.Encode.RoundTrip.dictionary_region
+#print axioms JBIG2.Encode.RoundTrip.dictionary_segment
+#print axioms JBIG2.Encode.RoundTrip.dictionary_source
+#print axioms JBIG2.Encode.RoundTrip.sourceBitmap_wf
+#print axioms JBIG2.Encode.RoundTrip.width_sourceBitmap
+#print axioms JBIG2.Encode.RoundTrip.height_sourceBitmap
+#print axioms JBIG2.Encode.RoundTrip.get_sourceBitmap
+#print axioms JBIG2.Encode.RoundTrip.apply_sourcePixel
+#print axioms JBIG2.Encode.RoundTrip.apply_sourceBitmap
+#print axioms JBIG2.Encode.RoundTrip.get_combine_sourceBitmap
+#print axioms JBIG2.Encode.RoundTrip.combine_sourceBitmap
+#print axioms JBIG2.Encode.RoundTrip.combine_packed_sourceBitmap
+#print axioms JBIG2.Encode.RoundTrip.textData_eq
+#print axioms JBIG2.Encode.RoundTrip.textPlan_valid
+#print axioms JBIG2.Encode.RoundTrip.textPlan_compose
+#print axioms JBIG2.Encode.RoundTrip.textPayload_roundTrip
+#print axioms JBIG2.Encode.RoundTrip.textData_roundTrip
