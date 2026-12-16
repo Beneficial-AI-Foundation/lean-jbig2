@@ -26,7 +26,8 @@ regions `Encode.Generic`, MMR `Encode.Mmr`, refinement `Encode.Refine`):
   `Builder.add` returns the number, which later segments name in their referred-to list.
 * **Segment data**: page information (`pageInfoData`); generic regions (`genericData`:
   header + MQ data from `Encode.Generic.encodeBytes`, or MMR data from
-  `Encode.Mmr.encodeBytes` without EOFB; with `unknownLength` the region height field is
+  `Encode.Mmr.encodeBytes` with EOFB only for unknown lengths (6.2.6). With
+  `unknownLength` the region height field is
   `0xFFFFFFFF` and the data ends with the end marker — `FF AC` from the MQ flush, `00 00`
   appended for MMR — and the 32-bit row count, 7.2.7); refinement regions (`refineData`:
   header + `Encode.Refine.encodeBytes` against the given reference and offsets); code
@@ -47,14 +48,8 @@ below HTHIGH and the last one reaches it (`UserTable.chainOk`), and every field 
 width (`UserTable.fieldsOk`). `UserTable.toTable` is literally the parser's
 `JBIG2.Huffman.userTable` of the header and the chained normal lines.
 
-## Caveats
-
-* `unknownLength` with MMR: `parseFile` measures the data by the **first** `00 00` after
-  the AT bytes (7.2.7), and MMR data may contain `00 00` before its end; the caller must
-  check (the generated-streams suite uses unknown lengths with MQ only, whose data never
-  holds `FF AC` before the flush marker).
-* Nothing here checks well-formedness: the writer writes what it is given (a malformed
-  record yields a malformed stream, as a test may want).
+For unknown-length MMR the final one bit of EOFB prevents the padded last byte from
+overlapping the `00 00` delimiter (7.2.7). The writer assumes well-formed input records.
 -/
 
 namespace JBIG2.Encode.File
@@ -145,23 +140,22 @@ def genericParams (hd : GenericRegionHeader) : Spec.Generic.Params :=
   { width := hd.region.width, height := hd.region.height, gbTemplate := hd.flags.template,
     ext := hd.flags.ext, tpgdon := hd.flags.tpgdon, atPixels := hd.atPixels }
 
-/-- The coded data of a generic region: MMR without EOFB (`Encode.Mmr.encodeBytes`) when
-the header says MMR, else the MQ data of `Encode.Generic.encodeBytes` (ending with
-`FF AC`). -/
+/-- The coded data of a known-length generic region. MMR omits the optional EOFB.
+MQ ends with `FF AC`. -/
 def genericCoded (hd : GenericRegionHeader) (b : Spec.Bitmap) : List UInt8 :=
   if hd.flags.mmr then Mmr.encodeBytes b false else Generic.encodeBytes (genericParams hd) b
 
 /-- Generic region segment data (7.4.6) coding `b` (whose size must be the header's).
-With `unknownLength` (7.2.7) the region height field is `0xFFFFFFFF` and the data ends with
-the end marker (`FF AC` already closes MQ data; `00 00` is appended for MMR) and the row
-count `b.height`. -/
+With `unknownLength` (7.2.7) the region height field is `0xFFFFFFFF`. MMR requires EOFB
+before byte alignment and the `00 00` delimiter (6.2.6). MQ already ends with `FF AC`.
+The row count follows either marker. -/
 def genericData (hd : GenericRegionHeader) (b : Spec.Bitmap) (unknownLength : Bool := false) :
     List UInt8 :=
-  let coded := genericCoded hd b
   if unknownLength then
+    let coded := if hd.flags.mmr then Mmr.encodeBytes b true ++ [0, 0] else genericCoded hd b
     serGenericRegionHeader { hd with region := { hd.region with height := 0xFFFFFFFF } } ++
-      coded ++ (if hd.flags.mmr then [0, 0] else []) ++ be32 b.height
-  else serGenericRegionHeader hd ++ coded
+      coded ++ be32 b.height
+  else serGenericRegionHeader hd ++ genericCoded hd b
 
 /-- The parameters of the refinement decoding procedure for a refinement region header,
 its reference and the reference offsets (as `JBIG2.Refine.Params.ofHeader`). -/
