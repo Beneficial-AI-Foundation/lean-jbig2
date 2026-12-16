@@ -27,12 +27,13 @@ Built from a coded table `cs` (`Spec.Huffman.CodedTable`, the output of B.3):
 * **Proof fields**: `size_eq : entries.size = 2^W` (so the index, below `2^W`, never fails a
   bounds check) and `entries_ok`: every entry `some (l, n)` names a line of `cs` whose code
   has length `n ≤ W` and value `index / 2^(W−n)` (`EntryOK`).
-* Codes longer than `W` (only user tables with codes of 13–32 bits): **slow fallback** — an
+* Codes longer than `W` (only user tables with codes of 13–255 bits): **slow fallback** — an
   entry `none` falls back to a linear search of all codes against the next `maxPrefLen` (the
-  B.3 cap of the specification, 32) bits (`nums`: per code its line, length, value and
-  `2^(maxPrefLen − length)`, with the proof field `nums_eq`). The window follows the
-  specification's constant, so raising the cap there (hayro-jbig2 accepts prefix lengths up
-  to 255) needs no change here. No code found → `malformed` (the specification fails too: an invalid code).
+  B.3 bound of the specification, 255 = the largest 8-bit PREFLEN) bits (`nums`: per code
+  its line, length, value and `2^(maxPrefLen − length)`, with the proof field `nums_eq`).
+  The window follows the specification's constant. It is total (`peekBitsPad` zero-pads past
+  the end) and is taken only for codes longer than 12 bits: one 255-bit peek and one
+  division per candidate code. No code found → `malformed` (the specification fails too: an invalid code).
 
 Decoding (`FastTable.decode`): look up the next `W` bits; skip the code's length (`truncated`
 when the code runs past the end); then the range bits of B.4 (`readValueR`): OOB → `none`,
