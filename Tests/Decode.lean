@@ -1,4 +1,6 @@
 import JBIG2.Decode
+import JBIG2Spec.Decode
+import JBIG2Encode.SymbolDict
 import JBIG2Encode.Generic
 import JBIG2Encode.Mmr
 import JBIG2Encode.Segment
@@ -677,9 +679,51 @@ def symbolCodeChecks : IO Nat := do
       .malformed .text fun e => e.b == 21 && e.a == 0))
   return f
 
+-- With no symbols, 6.5.10 still reads one zero. Both public presets
+-- must reject a missing code or a nonzero run with the original offset.
+private def zeroTotalChecks : IO Nat := do
+  let mut f := 0
+  let page := seg 0 .pageInfo 1 (pageInfo 1 1)
+  let plan : Encode.SymbolDict.Plan := ⟨[], []⟩
+  let tb : Spec.SymbolDict.HuffTables :=
+    ⟨Spec.Huffman.codedB4, Spec.Huffman.codedB2, Spec.Huffman.codedB1, Spec.Huffman.codedB1⟩
+  for huff in [false, true] do
+    let hdr : SymbolDictHeader :=
+      { flags := { huffDictFlags with huff }, atPixels := if huff then [] else nominalT0,
+        refAtPixels := [], numExSyms := 0, numNewSyms := 0 }
+    let p := Spec.SymbolDict.Params.ofHeader hdr []
+    let coded := if huff then Encode.SymbolDict.encodeHuffmanBytes p tb plan
+      else some (Encode.SymbolDict.encodeArithBytes p plan)
+    let zero : List UInt8 := if huff then [0] else [0x9F, 0xFF, 0xAC]
+    f := f + (← expect s!"zero-total writer, huff={huff}" (coded == some zero))
+    if huff then
+      -- Five B.1 bits consumed, three sentinel bits left.
+      let out := Spec.SymbolDict.decodeHuffman p tb (bitsOfList [7]) []
+      f := f + (← expect "zero-total B.1 consumes one run"
+        (out.map (·.2.1) == some [true, true, true]))
+    let data (body : List UInt8) :=
+      let dict := seg 1 .symbolDict 1 (Encode.serSymbolDictHeader hdr ++ body)
+      pack (page.1 ++ page.2 ++ dict.1 ++ dict.2)
+    for opt in [DecodeOptions.strict, .lenient] do
+      let check (body : List UInt8) (expected : Option Error) :=
+        match decodeEmbedded Limits.default none (data body) opt,
+            Spec.decodeEmbedded Limits.default none (data body) opt, expected with
+        | .ok a, .ok b, none =>
+          a.bitmap.toSpec == Spec.Bitmap.new 1 1 false && b.bitmap == a.bitmap.toSpec
+        | .error a, .error b, some e => a == e && b == e
+        | _, _, _ => false
+      let mode := s!"huff={huff} firstPage={opt.firstPage}"
+      f := f + (← expect s!"zero-total coded zero {mode}" (check zero none))
+      f := f + (← expect s!"zero-total missing run {mode}" (check [] (some
+        (if huff then Error.truncated .symbolDict 51 1 0 else Error.malformed .symbolDict 59 0 9))))
+      f := f + (← expect s!"zero-total oversized run {mode}"
+        (if huff then check [8] (some (Error.malformed .symbolDict 51 0 9))
+         else check [0, 0, 0, 0] (some (Error.malformed .symbolDict 63 0 9))))
+  return f
+
 /-- Segment wiring of symbol dictionaries and text regions (module doc). -/
 def symbolTextChecks : IO Nat := do
-  let mut f := 0
+  let mut f ← zeroTotalChecks
   let expected := Encode.Text.compose textParams textPlan
   f := f + (← expect "hand-built text plan is valid" 
     (Encode.Text.Plan.valid { textParams with symCodeLen := 1 } textPlan))
@@ -730,8 +774,13 @@ def symbolTextChecks : IO Nat := do
             huff := false, ctxUsed := used, ctxRetained := retained, template := template },
         atPixels := if template = 0 then nominalT0 else [⟨3, -1⟩], refAtPixels := [],
         numExSyms := 0, numNewSyms := 0 }
+  -- The original four zero bytes decode to an oversized IAEX value.
+  let bad := pack (arithHd false true 0 ++ [0, 0, 0, 0])
+  f := f + (← expect "retaining dictionary rejects oversized IAEX"
+    (failsWith (decodeSymbolSegment Limits.default (Reader.ofByteArray bad) [])
+      .malformed .symbolDict (fun e => e.a == 0 && e.b == 9)))
   let sd (d : List UInt8) (refs : List Referred) :=
-    decodeSymbolSegment Limits.default (Reader.ofByteArray (pack (d ++ [0, 0, 0, 0]))) refs
+    decodeSymbolSegment Limits.default (Reader.ofByteArray (pack (d ++ [0x9F, 0xFF, 0xAC]))) refs
   f := f + (← expect "context used, no dictionary referred → malformed (symbolDict, b = 21)"
     (failsWith (sd (arithHd true false 0) []) .malformed .symbolDict (·.b == 21)))
   f := f + (← expect "context used, last dictionary retained none → b = 21, a = 1"

@@ -496,21 +496,19 @@ def pushRange (acc : Array Nat) : (i n : Nat) → Array Nat
 symbols instead of the flags): a negative run or one past `total` is an error (`b` = 9). -/
 def exportLoop {σ : Type} (src : Source σ) (total : Nat) :
     Nat → Nat → Bool → Array Nat → σ → Except Error (Array Nat × σ)
-  | 0, index, _, idx, s =>
-    if total ≤ index then .ok (idx, s)
-    else
-      let bound := exportRunLimit total
-      .error (Error.limitExceeded .work .symbolDict (src.offset s) (bound + 1) bound)
+  | 0, _, _, _, s =>
+    let bound := exportRunLimit total
+    .error (Error.limitExceeded .work .symbolDict (src.offset s) (bound + 1) bound)
   | fuel + 1, index, cur, idx, s =>
-    if total ≤ index then .ok (idx, s) else
     match src.value .iaex s with
     | .error e => .error e
     | .ok (run, s) =>
       if run < 0 ∨ total < index + run.toNat then
         .error (Error.malformed .symbolDict (src.offset s) index 9)
       else
-        exportLoop src total fuel (index + run.toNat) (!cur)
-          (if cur then pushRange idx index run.toNat else idx) s
+        let idx := if cur then pushRange idx index run.toNat else idx
+        if index + run.toNat = total then .ok (idx, s)
+        else exportLoop src total fuel (index + run.toNat) (!cur) idx s
 
 /-! ## The procedure (6.5.5) -/
 
