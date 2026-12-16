@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Header
+import JBIG2Spec.Resources.HuffFast
 import JBIG2Spec.Resources.Mmr
 import JBIG2Spec.Resources.HuffAssign
 import JBIG2Spec.Resources.Refine
