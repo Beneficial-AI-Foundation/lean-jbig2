@@ -3,9 +3,10 @@ import JBIG2.Page
 import JBIG2.GenericSegment
 import JBIG2.RefineSegment
 import JBIG2.Huffman
+import JBIG2.TextSegment
 
 /-!
-# The control procedure: stream → pages (Plan.md §3, §5.2 "Segments and pages", §9; T.88 7.1, clause 8; task 3.10)
+# The control procedure: stream → pages (Plan.md §3, §5.2 "Segments and pages", §9; T.88 7.1, clause 8; tasks 3.10, 4.7, 5.6)
 
 `JBIG2.decodeFile L bytes` decodes a JBIG2 file (sequential or random-access organisation,
 T.88 Annex D.1, D.2) into its pages:
@@ -55,7 +56,18 @@ buffers of the embedded organisation.
   geometry rules.
 * **Code table** (53, 7.4.13, B.2): `Huffman.parseCodeTable` (header, lines, B.3 code
   assignment, lookup table); the table is **stored** for later text regions and symbol
-  dictionaries (phase 5, `State.table?`).
+  dictionaries (`State.table?`).
+* **Symbol dictionary** (0, 7.4.2; task 5.6): `decodeSymbolSegment`
+  (`JBIG2/SymbolSegment.lean`) with what the referred segments provide, in the order of
+  reference (`referredInputs`: stored dictionaries and code tables; a referred result
+  that is not stored, or a region, is `malformed`, stage `segment`, `a` = the segment's
+  number, `b` = the referred number). The dictionary — its exported symbols (shared
+  bitmaps) and, with the "retained" bit, its bitmap coding contexts — is **stored** like
+  a code table (it may be global). It needs no open page.
+* **Text regions** (4 intermediate, 6 immediate, 7 immediate lossless; 7.4.3; task 5.6):
+  `decodeTextSegment` (`JBIG2/TextSegment.lean`) with the referred dictionaries and
+  tables in order; an immediate result is placed with `PageState.placeRegion` (8.2 step
+  5a), an intermediate one (4) stored like 36 (5b), for a refinement to refer to.
 * **End of stripe** (50, 7.4.10): `parseEndOfStripe`, `PageState.endOfStripe`.
 * **End of page** (49, 7.4.9): `parseEndOfPage`; the page is finished (`PageState.finish`,
   final height of a striped page of unknown height) and emitted.
@@ -64,10 +76,10 @@ buffers of the embedded organisation.
 * **Profiles** (52, 7.4.12) and **extension** (62, 7.4.14, comments 7.4.15): parsed
   (`parseProfiles`, `parseExtension`: exact lengths; a necessary unknown extension is
   `unsupported`) and otherwise ignored.
-* **Every other type** — symbol dictionary (0), text regions (4, 6, 7), pattern dictionary
-  (16), halftone regions (20, 22, 23), colour palette (54): `Error.unsupported`, stage
+* **Every other type** — pattern dictionary (16), halftone regions (20, 22, 23), colour
+  palette (54): `Error.unsupported`, stage
   `segment`, offset = the segment's header start, `a` = the type code, `b` = the segment
-  number. **These are phase gaps** (the ledger's tasks 5.x, 6.x add them), not decisions: Plan.md §3 rule 5 (the fast decoder
+  number. **These are phase gaps** (the ledger's tasks 6.x add them), not decisions: Plan.md §3 rule 5 (the fast decoder
   accepts exactly what the specification accepts) is about the fast and the spec decoder
   of one stage, and the spec control procedure (8.1) will have the same coverage as this
   one at each phase. (A reserved type cannot reach the pass: `validate` rejects it; it
@@ -77,8 +89,8 @@ buffers of the embedded organisation.
 
 ## The store of retained results (7.2.4, 8.2; `State.store`)
 
-Results that later segments may refer to — intermediate region results (36, 40; later 4,
-20) and code tables (53; later dictionaries) — are kept in a map from **node index** to the
+Results that later segments may refer to — intermediate region results (4, 36, 40; later
+20), code tables (53) and symbol dictionaries (0; later pattern dictionaries) — are kept in a map from **node index** to the
 result and its page number (0 for a global segment), `State.store`:
 
 * A result is stored only when its segment's own retention bit is 1 (7.2.4: "If the retain
@@ -93,11 +105,14 @@ result and its page number (0 for a global segment), `State.store`:
   or global ones (7.3.2, `validate`'s `refPage`). Global results stay until retention
   releases them.
 * **Retained memory** (Plan.md §3 rule 3): the packed bytes of the stored bitmaps are
-  summed (`State.retained`); before a bitmap is stored, the sum with it **and the open
+  summed (`State.retained`); before a result is stored, the sum with it **and the open
   page's buffer** is checked against `Limits.maxRetainedBytes` (`limitExceeded
-  .retainedBytes`, stage `page`, offset = the segment's data start). Code tables are not
-  counted: each is bounded by `Limits.maxHuffmanLines` (its lookup table by 2¹² entries) and
-  their number by `Limits.maxSegments`.
+  .retainedBytes`, stage `page`, offset = the segment's data start). A dictionary counts
+  the packed bytes of its exported symbols and of its retained contexts
+  (`SymbolDictionary.bytes`; a symbol re-exported by a later dictionary is shared but
+  counted again: an over-estimate). Code tables are not counted: each is bounded by
+  `Limits.maxHuffmanLines` (its lookup table by 2¹² entries) and their number by
+  `Limits.maxSegments`.
 
 **One page at a time.** Segments of a page are applied to the page opened by its page
 information segment. T.88 does not forbid interleaving the segments of two pages, but no
@@ -168,12 +183,15 @@ inductive Stored where
   | region (ri : RegionInfo) (b : Bitmap)
   /-- A code table (53): the table (B.2) and its lookup table. -/
   | table (t : Spec.Huffman.Table) (ft : Huffman.FastTable)
+  /-- A symbol dictionary (0): its exported symbols and retained contexts. -/
+  | dict (d : SymbolDictionary)
 
-/-- The packed bytes a stored result counts towards `Limits.maxRetainedBytes` (bitmaps only;
-module doc). -/
+/-- The bytes a stored result counts towards `Limits.maxRetainedBytes` (bitmaps and retained
+contexts; module doc). -/
 def Stored.bytes : Stored → Nat
   | .region _ b => b.data.size
   | .table _ _ => 0
+  | .dict d => d.bytes
 
 /-- The state of the control procedure between two segments: the page currently open (its
 number and page state), the pages emitted so far, the packed bytes of those pages, and the
@@ -277,6 +295,17 @@ def refineReference (st : State) (n : Node) (page : Bitmap) : Except Error Refin
     | _ => .error (Error.malformed .segment n.seg.headerStart n.number
         (n.seg.header.referred.headD 0))
 
+/-- What the referred-to segments of a symbol dictionary or text region node provide, in the
+order of reference (`Referred`): stored dictionaries and code tables. A referred result that
+is not stored, or is a region, is `malformed`, stage `segment`, `a` = the segment's number,
+`b` = the referred number (as `refineReference`). -/
+def referredInputs (st : State) (n : Node) : Except Error (List Referred) :=
+  (n.refs.zip n.seg.header.referred).mapM fun (j, num) =>
+    match st.stored? j with
+    | some (.dict d) => .ok (.dict d)
+    | some (.table _ ft) => .ok (.table ft)
+    | _ => .error (Error.malformed .segment n.seg.headerStart n.number num)
+
 /-- Releases the referred segments of `n` whose retention bit in `n`'s header is 0 (7.2.4),
 unless `deadRefs` (module doc). -/
 def releaseReferred (opt : DecodeOptions) (st : State) (n : Node) : State :=
@@ -327,6 +356,19 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
       pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
     else
       let ps ← ps.placeRegion ri b off (opt.lenientOp || n.refs.isEmpty)
+      pure (.cont { st with cur := some (pageOf n, ps) })
+  | .symbolDict =>
+    let refs ← referredInputs st n
+    let d ← decodeSymbolSegment L r refs
+    pure (.cont (← st.put L i (pageOf n) (.dict d) (keeps opt n) off))
+  | .intermediateText | .immediateText | .immediateLosslessText =>
+    let ps ← openPage st n
+    let refs ← referredInputs st n
+    let (ri, b) ← decodeTextSegment L r refs
+    if n.type == .intermediateText then
+      pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
+    else
+      let ps ← ps.placeRegion ri b off opt.lenientOp
       pure (.cont { st with cur := some (pageOf n, ps) })
   | .tables =>
     let (t, ft, _) ← Huffman.parseCodeTable L r
