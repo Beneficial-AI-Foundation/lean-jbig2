@@ -77,6 +77,31 @@ theorem retentionPairs_bound (h : SegmentHeader) (js : List Nat) (k : Nat) :
       List.length_cons, Nat.succ_mul]
     exact ⟨by rw [bit, eq]; rfl, by omega, by rw [len]⟩
 
+-- An index lookup stops at the requested bit even with spare retention
+-- bits. This sharper estimate pays for the separate release traversal.
+private theorem retentionAt_steps (bs : List Bool) (n : Nat) :
+    (retentionAt bs n).2 ≤ n + 1 := by
+  induction bs generalizing n with
+  | nil => simp [retentionAt]
+  | cons b bs ih =>
+    cases n with
+    | zero => simp [retentionAt]
+    | succ n =>
+      simp only [retentionAt]
+      have := ih n
+      omega
+
+private theorem retentionPairs_steps (h : SegmentHeader) (js : List Nat) (k cap : Nat)
+    (hk : k + js.length ≤ cap) : (retentionPairs h js k).2 ≤ js.length * (cap + 1) := by
+  induction js generalizing k with
+  | nil => simp [retentionPairs]
+  | cons j js ih =>
+    rw [List.length_cons] at hk
+    have bit := retentionAt_steps h.retention (k+1)
+    have rest := ih (k+1) (by omega)
+    simp only [retentionPairs, List.length_cons, Nat.succ_mul]
+    omega
+
 private abbrev Resolved (nodes : Array Node) (s : Segment) :=
   { l : List Nat // ∀ r ∈ l, ∃ hr : r < nodes.size, mayRefer s.header.type nodes[r].type = true }
 
@@ -227,39 +252,64 @@ theorem checkInter_bound (nodes : Array Node) (s : Segment) (u : Std.HashSet Nat
       · cases h; exact Std.HashSet.size_insert_le
     · cases h; omega
 
-private def deadTest (nodes : Array Node) (s : Segment) (tol : Bool)
-    (d : Std.HashSet Nat) (p : Nat × Bool) : Except Violation (Std.HashSet Nat) :=
-  if d.contains p.1 && !tol then
-    .error (viol s .deadReference ((nodes[p.1]?).map Node.number |>.getD 0))
-  else .ok (if p.2 then d else d.insert p.1)
+private def firstDead (d : Std.HashSet Nat) (tol : Bool) :
+    List (Nat × Bool) → Option (Nat × Bool) × Nat
+  | [] => (none, 0)
+  | x :: xs =>
+    if d.contains x.1 && !tol then (some x, 1)
+    else
+      let t := firstDead d tol xs
+      (t.1, 1 + t.2)
 
-/-- Count checks even when the caller tolerates previously discarded references. -/
+private theorem firstDead_bound (d : Std.HashSet Nat) (tol : Bool) (xs : List (Nat × Bool)) :
+    let t := firstDead d tol xs
+    t.1 = xs.find? (fun p => d.contains p.1 && !tol) ∧ t.2 ≤ xs.length ∧
+    (t.1 = none → t.2 = xs.length) := by
+  induction xs with
+  | nil => simp [firstDead]
+  | cons x xs ih =>
+    obtain ⟨eq,le,full⟩ := ih
+    cases h : (d.contains x.1 && !tol) <;>
+      simp only [firstDead,List.find?_cons,h,Bool.false_eq_true,↓reduceIte,List.length_cons]
+    · exact ⟨eq, by omega, fun ok => by have := full ok; omega⟩
+    · exact ⟨trivial,by omega,by intro nope; cases nope⟩
+
+private theorem release_size (xs : List (Nat × Bool)) (d : Std.HashSet Nat) :
+    (xs.foldl releaseIndex d).size ≤ d.size + xs.length := by
+  induction xs generalizing d with
+  | nil => simp
+  | cons x xs ih =>
+    have le : (releaseIndex d x).size ≤ d.size + 1 := by
+      unfold releaseIndex
+      split
+      · omega
+      · exact Std.HashSet.size_insert_le
+    simp only [List.foldl_cons, List.length_cons]
+    exact Nat.le_trans (ih _) (by omega)
+
+/-- Count membership checks against the incoming set. Only a successful
+search traverses the same number of pairs again for the release fold. -/
 def meteredDead (nodes : Array Node) (s : Segment) (tol : Bool) (d : Std.HashSet Nat)
-    (xs : List (Nat × Bool)) := walkChecks (deadTest nodes s tol) d xs
+    (xs : List (Nat × Bool)) : Except Violation (Std.HashSet Nat) × Nat :=
+  let t := firstDead d tol xs
+  match t.1 with
+  | some (j, _) => (.error (viol s .deadReference ((nodes[j]?).map Node.number |>.getD 0)), t.2)
+  | none => (.ok (xs.foldl releaseIndex d), t.2)
 
-/-- A retention test may insert one index, even with duplicates or tolerance. -/
+/-- A successful scan visits every reference and the following fold inserts
+at most one index per pair, including with duplicates or tolerance. -/
 theorem checkDead_bound (nodes : Array Node) (s : Segment) (tol : Bool)
     (d : Std.HashSet Nat) (xs : List (Nat × Bool)) :
     let t := meteredDead nodes s tol d xs
     t.1 = checkDead nodes s tol d xs ∧ t.2 ≤ xs.length ∧
     ∀ v, t.1 = .ok v → v.size ≤ d.size + t.2 := by
-  refine ⟨?_,walk_bound (deadTest nodes s tol) Std.HashSet.size ?_ d xs⟩
-  · unfold meteredDead
-    induction xs generalizing d with
-    | nil => rfl
-    | cons x xs ih =>
-      obtain ⟨j,b⟩ := x
-      rw [walkChecks,checkDead]
-      simp only [deadTest]
-      cases ht : (d.contains j && !tol) <;> simp only [Bool.false_eq_true, ↓reduceIte, ih]
-  · intro a j v h
-    unfold deadTest at h
-    split at h
-    · contradiction
-    · cases h
-      split
-      · omega
-      · exact Std.HashSet.size_insert_le
+  obtain ⟨eq,le,full⟩ := firstDead_bound d tol xs
+  simp only [meteredDead,checkDead,← eq]
+  cases h : (firstDead d tol xs).1 with
+  | none =>
+    simp only [full h]
+    exact ⟨trivial, Nat.le_refl _, fun v hv => by cases hv; exact release_size xs d⟩
+  | some j => exact ⟨rfl, le, fun _ hv => by cases hv⟩
 
 /-! ## Fixed checks and the state transition -/
 
@@ -393,7 +443,8 @@ private def meterChecks (L : Limits) (opt : Options) (nodes : Array Node) (a : A
         | .error e => ⟨.error e,b,k,k,4*n,0⟩
         | .ok dead =>
           let out := (checkPage L a s assoc).map fun _ => (used,dead)
-          ⟨out,b+3,k+2,k,4*n,0⟩
+          -- On success firstDead_bound gives d.2 = n, charging the release fold.
+          ⟨out,b+d.2+3,k+2,k,4*n,0⟩
 
 private theorem inter_bound (nodes : Array Node) (a : Aux) (s : Segment) (refs : List Nat) :
     let i := inter nodes a s refs
@@ -433,14 +484,15 @@ private theorem checks_bound (L : Limits) (opt : Options) (nodes : Array Node)
     (a : Aux) (s : Segment) (refs : List Nat) :
     let t := meterChecks L opt nodes a s refs
     let n := refs.length
-    t.work ≤ 8 + 10*n + n*s.header.retention.length ∧
+    t.work ≤ 8 + 11*n + n*(n+1) ∧
     t.lookups ≤ 2*n + 2 ∧ t.inserts ≤ 2*n ∧ t.cells ≤ 4*n ∧
     ∀ u d, t.out = .ok (u,d) →
       u.size ≤ a.usedInter.size + n ∧ d.size ≤ a.dead.size + n ∧
       checkPage L a s (resolveAssoc s.header) = .ok () := by
   have p := (checkRefPages_bound nodes s (resolveAssoc s.header) refs).2
   obtain ⟨_,i,used⟩ := inter_bound nodes a s refs
-  obtain ⟨_,bits,len⟩ := retentionPairs_bound s.header refs 0
+  have len := (retentionPairs_bound s.header refs 0).2.2
+  have bits := retentionPairs_steps s.header refs 0 refs.length (by simp)
   obtain ⟨_,j,dead⟩ := checkDead_bound nodes s opt.deadRefs a.dead
     (retentionPairs s.header refs 0).1
   rw [len] at j
@@ -558,8 +610,8 @@ theorem step_bound (L : Limits) (opt : Options) (fo : Bool) (nodes : Array Node)
     (a : Aux) (s : Segment) (ha : AuxFits L nodes.size a) (hs : HeaderFits L s.header) :
     StepBound L opt fo nodes a s := by
   have refs := hs.1
-  have bits := hs.2.2
-  have product := Nat.mul_le_mul refs (Nat.le_trans bits (Nat.add_le_add_right refs 8))
+  have product := Nat.mul_le_mul refs (Nat.add_le_add_right refs 1)
+  simp only [Nat.mul_add, Nat.mul_one] at product
   suffices ∀ m, m = meteredStep L opt fo nodes a s →
       m.work ≤ graphStepWork L ∧ m.lookups ≤ 4 + 3 * L.maxReferredSegments ∧
       m.inserts ≤ 4 + 2 * L.maxReferredSegments ∧ m.cells ≤ 5 * L.maxReferredSegments ∧
@@ -572,24 +624,25 @@ theorem step_bound (L : Limits) (opt : Options) (fo : Bool) (nodes : Array Node)
   rintro m rfl
   unfold meteredStep
   cases hc : checkHeader opt fo a s with
-  | error e => simp [graphStepWork] <;> omega
+  | error e => simp [graphStepWork,Nat.mul_add] <;> omega
   | ok u =>
     cases u
     obtain ⟨_,le,ok⟩ := resolveRefs_bound nodes a.byNumber s s.header.referred
     simp only
     cases hr : (meteredResolve nodes a.byNumber s s.header.referred).1 with
-    | error e => simp [graphStepWork] <;> omega
+    | error e => simp [graphStepWork,Nat.mul_add] <;> omega
     | ok v =>
       obtain ⟨l,hl⟩ := v
       have len : l.length = s.header.referred.length := ok _ hr
       obtain ⟨cost,look,ins,cells,good⟩ := checks_bound L opt nodes a s l
       rw [len] at cost look ins cells good
+      rw [Nat.mul_add, Nat.mul_one] at cost
       simp only
       cases he : (meterChecks L opt nodes a s l).out with
-      | error e => simp [graphStepWork] <;> omega
+      | error e => simp [graphStepWork,Nat.mul_add] <;> omega
       | ok v =>
         obtain ⟨u,d⟩ := v
-        simp only [graphStepWork]
+        simp only [graphStepWork,Nat.mul_add]
         refine ⟨by omega,by omega,by omega,by omega,by omega,by simp,?_⟩
         intro n b h
         cases h
