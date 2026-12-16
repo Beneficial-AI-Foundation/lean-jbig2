@@ -81,15 +81,12 @@ effect. Such fields are kept raw, so the round trip needs no extra condition for
   bits, HDEFPIXEL); HCOMBOP 5–7 (undefined operators) → `malformed`. HGX, HGY are signed
   32-bit; HRX, HRY are unsigned 16-bit 8.8 fixed point, kept raw. Left to 6.5: HMMR = 1 ⇒
   HTEMPLATE = 0.
-* Generic region flags (7.4.6.2): bits 5–7 reserved → `malformed`. **EXTTEMPLATE** (bit 4,
-  Amd 2) with MMR = 1 or GBTEMPLATE ≠ 0 → `malformed`: the survey says the extended template
-  is used only with MMR = 0 and GBTEMPLATE = 0, and hayro-jbig2 silently ignores the bit
-  otherwise; rejecting keeps the AT field size unambiguous (`docs/standard.md` §3, open point
-  3). **Extended AT field: 24 bytes** (`GBATX1, GBATY1, …, GBATX12, GBATY12`, 12 signed
-  pairs) as hayro-jbig2 reads it; SerenityOS reports that 7.4.6.3 announces a "32-byte field"
-  but shows 24 bytes (`docs/standard.md` §3, open point 1) — re-check with the text. AT
-  bytes: none if MMR = 1, 24 if EXTTEMPLATE = 1, 8 for GBTEMPLATE = 0, otherwise 2. Left to
-  3.9: MMR = 1 ⇒ GBTEMPLATE = 0 (quoted by SerenityOS, jbig2dec warns) and TPGDON with MMR.
+* Generic region flags (7.4.6.2): bits 5–7 reserved → `malformed`. Keep EXTTEMPLATE
+  (bit 4) exactly as transmitted. Table 2 note e uses it only for arithmetic template 0.
+  The AT field (7.4.6.3) occupies 0 bytes for MMR, 2 for arithmetic templates 1–3,
+  8 for ordinary template 0 or 24 for extended template 0 (twelve signed pairs, Figure 50).
+  See `docs/audit/bitmap.md` for the discrepancy with the printed field size.
+  Nonzero GBTEMPLATE with MMR is still tolerated.
   The 4-byte row count at the end of an unknown-length immediate generic region (7.2.7) is
   task 1.3's / 3.9's business, not part of this header.
 * Generic refinement region flags (7.4.7.2): bits 2–7 reserved → `malformed` (SerenityOS;
@@ -99,9 +96,9 @@ effect. Such fields are kept raw, so the round trip needs no extra condition for
   the table lines are task 4.6's.
 
 Error details: flag errors carry as offset the absolute position of the flags field, `a` =
-the flags value and `b` = 1 reserved bits set, 2 an undefined field value, 5 EXTTEMPLATE
-with MMR = 1 or GBTEMPLATE ≠ 0. A zero pattern size has the offset of that byte, `a` = 0,
-`b` = 6. The colour palette error is `unsupported` at the start of the data, `a` = 54.
+the flags value and `b` = 1 reserved bits set, 2 an undefined field value.
+A zero pattern size has the offset of that byte, `a` = 0, `b` = 6.
+The colour palette error is `unsupported` at the start of the data, `a` = 54.
 Truncation errors are the reader's (`Error.truncated`, offset of the failed read). Every
 error carries the reader's `stage` (the caller chooses `.segment` or the region's stage).
 
@@ -924,14 +921,19 @@ structure GenericFlags where
   template : Nat
   /-- Bit 3, TPGDON. -/
   tpgdon : Bool
-  /-- Bit 4, EXTTEMPLATE (Amd 2): the 12-AT-pixel template; only with MMR = 0, GBTEMPLATE = 0. -/
+  /-- Bit 4, EXTTEMPLATE as transmitted, including when unused. -/
   ext : Bool
   deriving Repr, DecidableEq, Inhabited
 
 namespace GenericFlags
 
-/-- Well-formed generic region flags: EXTTEMPLATE only with MMR = 0 and GBTEMPLATE = 0. -/
-def WF (fl : GenericFlags) : Prop := fl.template < 4 ∧ (fl.ext → fl.mmr = false ∧ fl.template = 0)
+/-- Representable flags. The template occupies two bits. -/
+def WF (fl : GenericFlags) : Prop := fl.template < 4
+
+/-- EXTTEMPLATE selects twelve adaptive pixels only for arithmetic template 0
+(T.88 6.2.2, Table 2 note e). The encoder preserves the raw bit in `encode`. -/
+def effectiveExt (fl : GenericFlags) : Bool :=
+  !fl.mmr && fl.template == 0 && fl.ext
 
 /-- The flags byte (bits 5–7 = 0). -/
 def encode (fl : GenericFlags) : Nat :=
@@ -939,19 +941,17 @@ def encode (fl : GenericFlags) : Nat :=
 
 /-- Number of AT pixels (7.4.6.3): none with MMR, 12 extended, 4 for GBTEMPLATE 0, else 1. -/
 def atCount (fl : GenericFlags) : Nat :=
-  if fl.mmr then 0 else if fl.template = 0 then (if fl.ext then 12 else 4) else 1
+  if fl.mmr then 0 else if fl.effectiveExt then 12 else if fl.template = 0 then 4 else 1
 
 /-- Size in bytes of the generic region data header (region information included). -/
 def headerSize (fl : GenericFlags) : Nat := 18 + 2 * fl.atCount
 
 end GenericFlags
 
-/-- Decodes the generic region flags byte `f` read at absolute `offset`: bits 5–7 must be 0,
-EXTTEMPLATE only with MMR = 0 and GBTEMPLATE = 0. -/
+/-- Decodes the generic region flags byte `f` read at absolute `offset`.
+Bits 5–7 must be zero. Bit 4 is preserved independently of its use. -/
 def decodeGenericFlags (stage : Stage) (offset f : Nat) : Except Error GenericFlags :=
   if f / 32 ≠ 0 then .error (Error.malformed stage offset f 1)
-  else if f / 16 % 2 = 1 ∧ (f % 2 = 1 ∨ f / 2 % 4 ≠ 0) then
-    .error (Error.malformed stage offset f 5)
   else .ok { mmr := f % 2 = 1, template := f / 2 % 4, tpgdon := f / 8 % 2 = 1,
              ext := f / 16 % 2 = 1 }
 
@@ -959,19 +959,13 @@ def decodeGenericFlags (stage : Stage) (offset f : Nat) : Except Error GenericFl
 theorem decodeGenericFlags_encode {fl : GenericFlags} (h : fl.WF) (s : Stage) (o : Nat) :
     decodeGenericFlags s o fl.encode = .ok fl ∧ fl.encode < 32 := by
   obtain ⟨mmr, t, tp, ext⟩ := fl
-  obtain ⟨h1, h2⟩ := h
+  change t < 4 at h
   simp only [GenericFlags.encode] at *
   have := toNat_le_one mmr; have := toNat_le_one tp; have := toNat_le_one ext
   refine ⟨?_, by omega⟩
   unfold decodeGenericFlags
   split
   · omega
-  split
-  · rename_i _ hc
-    cases ext
-    · simp at hc; omega
-    · obtain ⟨hm, ht⟩ := h2 rfl; subst hm; subst ht
-      simp only [Bool.toNat_false, Bool.toNat_true] at hc; omega
   simp only [Except.ok.injEq, GenericFlags.mk.injEq]
   refine ⟨?_, by omega, ?_, ?_⟩
   · exact bool_field (by omega)
@@ -983,19 +977,26 @@ theorem decodeGenericFlags_ok {s : Stage} {o f : Nat} {fl : GenericFlags}
     (h : decodeGenericFlags s o f = .ok fl) : fl.WF ∧ fl.encode = f := by
   unfold decodeGenericFlags at h
   split at h; · cases h
-  split at h; · cases h
-  rename_i n1 n2
   simp only [Except.ok.injEq] at h; subst h
   simp only [GenericFlags.WF]
-  refine ⟨⟨by omega, ?_⟩, ?_⟩
-  · intro he
-    simp only [decide_eq_true_eq] at he
-    refine ⟨?_, by omega⟩
-    simp only [decide_eq_false_iff_not]; omega
+  refine ⟨by omega, ?_⟩
   · simp only [GenericFlags.encode]
     rw [toNat_decide_eq_one (by omega), toNat_decide_eq_one (by omega),
       toNat_decide_eq_one (by omega)]
     omega
+
+/-- For a decoded byte the only active extended forms are 0x10 and 0x18,
+corresponding to the two TPGDON settings. Other accepted forms retain bit 4. -/
+theorem decodeGenericFlags_effective {s : Stage} {o f : Nat} {fl : GenericFlags}
+    (h : decodeGenericFlags s o f = .ok fl) :
+    (fl.ext = true ↔ 16 ≤ f) ∧ (fl.effectiveExt = true ↔ f = 0x10 ∨ f = 0x18) := by
+  unfold decodeGenericFlags at h
+  split at h
+  · cases h
+  cases h
+  simp only [GenericFlags.effectiveExt, Bool.and_eq_true, Bool.not_eq_true',
+    beq_iff_eq, decide_eq_true_eq, decide_eq_false_iff_not]
+  omega
 
 /-- The generic region segment data header (T.88 7.4.6.1–7.4.6.3). -/
 structure GenericRegionHeader where

@@ -137,7 +137,7 @@ def endOfStripeData (row : Nat) : List UInt8 := serialiseEndOfStripe { endRow :=
 `JBIG2.Generic.Params.ofHeader`, without SKIP). -/
 def genericParams (hd : GenericRegionHeader) : Spec.Generic.Params :=
   { width := hd.region.width, height := hd.region.height, gbTemplate := hd.flags.template,
-    ext := hd.flags.ext, tpgdon := hd.flags.tpgdon, atPixels := hd.atPixels }
+    ext := hd.flags.effectiveExt, tpgdon := hd.flags.tpgdon, atPixels := hd.atPixels }
 
 /-- The coded data of a known-length generic region. MMR omits the optional EOFB.
 MQ ends with `FF AC`. -/

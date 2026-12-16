@@ -1,4 +1,7 @@
 import JBIG2.SegmentData
+import JBIG2.File
+import JBIG2Encode.File
+import JBIG2Spec.Decode.Regions
 
 /-!
 # Unit tests: data headers of the coded segment types (task 1.5)
@@ -230,6 +233,42 @@ def runHalftone : IO Nat := do
 
 /-! ## Generic and refinement regions -/
 
+-- Every byte, including reserved combinations. Determine the AT extent
+-- independently of the parser and require byte-exact reserialization.
+private def genericHeaderByte (v : Nat) : Bool :=
+  let mmr := v % 2 == 1
+  let template := v / 2 % 4
+  let active := v == 0x10 || v == 0x18
+  let count := if mmr then 0 else if template != 0 then 1 else if active then 12 else 4
+  let ats := (List.range count).flatMap fun i => [i.toUInt8, 0xFF]
+  let bytes := regionBytes ++ [v.toUInt8] ++ ats
+  match parseGenericRegionHeader (rdr (bytes ++ [0xAA])) with
+  | .error e => v >= 32 && e == Error.malformed .segment 17 v 1
+  | .ok (h, r) =>
+    v < 32 && h.flags == ⟨mmr, template, v / 8 % 2 == 1, v >= 16⟩ &&
+      h.flags.effectiveExt == active && (Generic.Params.ofHeader h).ext == active &&
+      (Encode.File.genericParams h).ext == active && h.atPixels.length == count &&
+      r.pos == bytes.length && unknownAtBytes v == ats.length &&
+      Encode.serGenericRegionHeader h == bytes
+
+-- Flip only the unused bit on real coded data. The writer must change
+-- exactly byte 17. Both decoders must still recover the entire bitmap.
+private def unusedExtPixels (v : Nat) (unknown : Bool) : Bool :=
+  let mmr := v % 2 == 1
+  let t := v / 2 % 4
+  let ri : RegionInfo := ⟨9, 3, 2, 1, .or⟩
+  let flags : GenericFlags := ⟨mmr, t, v / 8 % 2 == 1, false⟩
+  let hdr : GenericRegionHeader := ⟨ri, flags, if mmr then [] else [px (if t == 1 then 3 else 2) (-1)]⟩
+  let src := Spec.Bitmap.ofFn 9 3 fun x y => (x + 2 * y) % 5 < 2
+  let bytes := Encode.File.genericData hdr src unknown
+  let changed := bytes.set 17 v.toUInt8
+  let withExt := { hdr with flags := { flags with ext := true } }
+  let r := rdr changed
+  let fast := (decodeGenericSegment Limits.default r unknown).toOption
+  let spec := (Spec.decodeGenericSegment Limits.default r unknown).toOption
+  Encode.File.genericData withExt src unknown == changed &&
+    fast.map (fun (info, b) => (info, b.toSpec)) == some (ri, src) && spec == some (ri, src)
+
 /-- Generic region headers (7.4.6.1–7.4.6.3). -/
 def runGeneric : IO Nat := do
   let mut f := 0
@@ -260,10 +299,12 @@ def runGeneric : IO Nat := do
   f := f + (← expect "generic extended truncated"
     (err? (parseGenericRegionHeader (rdr (regionBytes ++ [0x10] ++ ext.take 23))) ==
       some (Error.truncated .segment 41 1 0)))
-  for v in [0x11, 0x12, 0x14, 0x16, 0x1F] do
-    f := f + (← expect s!"generic EXTTEMPLATE misuse {v}"
-      (err? (parseGenericRegionHeader (rdr (regionBytes ++ [UInt8.ofNat v] ++ ext))) ==
-        some (Error.malformed .segment 17 v 5)))
+  for v in List.range 256 do
+    f := f + (← expect s!"generic header flag byte {v}" (genericHeaderByte v))
+    if 0x10 < v && v < 0x20 && v != 0x18 then
+      for unknown in [false, true] do
+        f := f + (← expect s!"generic unused bit {v} unknown length {unknown}"
+          (unusedExtPixels v unknown))
   for v in [0x20, 0x40, 0x80, 0xE0] do
     f := f + (← expect s!"generic reserved {v}"
       (err? (parseGenericRegionHeader (rdr (regionBytes ++ [UInt8.ofNat v] ++ at8))) ==
@@ -353,7 +394,7 @@ def runExhaustive : IO Nat := do
     match decodeHalftoneFlags .segment 0 v with
     | .ok fl => if fl.encode ≠ v ∨ v / 16 % 8 ≥ 5 then bad := bad + 1
     | .error _ => if v / 16 % 8 < 5 then bad := bad + 1
-    let rejG := v / 32 ≠ 0 ∨ (v / 16 % 2 = 1 ∧ (v % 2 = 1 ∨ v / 2 % 4 ≠ 0))
+    let rejG := v / 32 ≠ 0
     match decodeGenericFlags .segment 0 v with
     | .ok fl => if rejG ∨ fl.encode ≠ v then bad := bad + 1
     | .error _ => if !rejG then bad := bad + 1
