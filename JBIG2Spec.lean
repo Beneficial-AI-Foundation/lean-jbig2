@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Export
+import JBIG2Spec.Resources.TextStep
 import JBIG2Spec.Resources.Graph
 import JBIG2Spec.Resources.Merge
 import JBIG2Spec.Resources.Sort

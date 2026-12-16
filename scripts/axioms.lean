@@ -1859,3 +1859,20 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.validate_bound
 #print axioms JBIG2.Resources.parseFile_graph
 #print axioms JBIG2.Resources.parseEmbedded_graph
+
+-- Wave 76
+#print axioms JBIG2.Resources.export_pushRange
+#print axioms JBIG2.Resources.exportLoop_bound
+#print axioms JBIG2.Resources.export_select
+#print axioms JBIG2.Resources.exportFinish_bound
+#print axioms JBIG2.Resources.exportFinish_shape
+#print axioms JBIG2.Resources.exports_bound
+#print axioms JBIG2.Resources.decode_after_height
+#print axioms JBIG2.Resources.ExportShape.retained
+#print axioms JBIG2.Resources.exports_limits
+#print axioms JBIG2.Resources.TextContract.value
+#print axioms JBIG2.Resources.meterInstanceBitmap_eq
+#print axioms JBIG2.Resources.TextContract.instanceBitmap
+#print axioms JBIG2.Resources.text_place
+#print axioms JBIG2.Resources.meterInstanceStep_eq
+#print axioms JBIG2.Resources.TextContract.instanceStep
