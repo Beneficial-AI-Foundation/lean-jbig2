@@ -9,7 +9,7 @@ them on purpose, and the test suite checks the exact refusal (`Tests/AnnexH.lean
 Support for this draft encoding is unplanned unless a human explicitly requests it.
 
 Clause numbers are those of T.88 (08/2018), as quoted by SerenityOS (`docs/standard.md` §1).
-The 2018 text is now available. Pending audit, the analysis below relies on those quotations
+The 2018 text is now available. The analysis in §1 relies on those quotations
 (tags [S], [J], [H] of `docs/standard.md` §1.2).
 
 ## 1. `042_13.jb2` and `042_14.jb2`: one-instance refinement coded as a text region
@@ -194,3 +194,31 @@ without assuming a particular cause for every Poppler difference.
 | `issue20439` | long reference count | different | match |
 | `Jbig2_042_03` | MMR | match | different |
 | `Jbig2_042_24` | page refinement | match | different |
+
+## 3. Annex K conformance data (T.88 08/2018, Table K.1)
+
+The strict suite in `Tests/AnnexK.lean` checks all ten supplied streams. It
+counts only TT9 and TT10 as matching their reconstructed pages. It checks the
+complete error for each of the other eight streams, including the byte offset
+and both diagnostic fields. Offsets below start at zero.
+
+| Stream | Strict result | Evidence |
+|---|---|---|
+| TT1 | Truncated text at 179 | Two changed bytes alter the symbol ID table. The fourth ID exhausts the segment before the fifth instance. |
+| TT2 | Truncated MMR at 68 | The declared collective bitmap has only one byte, too few for the first run. |
+| TT3, TT4, TT7 | Malformed symbol dictionary at 91 | Export runs leave the symbol index at zero. |
+| TT5 | Malformed symbol dictionary at 86 | Same export failure in the first dictionary. |
+| TT6 | Malformed symbol dictionary at 85 | Same export failure. |
+| TT8 | Unsupported colour at page flags byte 40 | Its 38×8 reference is a 24-bit RGB BMP. Colour is outside Plan §1. |
+| TT9, TT10 | One page each | Dimensions and all visible pixels match the reconstructed BMPs. |
+
+The [Annex H audit](annex-h-audit.md) traces TT1 and compares the printed H.1
+stream against both the figures and all three TT1 BMPs. The suite repeats the
+BMP comparisons using the separate `jbig2dec/annex-h.jbig2` input. These three
+page matches belong to H.1 alone.
+
+The [TT2–TT7 audit](annex-k-audit.md) reproduces the first dictionary failures
+and independent reference defects. In TT3–TT7 the implementation reaches its
+export run budget before the negative run found by the audit. Section 6.5.10
+specifies no such budget. Whether it excludes otherwise valid inputs with many
+empty runs remains a separate question.
