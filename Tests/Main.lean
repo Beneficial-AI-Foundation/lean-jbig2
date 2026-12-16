@@ -16,6 +16,7 @@ import Tests.Huffman
 import Tests.Mmr
 import Tests.Refine
 import Tests.Page
+import Tests.Decode
 import Tests.MQ
 import Tests.IntCode
 
@@ -55,7 +56,8 @@ def suites : List Suite :=
     { name := "huffman", run := JBIG2.Tests.Huffman.run },
     { name := "mmr", run := JBIG2.Tests.Mmr.run },
     { name := "refine", run := JBIG2.Tests.Refine.run },
-    { name := "page", run := JBIG2.Tests.Page.run } ]
+    { name := "page", run := JBIG2.Tests.Page.run },
+    { name := "decode", run := JBIG2.Tests.Decode.run } ]
 
 end JBIG2.Tests
 
