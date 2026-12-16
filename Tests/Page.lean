@@ -375,7 +375,13 @@ def runCorpus : IO Nat := do
   let mut nDecoded := 0
   let mut nCompared := 0
   let mut nMatch := 0
-  let mut haveTool := true
+  -- Probe the tool once: a missing command may "run" with a nonzero exit code instead of
+  -- throwing (seen on the CI runners), which must not count as jbig2dec failing a stream.
+  let probe ← (some <$> IO.Process.output { cmd := "jbig2dec", args := #["--version"] })
+    <|> pure none
+  let mut haveTool := match probe with
+    | some o => o.exitCode == 0
+    | none => false
   for g in ["jbig2dec", "artifex-tests", "serenity", "hayro-jbig2"] do
     let dir := root / g
     if !(← dir.pathExists) then continue
