@@ -823,3 +823,14 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.RefineEquiv.contextCount_toSpec
 #print axioms JBIG2.Spec.RefineEquiv.c8_decodeRegion
 #print axioms JBIG2.Spec.RefineEquiv.c8_decodeRegion_complete
+
+-- wave 19: JBIG2Spec/Text.lean
+#print axioms JBIG2.Spec.Text.instanceBitmap_id_lt
+#print axioms JBIG2.Spec.Text.instanceBitmap_noRefine
+#print axioms JBIG2.Spec.Text.instanceStep_spec
+#print axioms JBIG2.Spec.Text.startStrip_spec
+#print axioms JBIG2.Spec.Text.stripLoop_spec
+#print axioms JBIG2.Spec.Text.decodeLoop_spec
+#print axioms JBIG2.Spec.Text.decode_dims
+#print axioms JBIG2.Spec.Text.decodeArith_dims
+#print axioms JBIG2.Spec.Text.decodeHuffman_dims
