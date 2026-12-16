@@ -1,13 +1,14 @@
 # File organizations and PDF embedding
 
-**Open valid-input defect.** Embedded storage order changes pixels and
-reference lifetimes. I reproduced both failures through the production and
-specification entry points. Even sorting each PDF stream separately would
-leave a valid two-stream case broken. Tasks 8.6o1–3 need a common logical
-order before graph validation. A separate file declaration check (8.6r2)
-concerns malformed input.
+**Embedded ordering fixed and verified.** Both public decoders now
+apply one segment-number order across the globals and image buffers before
+graph validation. The shuffled painting, late dictionary and interleaved
+release cases pass in both modes. The separate file declaration check
+(8.6r2) concerns malformed input.
 
-Checked revision `867d1fc2815db4144bca254d060df0084456815a`, 2026-12-16.
+The original review covered revision `867d1fc2815db4144bca254d060df0084456815a`.
+The ordering fix is `a1151e5`. I repeated the replays and inventory and ran
+the [PDF differential](#pdf-corpus-results) at `3dde116` on 2026-12-16.
 I checked [the verified documents](../standard.md#11-verified-downloads)
 using `.lake/references/t88.txt`, the PDF diagrams for Figures D.1 and D.2
 and the text and layout of PDF 32000-1:2008. The SHA-256 digests matched
@@ -20,15 +21,16 @@ marker suggestions are advisory. PDF imposes additional restrictions.
 
 The parser is in [File.lean](../../JBIG2/File.lean), the graph checks in
 [Structure.lean](../../JBIG2/Structure.lean) and the drawing order in
-[Decode.lean](../../JBIG2/Decode.lean). Existing tests cited here were
-reviewed as source. The replay and inventory below are new audit runs.
+[Decode.lean](../../JBIG2/Decode.lean). The
+[ordering helper](../../JBIG2/EmbeddedOrder.lean) preserves the physical
+segment descriptors.
 
 | Clause and page | Requirement and implementation | Evidence and disposition |
 |---|---|---|
 | 7.1 p. 48, D.1 p. 105, Fig D.1 | Sequential files alternate byte-aligned segment headers and their data. Segment numbers increase, gaps allowed. | Matches `parseFile`, `readOrganised`, `seqLoop`, `readSegment`, `checkHeader`. [Tests/File.runOrganisations](../../Tests/File.lean) and [Tests/Structure.runRules](../../Tests/Structure.lean). EOF is optional here under 7.4.11 p. 80. |
 | 7.1 p. 48, D.2 pp. 105–106, Fig D.2 | Random-access files place all headers through EOF first, then data in matching order. Same increasing numbers. | `headerLoop` and `dataLoop` preserve offsets and order. **Gap** at physical end without mandatory EOF. The zero-page example below succeeds. See [syntax audit](syntax.md) and 8.6o4. Both organizations reject bytes after EOF during validation. |
 | 7.2.7 p. 51, 7.4.6.4 p. 75 | `dataLengthAt` uses the declared extent or scans an unknown-length type 38, skipping AT pairs first. It counts the delimiter and four-byte row count. | `readData_spec`, `parseFile_fits`, `parseFile_count`, `dataReader_ok`, `runUnknownLength` and `runMmrDelimiter`. The MMR reader now excludes the separate delimiter and requires EOFB. See [MMR audit](mmr.md) and [page audit](page.md). |
-| D.3 p. 106, 7.1 p. 48 | Each embedded segment is contiguous header then data. Carrier order and intervening carrier bytes do not define precedence. | `parseEmbedded` consumes extracted segment bytes without a standalone header. The caller removes carrier data. `parseEmbedded_spec` bounds both sources and their combined segment count. **Mismatch** in logical order below. |
+| D.3 p. 106, 7.1 p. 48 | Each embedded segment is contiguous header then data. Carrier order and intervening carrier bytes do not define precedence. | `parseEmbedded` consumes extracted segment bytes without a standalone header. The caller removes carrier data. `parseEmbedded_spec` bounds both sources and their combined segment count. `orderEmbedded_spec` preserves both bounds after sorting. |
 | D.4.1–3 pp. 106–107, 5.4.2–4 p. 12 | `parseFileHeader` checks `97 4A 42 32 0D 0A 1A 0A`. Flag bit 0 selects random (0) or sequential (1). Bit 1 omits the big-endian page count when set. Header length 13 or 9 bytes. | Matches `FileHeader.flags`, `encodedSize`, `parseFileHeader_spec` and [parseFileHeader_serialise](../../JBIG2Spec/SegmentRoundTrip.lean). `readPageCount` checks limits. `validateV` compares any count with page-information nodes, subject to the page association gap in [page.md](page.md). |
 | D.4.2 pp. 106–107 | Bit 2 declares availability of 12-AT generic regions. Bit 3 must be set for coloured regions. Bits 4–7 must be zero. | `runHeader` checks the individual fields. Reserved bits give malformed at byte 8. Bit 3 alone gives unsupported there, even without colour payload. This is a conservative scope restriction. Bit 2 is stored without checking its implication. |
 
@@ -68,23 +70,20 @@ concern those successful encodings.
 
 | Clause and printed page | Requirement and implementation | Evidence and disposition |
 |---|---|---|
-| T.88 7.1 p. 48, 7.2.4–5 pp. 49–51, 7.3.2 p. 54, 8.2 pp. 83–85, D.3 p. 106 | Numerical precedence governs references, release and page composition. Physical storage may be shuffled. | `parseEmbedded` appends globals then main. `resolveRefs`, `checkDead`, `checkPage` and `Control.walkWith` use encounter order. [C11](../../JBIG2Spec/C11.lean) preserves the same behavior through [both pipelines](../../JBIG2Spec/Decode/Pipeline.lean). Replay confirms a wrong pixel, a false missing-page error and a premature release. |
+| T.88 7.1 p. 48, 7.2.4–5 pp. 49–51, 7.3.2 p. 54, 8.2 pp. 83–85, D.3 p. 106 | Numerical precedence governs references, release and page composition. Physical storage may be shuffled. | `parseEmbedded` reads globals then main. Both [production](../../JBIG2/Decode.lean) and [specification](../../JBIG2Spec/Decode/Pipeline.lean) pass `pf.orderEmbedded` to validation. `resolveRefs`, `checkDead`, `checkPage` and the page walk therefore use numerical precedence. [C11](../../JBIG2Spec/C11.lean) covers both errors and pages. |
 | PDF 7.4.7 pp. 31–34, Table 12 | JBIG2Decode is for monochrome image XObjects, never inline images. Use D.3 without carrier markers, standalone header, EOP or EOF. | [API example](../api.md) takes bytes after preceding filters. Host parsing, XObject checks and removal of carrier data belong to the consumer. No magic header detection or conversion. Both modes tolerate EOP and EOF, contrary to the PDF producer restriction. [Tests/Api.embeddedChecks](../../Tests/Api.lean) includes these and a rejected standalone header. |
-| PDF 7.4.7 p. 32, Examples 1–2 pp. 33–34 | All page-zero segments go in a separate globals stream even for a single consumer. Multiple images may share it. The image holds the represented page. Association 1 is recommended. | `decodeEmbeddedWith` takes optional globals. `checkHeader` rejects page-associated globals, but accepts globals in main. A sole page numbered 2 works. `embeddedPage` rejects no page or multiple pages by default. Lenient selects the first for multiple pages. Explicit selection requires that page. See replay and [PDF corpus decisions](../deviations-from-spec.md#2-embedded-pdf-streams-task-74-2026-12-16). |
+| PDF 7.4.7 p. 32, Examples 1–2 pp. 33–34 | All page-zero segments go in a separate globals stream even for a single consumer. Multiple images may share it. The image holds the represented page. Association 1 is recommended. | `decodeEmbeddedWith` takes optional globals. `checkHeader` rejects page-associated globals, but accepts globals in main. A sole page numbered 2 works. `embeddedPage` rejects no page or multiple pages by default. Lenient selects the page with the lowest page information segment number. Explicit selection requires that page. See replay and [PDF corpus decisions](../deviations-from-spec.md#2-embedded-pdf-streams-task-74-2026-12-16). |
 | PDF 8.9.3–4 pp. 204–205, 8.9.5.1 Table 89 pp. 206–207 | One bit per sample, MSB first, top row first, byte-aligned rows, ignore padding. Dimensions come from the image dictionary. | [Page.rows, stride and checkDims](../../JBIG2/Image.lean) zero padding and use the actual bitmap size. `checkDims_ok_iff` covers the separate consumer check. Width and height mismatch diagnostics use `b = 4` and `5`. Apply limits before decoding. [Tests/Pdf.classify](../../Tests/Pdf.lean) compares dimensions. |
 | PDF 8.6.4.2 p. 143, 8.9.5.2 pp. 209–211, Table 90, 8.9.6.2 pp. 213–214 | DeviceGray 0 is black. Default Decode is [0 1]. Stencil 0 paints by default and [1 0] reverses it. | `Page.toPdfSamples` inverts visible JBIG2 bits for the default, preserves them for [1 0], and clears padding. Zero bits in its result paint a stencil. `layoutChecks` and the one-pixel replay cover packing. Filter inversion follows reader practice. Section 7.4.7 does not explicitly specify polarity. The helper covers these two Decode arrays, without performing PDF rendering. |
 
-Documentation follow-up for integration: [standard.md §6](../standard.md#6-pdf-embedding-iso-32000-747-the-jbig2decode-filter)
-understates the separate-stream requirement. The comment in
-`JBIG2/Structure.lean` discusses the recommendation to remove EOP and EOF
-but misses the preceding prohibition. The [API](../api.md) describes what
-is accepted. Distinguish the PDF producer constraints from decoder tolerances
-and update the order description after 8.6o3. ISO 32000-2 was not reviewed.
+[PDF embedding](../standard.md#6-pdf-embedding-iso-32000-747-the-jbig2decode-filter)
+and the [consumer API](../api.md) distinguish the required stream layout
+from decoder tolerances. ISO 32000-2 was not reviewed.
 
 ## Replays
 
-I ran the following Lean scratch code via Lean MCP. Reproduce from the
-built checkout with `lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false --stdin`.
+Run the following in the built checkout with
+`lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false --stdin`.
 For `runs62` the outer pair is strict then lenient. Each inner pair is
 production then specification, summarized as width, height and black pixel
 count or the error. `file62` gives visible rows from both file decoders.
@@ -136,9 +135,9 @@ def end62 := seg62 2 49 1 [] ++ seg62 3 51 0 []
 ```
 
 * The [90-byte example](syntax.md#embedded-order-counterexample) returns
-  `(1, 1, 0)` in logical order and `(1, 1, 1)` in reversed painting order in
-  both modes. XNOR with white then AND with white yields white. Reversing
-  these operations yields black. Both stored arrangements require white.
+  `(1, 1, 0)` for both storage orders, in both modes and both decoders.
+  XNOR with white then AND with white yields white. Before the fix the
+  swapped stream gave black, `(1, 1, 1)`.
 * With an active extended template, flags 01 and 05 hex both produce one
   black pixel in both presets. Embedded without the file header also works.
   The random-access zero-page header with no EOF returns an empty array.
@@ -184,33 +183,34 @@ def retained62 := m62.set 35 0x22
   | .error e => [reprStr e]
 ```
 
-The main stream has 72 bytes and globals 61. The published split decodes to
-`(52, 66, 234)`. Swapping the page-information and text segments causes
-both modes to report malformed at segmentGraph offset 0, `a = 2, b = 1`.
-Concatenating globals onto the front of main succeeds despite Table 12.
-Omitting them fails at main offset 30, `a = 2, b = 0`.
+The main stream has 72 bytes and globals 61. Both modes and both decoders
+return `(52, 66, 234)` for the published split, for the swapped page information
+and text segments, and for the out-of-contract concatenation of globals and
+main. Omitting globals fails at main offset 30 with `malformed` at
+`segmentGraph`, `a = 2, b = 0`.
 
 The modified text header retains dictionary 0. Global comment 3 refers to
 that dictionary and clears its retention bit (7.4.15.1 p. 81). The logical
 sequence is dictionary 0, page information 1, text 2, comment 3. With globals
-`[0,3]` and main `[1,2]` both streams are individually ordered. Strict mode
-still rejects text 2 at main offset 30 with `a = 2, b = 0` because it processed
-the release first. Lenient mode tolerates dead references and recovers
-`(52, 66, 234)`. With globals `[3,0]` both fail at globals offset 0 with
-`a = 3, b = 0`. Both accept the logical concatenation. The standalone
-sequential control also returns `(52, 66, 234)`.
+`[0,3]` and main `[1,2]` each buffer is already sorted. Processing all globals
+first formerly released the dictionary too early, so strict decoding failed
+at main offset 30. With globals `[3,0]` both modes formerly failed at globals
+offset 0. Now both splits and the logical concatenation give `(52, 66, 234)`
+through both APIs and presets. The standalone sequential control agrees.
 
-Apply one logical ordering to the parsed embedded segments, preserving
-source tags and all offsets. Keep duplicate detection and reference-list
-order, and keep standalone out-of-order rejection. Physical parsing and
-syntax errors still belong to the original buffers.
+[Tests/EmbeddedOrder](../../Tests/EmbeddedOrder.lean) uses a generated black
+symbol to test this release pattern without requiring the PDF. It also
+checks a genuine release before text, physical source ranges and duplicate
+numbers. A duplicate after the shuffled 90-byte example fails at offset 90
+with `malformed` at `segmentGraph`, `a = 1, b = 1`. Stable ordering preserves
+the second occurrence's location.
 
 ## Fixture inventory
 
 This read-only `python3 -I` check counts images, not unique globals streams.
 It scans extents and fields only. The unknown-length branch is specific to
-the observed ordinary arithmetic template 0 fixture. No renderer or corpus
-suite was run for this inventory.
+the observed ordinary arithmetic template 0 fixture. The separate differential
+below runs the decoders.
 
 ```python
 from pathlib import Path
@@ -273,20 +273,60 @@ for p in sorted(files):
 
 Of 160 images, 11 supplied globals. Excluding `jbig2_file_header` (standalone
 signature) and `bug_867501` (incomplete extent), 158 scanned. Five had EOP
-and one EOF. None had a page association other than 1 in the page data or
-a nonzero association in globals. The main-stream global counter excludes
-EOF. Exactly two globals-plus-main sequences changed order under sorting.
+and one EOF. Every page-associated segment used page 1. Every segment in a
+globals buffer used page 0. No main stream contained a page-zero segment
+other than EOF. Exactly two globals-plus-main sequences changed order under
+sorting.
 
 | Image | Globals numbers | Main numbers |
 |---|---|---|
 | pdf.js `bitmap-p32-eof/obj6.jb2e` | 2 | 0, 1, 3, 4 |
 | Serenity `jbig2-globals/obj6.jb2e` | 1 | 0, 2, 3 |
 
-Check both images after the ordering fix. This inventory makes no assertion
-that reordering changes their pixels.
-
 All ten Annex K files use file flags 01 hex. TT7 alone has an active
 extended generic segment (number 3, generic flags 10 hex at byte 161).
 The three hayro `generic_template0_ext*` files all set file flags 05 hex
 and generic flags 10, 10 and 18 hex at byte 71. The published TT7 anomaly
 therefore has a contrasting set of correctly declared files.
+
+## PDF corpus results
+
+I ran `JBIG2_CORPUS=1 lake exe tests` with [Tests/Pdf](../../Tests/Pdf.lean),
+jbig2dec 0.20 and Poppler pdfimages 25.03.0. The suite pairs globals by
+the JSON sidecar, checks the dimensions and retries leniently only on strict
+failure. The [recorded deviations](../deviations-from-spec.md#2-embedded-pdf-streams-task-74-2026-12-16)
+describe the known cases. All 32 suites passed, including `embedded-order`.
+
+| PDF differential class | Images |
+|---|---:|
+| Identical to jbig2dec and Poppler | 115 |
+| Identical to jbig2dec only | 12 |
+| Recorded deviations meeting their expectations | 31 |
+| Lenient only | 2 |
+| Unchecked or unexplained | 0 |
+| Total | 160 |
+
+[Tests/Api](../../Tests/Api.lean) counted 154 strict successes, two lenient
+recoveries and four refusals. Of 156 decoded pages, 155 matched the sidecar
+dimensions. The exception was `bug_674771` (3562 × 851 instead of 400 × 400).
+The comparison with jbig2dec agreed directly on 134 images, including mutual
+failures. The other 26 matched jbig2dec on equivalent streams. Independently
+of the classes above, Poppler matched our raster on 135 images, differed on
+23 (including cases where only Poppler returned a page) and failed on two.
+
+Both reordered images above produced **399 × 400** pixels and 20,000 bytes
+of `Page.rows` under strict and lenient decoding. Each raster matched the pixels in
+`jbig2dec -e -t pbm` byte for byte. The SHA-1 of each packed raster was
+`93611aabe6558d1041cc78656b740f1d1c3b62ed`. Both reference tools returned
+that hash. For the Serenity image, jbig2dec warned about a possible terminating
+marker and Poppler reported segment handlers reading too many bytes.
+Both still returned the matching page. To reproduce the reference checks, run
+
+```sh
+for dir in pdf.js/test/pdfs/bitmap-p32-eof serenity/Tests/LibPDF/jbig2-globals
+do
+  path=corpus/files/pdf_jbig2/extracted/$dir
+  python3 -I scripts/decode-ref.py --oracle jbig2dec --oracle poppler --hash \
+    -e "$path/obj6.jb2e" --globals "$path/obj3.globals"
+done
+```
