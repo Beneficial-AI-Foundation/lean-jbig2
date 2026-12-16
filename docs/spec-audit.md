@@ -1,6 +1,6 @@
 # T.88 (08/2018) specification audit
 
-**Audit pending.** Task 8.0 obtained and verified the 2018 text on 2026-12-16. Task 8.6a checks the Lean specification
+**Audit in progress.** Task 8.0 obtained and verified the 2018 text on 2026-12-16. Task 8.6a checks the Lean specification
 against that text before M8. Passing differential tests and proving equivalence between
 two Lean programs provide separate evidence.
 
@@ -12,6 +12,11 @@ The script also accepts a path to the ZIP or PDF. It verifies the PDF against th
 and writes `docs/ITU-T_T_88__08_2018.pdf`. Record the observed digest, size, title page,
 edition and source terms in [standard.md](standard.md). The MIT license covers project
 code and documentation. The ITU document retains its own terms.
+
+## Evidence by procedure
+
+- [Arithmetic coding, Annexes E and G, and the complete H.2 trace](audit/mq.md)
+- [Annex H.1 pages](annex-h-audit.md) and [Annex K streams](annex-k-audit.md)
 
 ## Review checklist
 

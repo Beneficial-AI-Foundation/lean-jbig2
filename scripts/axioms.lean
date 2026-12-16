@@ -1490,3 +1490,13 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Encode.RoundTrip.generic_step
 #print axioms JBIG2.Encode.RoundTrip.generic_walk
 #print axioms JBIG2.Encode.RoundTrip.symbols_walk
+
+-- Wave 54
+#print axioms JBIG2.Encode.RoundTrip.walk_only
+#print axioms JBIG2.Encode.RoundTrip.decodeStructure_only
+#print axioms JBIG2.Encode.RoundTrip.embeddedPage_singleton
+#print axioms JBIG2.Encode.RoundTrip.orderPages_singleton
+#print axioms JBIG2.Encode.RoundTrip.orderPages_packed_singleton
+#print axioms JBIG2.Encode.RoundTrip.step_writer
+#print axioms JBIG2.Encode.RoundTrip.step_noRefs
+#print axioms JBIG2.Encode.RoundTrip.loop_cons

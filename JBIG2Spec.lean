@@ -1,3 +1,5 @@
+import JBIG2Spec.RoundTrip.Selection
+import JBIG2Spec.RoundTrip.Step
 import JBIG2Spec.RoundTrip.Builder
 import JBIG2Spec.RoundTrip.WalkGeneric
 import JBIG2Spec.RoundTrip.WalkSymbols

@@ -222,3 +222,12 @@ and independent reference defects. In TT3–TT7 the implementation reaches its
 export run budget before the negative run found by the audit. Section 6.5.10
 specifies no such budget. Whether it excludes otherwise valid inputs with many
 empty runs remains a separate question.
+
+## 4. End of a known-length arithmetic slice
+
+Both modes supply virtual FF bytes at the end of the slice. Decoding can
+therefore succeed on truncated arithmetic data. A successful result does
+not certify the presence of the FF AC marker. The reader resumes at the
+declared boundary. T.88 E.3.6 leaves error recovery unspecified. For an
+unknown-length arithmetic generic region the file parser must locate a real
+delimiter before the four-byte row count. See the [arithmetic audit](audit/mq.md).
