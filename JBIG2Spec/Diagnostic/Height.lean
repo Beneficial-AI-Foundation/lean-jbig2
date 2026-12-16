@@ -11,7 +11,8 @@ Every error preserves its offset and numeric fields under source simulation.
 
 namespace JBIG2.Spec.Diagnostic.Dict
 
-open JBIG2.Spec.SymbolDict (Params Loop Result nextHeight selectExported exportRunLimit)
+open JBIG2.Spec.SymbolDict (Params Loop Result nextHeight selectExported
+  emptyClassLimit heightClassFuel exportRunLimit)
 open SymbolDictEquiv (LoopRel loopRel_addClass sizesWork classWork_eq flagIdx
   flagIdx_append flagIdx_replicate pushRange_toList selectExported_flagIdx newSymbols_toSpec)
 
@@ -24,7 +25,9 @@ def heightLoop (limits : Option Limits) (sp : Params) (src : Source τ) :
     Nat → Nat → Nat → Loop → τ → Except Error (Loop × τ)
   | 0, _, _, st, s =>
     if sp.numNewSyms ≤ st.sizes.length then .ok (st, s)
-    else .error (Error.malformed .symbolDict (src.offset s) st.sizes.length 6)
+    else
+      let bound := heightClassFuel sp.numNewSyms
+      .error (Error.limitExceeded .work .symbolDict (src.offset s) (bound + 1) bound)
   | fuel + 1, empties, work, st, s => do
     if sp.numNewSyms ≤ st.sizes.length then return (st, s)
     let (dh, s) ← src.value .iadh s
@@ -38,7 +41,9 @@ def heightLoop (limits : Option Limits) (sp : Params) (src : Source τ) :
       let st := st.addClass h ws bms
       if ws.length = 0 then
         match empties with
-        | 0 => throw (Error.malformed .symbolDict (src.offset s) 0 7)
+        | 0 =>
+          let bound := emptyClassLimit sp.numNewSyms
+          throw (Error.limitExceeded .work .symbolDict (src.offset s) (bound + 1) bound)
         | e + 1 => heightLoop limits sp src fuel e work st s
       else heightLoop limits sp src fuel empties work st s
 
@@ -65,11 +70,12 @@ def finish (sp : Params) (st : Loop) (flags : List Bool) (offset : Nat) : Except
   else .error (Error.malformed .symbolDict offset exported.length 10)
 
 /-- The full dictionary procedure over an arithmetic or Huffman diagnostic source.
-The budgets count at most one empty class per new symbol and allow alternating
-zero-length runs up to the structural work limit `exportRunLimit`. -/
+Empty height classes and alternating export runs have separate structural
+work limits `emptyClassLimit` and `exportRunLimit`. -/
 def decode (limits : Option Limits) (sp : Params) (src : Source τ) (s : τ) :
     Except Error (Result × τ) := do
-  let (st, s) ← heightLoop limits sp src (2 * sp.numNewSyms + 1) sp.numNewSyms 0 ⟨[], [], 0⟩ s
+  let (st, s) ← heightLoop limits sp src (heightClassFuel sp.numNewSyms) (emptyClassLimit sp.numNewSyms) 0
+    ⟨[], [], 0⟩ s
   let (flags, s) ← exportLoop src sp.total (exportRunLimit sp.total) 0 false [] s
   let res ← finish sp st flags (src.offset s)
   pure (res, s)
@@ -195,7 +201,7 @@ theorem decode_sim (hs : SourceSim p fs ss R)
       (JBIG2.SymbolDict.decode p fs a) (decode p.limits p.toSpec ss b) := by
   unfold JBIG2.SymbolDict.decode decode
   rw [show p.toSpec.numNewSyms = p.numNewSyms from rfl, JBIG2.SymbolDict.Params.total_toSpec]
-  have hh := heightLoop_sim hs (2 * p.numNewSyms + 1) p.numNewSyms 0
+  have hh := heightLoop_sim hs (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms) 0
     ⟨p.inputSymbols, #[], 0⟩ ⟨[], [], 0⟩ ⟨by simp [JBIG2.SymbolDict.Params.toSpec], rfl, rfl⟩ hr
   rcases step hh with ⟨e, x, y⟩ | ⟨⟨st, a₁⟩, ⟨sst, b₁⟩, x, y, hst, h₁⟩
   · rw [x, y]; rfl

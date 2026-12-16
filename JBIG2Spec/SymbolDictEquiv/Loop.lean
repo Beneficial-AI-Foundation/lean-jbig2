@@ -89,7 +89,8 @@ def heightLoop (limits : Option Limits) (sp : Params) (src : Source τ) :
 /-- Checked 6.5.5 with the original export and selection procedures. -/
 def decode (limits : Option Limits) (sp : Params) (src : Source τ) (s : τ) :
     Option (Result × τ) :=
-  match heightLoop limits sp src (2 * sp.numNewSyms + 1) sp.numNewSyms 0 ⟨[], [], 0⟩ s with
+  match heightLoop limits sp src (heightClassFuel sp.numNewSyms) (emptyClassLimit sp.numNewSyms) 0
+    ⟨[], [], 0⟩ s with
   | none => none
   | some (st, s) =>
     match exportLoop src sp.total (exportRunLimit sp.total) 0 false [] s with
@@ -295,7 +296,7 @@ theorem decode_sim (hs : Symbol.SourceSim p fs ss R)
       (JBIG2.SymbolDict.decode p fs a) (decode p.limits p.toSpec ss b) := by
   unfold JBIG2.SymbolDict.decode decode
   rw [show p.toSpec.numNewSyms = p.numNewSyms from rfl, JBIG2.SymbolDict.Params.total_toSpec]
-  have hh := heightLoop_sim hs hc (2 * p.numNewSyms + 1) p.numNewSyms 0
+  have hh := heightLoop_sim hs hc (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms) 0
     ⟨p.inputSymbols, #[], 0⟩ ⟨[], [], 0⟩ ⟨by simp [JBIG2.SymbolDict.Params.toSpec], rfl, rfl⟩ hr
   rcases step hh with ⟨e, x, y⟩ | ⟨⟨st, a₁⟩, ⟨sst, b₁⟩, x, y, hst, h₁⟩
   · rw [x, y]; trivial

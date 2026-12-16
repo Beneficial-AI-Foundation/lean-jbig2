@@ -56,7 +56,7 @@ dictionaries whose symbols are all one-instance refinements (REFAGGNINST = 1).
 
 namespace JBIG2.Spec.SymbolDictRoundTrip
 
-open JBIG2.Spec.SymbolDict (Params Source Loop exportRunLimit)
+open JBIG2.Spec.SymbolDict (Params Source Loop emptyClassLimit heightClassFuel exportRunLimit)
 open JBIG2.Encode.SymbolDict
 open JBIG2.IntDecode (IAxKind iaidOffset intContextsSize)
 open JBIG2.Spec.IntCodeEquiv (IntCxs)
@@ -302,8 +302,11 @@ theorem decode_items {src : Source σ} {R : σ → List Item → Prop} (hS : Ser
     ∃ s', SymbolDict.decode p src s = some (result p plan, s') ∧ R s' rest := by
   simp only [items, List.append_assoc] at hR
   obtain ⟨st', s1, e1, h1, h2, hR⟩ := heightLoop_items hS hc plan.classes
-    (2 * p.numNewSyms + 1) p.numNewSyms ⟨[], [], 0⟩ s _
-    (by have := classes_length_le _ _ _ hok; simp only [newSymbols] at hn; omega)
+    (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms) ⟨[], [], 0⟩ s _
+    (by have := classes_length_le _ _ _ hok
+        simp only [newSymbols] at hn
+        unfold heightClassFuel
+        omega)
     (by simpa [newSymbols] using hn) (by simpa using hok) (by simpa using hR)
   simp only [List.nil_append] at h1 h2
   have hex : ∃ s2, SymbolDict.exportLoop src p.total (exportRunLimit p.total) 0 false [] s1 =
