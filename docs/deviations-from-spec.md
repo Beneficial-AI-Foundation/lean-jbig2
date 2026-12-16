@@ -1,9 +1,9 @@
-# Streams that deviate from the specification
+# Stream deviations and reader disagreements
 
-This page lists published test streams that do not conform to T.88. For each one it records
+Section 1 lists published test streams that do not conform to T.88. For each one it records
 what the stream does, which clause it breaks, what other decoders do with it, and what a
 decoder would have to accept to produce the published reference image. The strict decoder
-(`JBIG2.decodeFile` with the default options) refuses every stream listed here. It refuses
+(`JBIG2.decodeFile` with the default options) refuses every stream in §1. It refuses
 them on purpose, and the test suite checks the exact refusal (`Tests/AnnexH.lean`,
 `refDeviations`). The project also rejects both streams in lenient mode.
 Support for this draft encoding is unplanned unless a human explicitly requests it.
@@ -122,3 +122,75 @@ segment, and only for segments that already fail. Both streams stay on `refDevia
 **Status (2026-12-16, task 6.10).** No decoder change: the strict decoder follows T.88. The
 refusal is pinned: `refDeviations` now records the exact `errorLine` of each refusal, and
 any other outcome fails the `annexh` suite.
+
+## 2. Embedded PDF streams (task 7.4, 2026-12-16)
+
+The comparison covered 160 streams, including 11 with globals. Strict decoding agreed
+with both readers and the image dimensions in 115 cases. The following five cases
+need a decision about the input itself. The remaining 40 have external bitmap evidence
+below. The file stem identifies the source PDF in the corpus manifest.
+
+| PDF | Reader evidence | Decision |
+|---|---|---|
+| `jbig2_file_header` | Both readers fail in embedded mode. | Reject in both modes. ISO 32000-1 §7.4.7 excludes the standalone file header. Never guess a different organization. |
+| `bug_867501` | Both fail. The declared stream length cuts off the region data. | Reject in both modes. Never read beyond the PDF stream to recover pixels. |
+| `bug_674771` | Both return 3562×851. The PDF declares 400×400. | Decode the actual JBIG2 page. Require the consumer to reject the mismatch with `checkDims` before placement. |
+| `Jbig2_042_13` | jbig2dec fails. Poppler emits a white page. | Reject in both modes under §1. |
+| `Jbig2_042_14` | jbig2dec fails. Poppler emits a white page. | Reject in both modes under §1. |
+
+### Bitmap comparison
+
+Keep strict decoding for the 38 entries below that produce a strict page. The two
+`issue17871` streams refer to a segment after its retention ended (T.88 §7.2.4).
+Strict decoding rejects them at offset 295. Allow this only with `graph.deadRefs`,
+as in the lenient preset. The recovered images agree with jbig2dec.
+
+For each row, dimensions and the SHA-1 of packed, black-is-one rows with padding
+cleared matched the independent BMP raster. The two `Jbig2_042` rows match UBC
+`042.bmp` (1728×2339, `ebfdf6e2fc5ff3ee2271c2fa19de0e52712046e8`). The other 38
+match SerenityOS `bmp/bitmap.bmp` (399×400, `93611aabe6558d1041cc78656b740f1d1c3b62ed`).
+Reader results compare each reader with that page. Features identify affected paths,
+without assuming a particular cause for every Poppler difference.
+
+| PDF | Feature | jbig2dec 0.20 | Poppler |
+|---|---|---|---|
+| `bitmap-composite-and-xnor-halftone` | halftone | match | different |
+| `bitmap-composite-and-xnor-refine` | intermediate generic region | failed | match |
+| `bitmap-composite-or-xor-replace-refine` | intermediate generic region | failed | match |
+| `bitmap-halftone-composite` | halftone background fill | different | different |
+| `bitmap-halftone-refine` | intermediate halftone region | different | match |
+| `bitmap-halftone-skip-dummy` | halftone | match | different |
+| `bitmap-halftone-skip-grid-template1` | halftone | match | different |
+| `bitmap-halftone-skip-grid-template2` | halftone | match | different |
+| `bitmap-halftone-skip-grid-template3` | halftone | match | different |
+| `bitmap-halftone-skip-grid` | halftone | match | different |
+| `bitmap-refine-customat-tpgron` | intermediate generic region | failed | different |
+| `bitmap-refine-customat` | intermediate generic region | failed | match |
+| `bitmap-refine-lossless` | intermediate generic region | failed | match |
+| `bitmap-refine-page-subrect` | subrectangle refinement | different | match |
+| `bitmap-refine-refine` | intermediate generic region | failed | match |
+| `bitmap-refine-template1-tpgron` | intermediate generic region | failed | different |
+| `bitmap-refine-template1` | intermediate generic region | failed | match |
+| `bitmap-refine-tpgron` | intermediate generic region | failed | different |
+| `bitmap-refine` | intermediate generic region | failed | match |
+| `bitmap-symbol-context-reuse` | retained contexts | different | different |
+| `bitmap-symbol-symhuff-texthuff` | Huffman symbols and text | match | different |
+| `bitmap-symbol-symhuff-texthuffB10B13` | Huffman symbols and text | match | different |
+| `bitmap-symbol-symhuffB5B3-texthuffB7B9B12` | Huffman symbols and text | match | different |
+| `bitmap-symbol-symhuffcustom-texthuffcustom` | Huffman symbols and text | match | different |
+| `bitmap-symbol-symhuffrefine-textrefine` | Huffman prefixes | failed | different |
+| `bitmap-symbol-symhuffrefineone` | Huffman refinement state | different | match |
+| `bitmap-symbol-symhuffrefineseveral` | Huffman prefixes | failed | different |
+| `bitmap-symbol-texthuffrefine` | Huffman refinement state | failed | match |
+| `bitmap-symbol-texthuffrefineB15` | Huffman refinement state | failed | match |
+| `bitmap-symbol-texthuffrefinecustom` | long reference count | different | match |
+| `bitmap-symbol-texthuffrefinecustomdims` | Huffman refinement state | failed | match |
+| `bitmap-symbol-texthuffrefinecustompos` | Huffman refinement state | failed | match |
+| `bitmap-symbol-texthuffrefinecustomposdims` | long reference count | different | match |
+| `bitmap-symbol-texthuffrefinecustomsize` | Huffman refinement state | failed | match |
+| `bitmap-trailing-7fff-stripped-harder-refine` | intermediate generic region | failed | match |
+| `issue17871_bottom_right` | expired reference (lenient only) | match | different |
+| `issue17871_top_right` | expired reference (lenient only) | match | different |
+| `issue20439` | long reference count | different | match |
+| `Jbig2_042_03` | MMR | match | different |
+| `Jbig2_042_24` | page refinement | match | different |

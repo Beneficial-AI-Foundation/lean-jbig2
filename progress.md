@@ -175,7 +175,7 @@ Plan.md §7 row 7, §1 "What we build", §9; T.88 7.1, clause 8, Annex D; ISO 32
 | 7.1 | Consumer API: `JBIG2.decodeEmbedded : Limits → Option ByteArray → ByteArray → Except Error Page`, `Page` (dimensions, packed rows, resolution), the PDF sample-convention helper, `Options` (strict or lenient, page selection); `docs/api.md` | 6.5 | `JBIG2/Image.lean`, `JBIG2/Decode.lean`, `docs/api.md`, `Tests/Api.lean` | wt | done (2026-12-16) |
 | 7.2 | Control procedure, complete: random-access files, multi-page files, global segments used by several pages, retention flags releasing dictionaries and intermediate regions (so retained memory is bounded), end of stripe with unknown page height, profile and extension segments | 7.1 | `JBIG2/Decode.lean`, `JBIG2/Page.lean`, `Tests/Control.lean` | wt | done (2026-12-16) |
 | 7.3 | PDF corpus differential: `scripts/diff-pdf-streams.py` (every `pdf_jbig2` stream with its globals through `page-dump`, jbig2dec and the second oracle; dimensions against the image dictionary) and a suite over the fetched corpus | 7.1, 0.8 | `scripts/diff-pdf-streams.py`, `Tests/Pdf.lean` | new | done (2026-12-16) |
-| 7.4 | Deviations: every disagreement or rejected real stream from 7.3 triaged (our defect → a fix task in the phase it belongs to; a producer's deviation → tolerated or rejected, as jbig2dec and the second oracle do or do not), each recorded in `docs/deviations-from-spec.md` and in Decisions | 7.2, 7.3 | `docs/deviations-from-spec.md` | solo | todo |
+| 7.4 | Deviations: every disagreement or rejected real stream from 7.3 triaged (our defect → a fix task in the phase it belongs to; a producer's deviation → tolerated or rejected, as jbig2dec and the second oracle do or do not), each recorded in `docs/deviations-from-spec.md` and in Decisions | 7.2, 7.3 | `docs/deviations-from-spec.md` | solo | done (2026-12-16) |
 | 7.5 | M7 check | 7.1–7.4 | — | solo | todo |
 Exit criterion checked: [ ]
 
@@ -377,6 +377,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 ## Decisions and deviations from the design document
 
+* 2026-12-16 — 7.4: accept the 38 strict matches to published BMPs, allow issue17871_top_right and issue17871_bottom_right only with deadRefs, reject jbig2_file_header, bug_867501 and both legacy variants in both modes, and require the consumer to reject bug_674771 on dimension mismatch. See docs/deviations-from-spec.md §2 for all 45 individual results. No decoder defect identified.
+
 * 2026-12-15 — Plan.md and this ledger were committed directly to `main` at the human's request (the skill's Appendix A would commit wave 0 on the first phase branch). Phase 0 still branches from `origin/main` and every later change goes through a phase PR.
 * 2026-12-15 — Plan §10 lists what was decided for jpeg2000-lean and is proposed here (toolchain, no dependencies, spec-first, strict and lenient, integration before speed and hardening) and what is new (ported MQ coder, module roots `JBIG2`/`JBIG2Spec`/`JBIG2Encode`, ground rules 5 and 6, bi-level only). The loop proceeds on them; the human's confirmation or change is recorded here.
 * 2026-12-15 — Wave 0 differs from jpeg2000-lean's first ledger in three ways, each from experience there: the PDF corpus is a Phase 0 task (0.8), not a Phase 6 one, because most JBIG2 lives in PDFs; page make-up and a first `decodeFile` are in Phase 3, so every later phase has a page-level differential test against jbig2dec; the Gotchas section starts with the lessons that carry over.
@@ -443,3 +445,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 29 (phase 6, PR #7): 6.10 (wt, merged; 042_13/14 non-conforming, documented); wave 30: 6.7 (solo, M6 check, two recorded deviations); commit "wave 30: 6.7 — M6 reached (with recorded deviations)"
 * 2026-12-16 — phase 6 milestone: PR #7 marked ready for review
 * 2026-12-16 — wave 31 (phase 7, PR #8): recovered resource budget, MIT licence, legacy decision, safe-pdf fetch policy, 8.0 local T.88 acquisition and audit plan. Tests and guards green. Annex K manifest integration pending. Commit "wave 31 (recovered): combine work budgets and record audit decisions".
+* 2026-12-16 — wave 32 (phase 7, PR #8): 7.4 done, 45 deviations reviewed including 40 independent bitmap matches, none returned. Commit "wave 32: 7.4 — record PDF decoding decisions".

@@ -73,7 +73,7 @@ Pass `{}` or `DecodeOptions.strict` for the strict decoder and `DecodeOptions.le
 the most permissive one. Fields can also be set individually, as in
 `{ DecodeOptions.lenient with pages := .only 2 }`. Lenient options only turn an error into
 a decode. A stream that decodes under the strict options gives the same page under the
-lenient ones; this has not been proved. Which tolerances real PDFs need is decided from
+lenient ones; this has not been proved. See the decisions from
 the PDF corpus (tasks 7.3, 7.4, `docs/deviations-from-spec.md`).
 
 ## `Page`
