@@ -17,6 +17,8 @@ code and documentation. The ITU document retains its own terms.
 
 - [MMR, T.6 code tables, and block framing](audit/mmr.md)
 - [Bitmap composition, generic and refinement templates](audit/bitmap.md)
+- [Segment syntax, validation and retention](audit/syntax.md)
+- [Page flags, striping and refinement references](audit/page.md)
 - [Pattern dictionaries, halftones and gray-scale planes](audit/pattern.md)
 - [Arithmetic integers and symbol IDs](audit/integer.md)
 - [Huffman decoding, custom tables and all 184 standard lines](audit/huff.md)
