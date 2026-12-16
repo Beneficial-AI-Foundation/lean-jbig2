@@ -28,6 +28,7 @@ import Tests.IntCode
 import Tests.Api
 import Tests.AnnexH
 import Tests.AnnexK
+import Tests.EmbeddedOrder
 import Tests.GeneratedHalftone
 import Tests.Pdf
 import Tests.Control
@@ -78,6 +79,7 @@ def suites : List Suite :=
     { name := "api", run := JBIG2.Tests.Api.run },
     { name := "annexh", run := JBIG2.Tests.AnnexH.run },
     { name := "annexk", run := JBIG2.Tests.AnnexK.run },
+    { name := "embedded-order", run := JBIG2.Tests.EmbeddedOrder.run },
     { name := "generated-halftone", run := JBIG2.Tests.GeneratedHalftone.run },
     { name := "pdf", run := JBIG2.Tests.Pdf.run },
     { name := "encode", run := JBIG2.Tests.Encode.run },

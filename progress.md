@@ -4,6 +4,13 @@ Maintained by `/next-wave`. The orchestrator is the only writer of this file.
 Parallel limit: 4
 Usage gate: 95%
 Design document: Plan.md
+Loop scope: phases 0–9
+
+**Current goal, revised by the user on 2026-12-16.** Stop after Phase 9
+when M9 passes and the safe-pdf integration PR and corresponding lean-jbig2
+phase PR are ready for review with green CI. Record the tested pin, worker
+comparisons and PR links in both ledgers. Do not wait for review or merge.
+Leave Phases 10 and 11 for a future request.
 
 ## How to read this file
 * Status: `todo` · `doing (date)` · `done (date)` · `blocked (why)` · `split (into …)`.
@@ -276,10 +283,13 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6s3b1 | MQ and arithmetic integer resources. Bound actual fresh contexts and context size through transitions, decode steps for renorm, arithmetic integer and symbol loops, IAID allocation via ceilLog2. Prove fuel and actual argument lemmas using Limits. | 8.6s3a | JBIG2Spec/Resources/MQ.lean | new | done (2026-12-16) |
 | 8.6s3b2 | Generic region resources. Relate actual row and pixel recursion and context sizes to work and allocation bounds under Dims, success bitmap Fits and exact oversize diagnostics. Include typical prediction, skip and extended. | 8.6s3a | JBIG2Spec/Resources/Generic.lean | new | done (2026-12-16) |
 | 8.6s3b3 | Refinement resources. Prove actual row and pixel recursion and context size bounds under Dims, success Fits and oversize errors. Include reference crop temporary and result allocation, clipping. | 8.6s3a, 8.6r1a | JBIG2Spec/Resources/Refine.lean | new | done (2026-12-16) |
-| 8.6s3b4 | MMR resource bounds for row, change list and mode/run loops, painting and packed bytes for optional and mandatory paths incl failure. | 8.6s3a, 8.6m2 | JBIG2Spec/Resources/Mmr.lean | new | split (into 8.6s3b4a, 8.6s3b4b) |
+| 8.6s3b4 | MMR resource bounds for row, change list and mode/run loops, painting and packed bytes for optional and mandatory paths incl failure. | 8.6s3a, 8.6m2 | JBIG2Spec/Resources/Mmr.lean | new | done (2026-12-16) |
 | 8.6s3b4a | MMR primitive resource bounds for change-list build, linear search with validated hint, painting, code and run loops. Tie counts to actual operations and input length or width, cover failure. Prepare reusable lemmas for row induction. | 8.6s3a, 8.6m2 | JBIG2Spec/Resources/MmrSteps.lean | new | done (2026-12-16) |
-| 8.6s3b4b | MMR row, region and work bounds for actual decoding including both success and malformed results, all marker policies. Use MmrSteps and C7. | 8.6s3b4a | JBIG2Spec/Resources/Mmr.lean | new | todo |
-| 8.6s3b5 | User and standard Huffman table construction and read resources incl loops, prefix tables, line bounds, allocation and rejection. Split if necessary. | 8.6s3a | JBIG2Spec/Resources/Huffman.lean | new | todo |
+| 8.6s3b4b | MMR row, region and work bounds for actual decoding including both success and malformed results, all marker policies. Use MmrSteps and C7. | 8.6s3b4a | JBIG2Spec/Resources/Mmr.lean | new | done (2026-12-16) |
+| 8.6s3b5 | User and standard Huffman table construction and read resources incl loops, prefix tables, line bounds, allocation and rejection. Split if necessary. | 8.6s3a | JBIG2Spec/Resources/Huffman.lean | new | split (into 8.6s3b5a, 8.6s3b5b, 8.6s3b5c) |
+| 8.6s3b5a | Prove Huffman assignment limits and work for real assignPrefixCodes and assignCodes: bound loops, list lengths, code lengths and temporaries by line count and prefix ceiling with invalid cases. Include actual parser source of the prefix bound. | 8.6s3a | JBIG2Spec/Resources/HuffAssign.lean | new | done (2026-12-16) |
+| 8.6s3b5b | Prove FastTable.ofCoded and decode work and allocations (fill, lookup, slow path and value reads), under explicit bounds on table lengths. Tie metering to actual execution including failures. | 8.6s3a | JBIG2Spec/Resources/HuffFast.lean | new | todo |
+| 8.6s3b5c | Meter user parsing and apply construction and read bounds to standard, custom and symbol code tables including errors. Split if necessary. | 8.6s3b5a, 8.6s3b5b | JBIG2Spec/Resources/Huffman.lean | new | todo |
 | 8.6s3b6 | Prove parsing bounds for per-input bytes, segment headers, references, untrusted counts, loops and segment-array sizes in both formats, including failures. Split as needed. | 8.6s3a, 8.6o1 | JBIG2Spec/Resources/Parse.lean | new | todo |
 | 8.6s3b7 | Prove graph validation, embedded sort, retained graph bounds, number orders and lookups for all paths. | 8.6s3b6, 8.6o3 | JBIG2Spec/Resources/Graph.lean | new | todo |
 | 8.6s3b8 | Pattern, gray-scale and halftone intermediate and work bounds grounded in checked decoding. Split first. | 8.6s3b2, 8.6s3b4 | JBIG2Spec/Resources/Halftone.lean | new | todo |
@@ -322,7 +332,7 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6o2 | Prove both embedded encoder segment sequences have increasing numbers via DescribesAll. Preserve C12 via identity on ordered lists. | 8.6o1 | JBIG2Spec/RoundTrip/Ordered.lean | new | done (2026-12-16) |
 | 8.6o3 | Apply logical segment order before embedded validation in fast and spec pipelines. Recheck C11, C12, PDF globals behavior. Add 90-byte overlapping-region regression, late references and shuffled globals. Split first. | 8.6o2, 8.6afile | JBIG2/Decode.lean, JBIG2Spec/Decode, C12, tests | wt | split (into 8.6o3a, 8.6o3b, 8.6o3c) |
 | 8.6o3a | Wire orderEmbedded into both public embedded pipelines before validation, prove C11/C12 preservation on valid canonical lists. Preserve physical parse API and original offsets. | 8.6o2 | JBIG2/Decode.lean, JBIG2Spec/Decode/Pipeline.lean, JBIG2Spec/RoundTrip.lean | wt | done (2026-12-16) |
-| 8.6o3b | Build embedded regression suite for 90-byte image, late references and interleaved globals in docs/audit/file.md. Check both modes, both APIs, ordered and shuffled, including error offsets and duplicates. | 8.6o3a | Tests/EmbeddedOrder.lean | new | todo |
+| 8.6o3b | Build embedded regression suite for 90-byte image, late references and interleaved globals in docs/audit/file.md. Check both modes, both APIs, ordered and shuffled, including error offsets and duplicates. | 8.6o3a | Tests/EmbeddedOrder.lean | new | done (2026-12-16) |
 | 8.6o3c | Verify PDF corpus and audit results incl both reordered files, update API and stale descriptions on globals, EOP and EOF. | 8.6o3b | docs/api.md, docs/audit/file.md, docs/audit/syntax.md, JBIG2/Structure.lean | wt | todo |
 | 8.6o4 | Resolve graph policy findings from syntax.md including duplicate references within header, deferred retention, page association, profiles, noncanonical lengths and padding, EOF and abandoned references. Test any valid-input defects, document restrictions and invalid-stream policy. Split first. | 8.6asyntax, 8.6afile, 8.6aprofile | structure checks and tests, docs/audit/syntax.md | wt | todo |
 | 8.6p1 | Address accepted invalid page flags, stripes, intermediate operators and page ordering in page.md. Verify tests and state strict and lenient dispositions under 6.1. | 8.6apage | docs/audit/page.md, Tests/Page.lean | wt | todo |
@@ -340,7 +350,7 @@ Plan.md §7 row 9, §9. Exit: **M9**: safe-pdf renders every JBIG2 image of its 
 | 9.2 | safe-pdf side (separate repo, its own PR): follow jpeg2000-lean for CI and release fetches, pin the HTTPS Lake dependency by full revision with `libraryOnly` enabled and record it in Decisions; the pure `Quarantine.JBIG2` adapter (`/JBIG2Globals` from `/DecodeParms`, dimensions checked against the image dictionary, sample convention, budgets and typed errors) with tests | 9.1 | (safe-pdf) Lake files, `SafePdf/Quarantine/JBIG2.lean`, adapter tests | wt | todo |
 | 9.3 | safe-pdf side: wire image XObjects, stencil masks and mask streams into the confined render path next to the CCITT route; tests per Plan §9 check 3 | 9.2 | (safe-pdf) raster image code and integration tests | wt | todo |
 | 9.4 | safe-pdf side: a source-PDF gate from pinned JBIG2-bearing PDFs — every placement against the page reference at a fixed view and tolerance, reference versions recorded | 9.3, 0.8 | (safe-pdf) corpus and worker render comparisons | wt | todo |
-| 9.5 | M9 check: consumer tests and worker comparisons run, every JBIG2 occurrence checked, the result recorded in both ledgers | 9.4 | — | solo | todo |
+| 9.5 | M9 check: consumer tests and worker comparisons run, every JBIG2 occurrence checked, the result recorded in both ledgers. Stop after M9 with green CI and both PRs ready for review. Do not start Phase 10. | 9.4 | — | solo | todo |
 Exit criterion checked: [ ]
 
 ## Phase 10 — Speed
@@ -578,7 +588,12 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 65: Both affected PDF streams matched jbig2dec after sorting. Duplicate error retains offset 90. firstAbove performs linear search with a validated hint. Resources.ModeBudget supports row induction without reducing the concrete 4096-entry table.
 
+* Wave 66: Use mmr_bound on both MMR paths, HuffFields.coded for assigned codes and user_fields for parsed fields. Embedded-order tests cover interleaved globals and original error offsets.
+
 ## Decisions and deviations from the design document
+* 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
+  The stop condition is the completed safe-pdf integration PR with M9 verified.
+  Retain all existing proof, test, audit and CI requirements through M9.
 
 * 2026-12-16 — M6 outstanding H.1 comparison resolved. The 860-byte printed stream matches the corpus. All three Lean pages match the PDF, DOCX figures and Annex K TT1 BMPs. TT1 itself differs at 155–156. Keep the seven malformed informational Annex K files as strict refusal cases, never as pixel matches. See docs/annex-h-audit.md and docs/annex-k-audit.md. Task 8.6x tracks the separate zero-run issue.
 
@@ -685,3 +700,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 63 (phase 8, PR #9): 8.6r1a 8.6o2 8.6s3a done. 31 suites, 1387 theorem checks, closure and corpus passed. None returned. Commit "wave 63: fix striped page reference defaults and prove bitmap and encoder order bounds".
 * 2026-12-16 — wave 64 (phase 8, PR #9): 8.6r1b 8.6s3b1 8.6s3b2 done. 31 suites, 1440 theorem checks, closure and corpus passed. None returned. Commit "wave 64: cover striped defaults and prove MQ, integer and generic decoding bounds".
 * 2026-12-16 — wave 65 (phase 8, PR #9): 8.6o3a 8.6s3b3 8.6s3b4a done. 31 suites, 1468 theorem checks, 6164 closure declarations and corpus passed. None returned. Commit "wave 65: decode embedded segments in logical order and bound refinement and MMR steps".
+* 2026-12-16 — wave 66 (phase 8, PR #9): 8.6o3b 8.6s3b4b 8.6s3b5a done. 32 suites, 1489 theorem checks, closure and corpus passed. None returned. User revised the goal to stop after the ready safe-pdf integration PR and verified M9. Commit "wave 66: cover shuffled embedded segments, bound MMR and Huffman work and set M9 stop".

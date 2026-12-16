@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Mmr
+import JBIG2Spec.Resources.HuffAssign
 import JBIG2Spec.Resources.Refine
 import JBIG2Spec.Resources.MmrSteps
 import JBIG2Spec.Resources.MQ

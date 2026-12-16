@@ -1671,3 +1671,26 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.runCode_bound
 #print axioms JBIG2.Resources.readRun_bound
 #print axioms JBIG2.Resources.run_input_bound
+
+-- Wave 66
+#print axioms JBIG2.Resources.mmr_row_bound
+#print axioms JBIG2.Resources.mmr_rows_bound
+#print axioms JBIG2.Resources.meteredMmr_eq
+#print axioms JBIG2.Resources.mmr_oversize
+#print axioms JBIG2.Resources.mmr_bound
+#print axioms JBIG2.Resources.mmr_segment_work
+#print axioms JBIG2.Resources.huff_fuel
+#print axioms JBIG2.Resources.meteredAt_eq
+#print axioms JBIG2.Resources.assignAt_bound
+#print axioms JBIG2.Resources.meteredLoop_bounds
+#print axioms JBIG2.Resources.passCells_eq
+#print axioms JBIG2.Resources.meteredPrefix_bounds
+#print axioms JBIG2.Resources.meteredFinish_bounds
+#print axioms JBIG2.Resources.meteredAssign_bounds
+#print axioms JBIG2.Resources.assignment_cells
+#print axioms JBIG2.Resources.huff_self_ceiling
+#print axioms JBIG2.Resources.meteredAssign_eq
+#print axioms JBIG2.Resources.assigned_line
+#print axioms JBIG2.Resources.HuffFields.coded
+#print axioms JBIG2.Resources.user_fields
+#print axioms JBIG2.Resources.user_assignment
