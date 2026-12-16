@@ -1,9 +1,9 @@
 # Annex H.1 and the Annex K TT1 stream
 
-**Keep the strict decoder unchanged.** The H.1 byte listing decodes to the three
+**H.1 passes and TT1 fails in the first text region.** The H.1 byte listing decodes to the three
 published TT1 images. The TT1 attachment changes two bytes in the symbol ID table,
-then supplies too few bits for the declared five symbol instances. Count the
-attachment as a rejected input and the H.1 stream as a separate positive test.
+then supplies too few bits for the declared five symbol instances. Both
+presets reject TT1. The H.1 stream supplies the positive comparisons.
 
 ## Which bytes to use
 
@@ -32,7 +32,9 @@ nibbles of the 35 RUNCODE prefix lengths. All remaining lengths are zero.
 | H.1 | `01 10` | 1, 2 | 2, 2, 1 | `10`, `11`, `0` |
 | TT1 | `11 00` | 0, 1 | 1, 1, 0 | `0`, `1`, unused |
 
-These assignments follow B.3 and the RUNCODE meanings in Table 32. A zero
+These assignments follow B.3 and the RUNCODE meanings in Table 32
+(pp. 63–64). The [Huffman audit](audit/huff.md#segment-and-caller-checks)
+explains the stray references to Table 29 in the prose. A zero
 length excludes a symbol. Thus TT1 can never select ID 2, used twice by H.1.
 One padding bit follows the three run codes. Both text payloads then start
 at byte 173 with the same 48 bits. The initial DT, next DT and first S
@@ -100,3 +102,20 @@ The script checks the corpus hashes, extracts the hexadecimal listing,
 traces the two text payloads and invokes `Tests/PageDump.lean` in strict
 mode. It checks the jbig2dec results only with version 0.20. A missing
 corpus or tool produces a skip message. A discrepancy exits with an error.
+
+## Verification at `6667854`
+
+On 2026-12-16 `python3 -I scripts/check-annex-h.py` reproduced the
+two changed bytes and both traces above. There were zero differences
+on every page in the original BMP, PDF, DOCX, Lean H.1 and jbig2dec
+H.1 comparisons. jbig2dec 0.20 reported six instances for TT1 and
+differed by 74, 0 and 0 pixels. No check was skipped.
+
+The [two-preset replay](annex-k-audit.md#replaying-the-refusals)
+also returned `truncated text 179 2 0` for TT1 with the specification
+and production decoder under both presets. The [full corpus run](deviations-from-spec.md#6-reproduction-and-results)
+checks H.1 through [Tests/AnnexH](../Tests/AnnexH.lean) for document
+hash, page-by-page agreement with jbig2dec and image relationships.
+[Tests/AnnexK](../Tests/AnnexK.lean) separately checks the three H.1
+pages against the TT1 reconstruction BMPs. For the distinct H.2
+arithmetic test sequence see the [MQ trace](audit/mq.md#reproducing-the-trace).

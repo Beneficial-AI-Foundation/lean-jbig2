@@ -4,9 +4,9 @@ All six files fail in their first symbol dictionary. None gives a usable positiv
 test for the decoder feature named in Table K.1. Annex K of T.88 (08/2018)
 is informative. Its zero-distortion claim is consistent with the BMP files
 (each reconstructed BMP is byte-identical to its original), but the codestreams
-violate the decoding procedures. **Keep the strict refusals and report them
-separately from successful page comparisons.** No relaxation or decoder repair
-is warranted to make these six samples pass.
+violate the decoding procedures. Both presets reject these six streams. The [TT1 trace](annex-h-audit.md)
+and [TT8–TT10 inventory](audit/profile.md#annex-k-inventory-and-discrepancies)
+complete the ten cases.
 
 ## Reproduction
 
@@ -33,12 +33,20 @@ follow. TT6 uses codeStreamTest2 (37×8), the others codeStreamTest1 (64×56).
 | 6 | 6×6, 6×6 | malformed symbolDict at 85 | 83 | 83 |
 | 7 | Same as TT3 | malformed symbolDict at 91 | 1797 | 1027 |
 
+On 2026-12-16 at `6667854` I reran the independent script, including
+both reference comparisons. It reproduced every pixel count in the table
+and the IAEX traces below. I also repeated the [inventory](audit/profile.md#annex-k-inventory-and-discrepancies)
+and observed `26 members, all pairs match`. TT8 has page flags `81` hex,
+TT9 has generic flags `01` (MMR) and TT10 has `00` (arithmetic). The
+[full corpus run](deviations-from-spec.md#6-reproduction-and-results)
+checks all ten through the strict decoder.
+
 The 8.6x5 recheck at `953e7df` reproduced the initial strict diagnostics
 (8.6k1) with both `decodeFile` and `Spec.decodeFile`, in strict and
 lenient modes. The [Annex K suite](../Tests/AnnexK.lean) checks the exact
-strict errors in `lake exe tests`. The independent script also reproduced
-the IAEX traces and both reference comparisons.
-The other columns compare page rasters with row padding removed. jbig2dec
+strict errors in `lake exe tests`.
+
+The last two columns compare page rasters with row padding removed. jbig2dec
 0.20 returned zero even on fatal errors (TT2 MMR, TT5 unknown refinement
 symbol, TT6 refinement OOB). It warned about excessive exports on TT3–TT7.
 Poppler pdfimages 25.03.0 reading the embedded equivalents reported dictionary
@@ -118,6 +126,9 @@ also distinguish a negative last permitted run from budget exhaustion.
   TT3's after skipping 24 AT bytes instead of eight. This supports the
   coordinate list ending at byte 23 in §7.4.6.3 despite the conflicting
   “32-byte” wording. The file flag contradiction is independent of that typo.
+  The [D.4.2 check](audit/file.md#extended-templates) preserves the
+  declaration without requiring it for decoding. Correcting the flag
+  leaves the earlier dictionary failure unchanged.
 
 ## Encoder evidence
 
@@ -141,3 +152,40 @@ explain the observed patterns without proving the exact binary used.
   field. A replacement encoder must also emit proper dictionary references
   and retention flags. Fixing only the first error in each file cannot
   validate its reference image.
+
+## Replaying the refusals
+
+At `6667854` the commands below checked the complete errors in the
+[diagnostic table](deviations-from-spec.md#3-annex-k-conformance-data-t88-082018-table-k1).
+For each TT1–TT8 input, both presets and both decoders gave the same
+error. The final two paths additionally check both production presets
+on the legacy one-instance files, which failed at bytes 5837 and 7735
+respectively. This check compares outcomes between implementations
+and presets. The independent Python and bit-level checks above address
+whether the outcomes follow the standard.
+
+```sh
+lake build tests
+cat >.lake/Replay91.lean <<'LEAN'
+import JBIG2Spec.Decode
+import Tests.Decode
+open JBIG2
+def main (files : List String) : IO Unit := do
+  for f in files do
+    let bytes ← IO.FS.readBinFile f
+    let mut first : Option Error := none
+    for opt in [DecodeOptions.strict, .lenient] do
+      let .error e := decodeFile Limits.default bytes opt | throw (IO.userError s!"Unexpected page in {f}")
+      if let some saved := first then
+        unless saved == e do throw (IO.userError "Error mismatch")
+      first := some e
+      if f.contains "TT" then
+        let .error s := Spec.decodeFile Limits.default bytes opt | throw (IO.userError "Spec success")
+        unless s == e do throw (IO.userError "Spec mismatch")
+    if let some e := first then
+      IO.println s!"{f} {Tests.Decode.errorLine e}"
+LEAN
+lake env lean --run .lake/Replay91.lean \
+  corpus/files/t88-annex-k/*_TT[1-8].jb2 \
+  corpus/files/artifex-tests/jbig2/042_1[34].jb2
+```

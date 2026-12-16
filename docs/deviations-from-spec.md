@@ -1,18 +1,13 @@
 # Stream deviations and reader disagreements
 
-Section 1 lists published test streams that do not conform to T.88. For each one it records
-what the stream does, which clause it breaks, what other decoders do with it, and what a
-decoder would have to accept to produce the published reference image. The strict decoder
-(`JBIG2.decodeFile` with the default options) refuses every stream in §1. It refuses
-them on purpose, and the test suite checks the exact refusal (`Tests/AnnexH.lean`,
-`refDeviations`). The project also rejects both streams in lenient mode.
-Support for this draft encoding is unplanned unless a human explicitly requests it.
+This report separates malformed inputs, resource refusals and disagreements
+with other readers. The [clause map](standard.md) uses the consolidated
+T.88 (08/2018) text. Under 6.1 a decoder can recover from some producer
+violations. Even the default `strict` preset tolerates selected violations.
+[Options](api.md#options-decodeoptions) describe the changes in `lenient`.
+Neither preset certifies the input.
 
-Clause numbers are those of T.88 (08/2018), as quoted by SerenityOS (`docs/standard.md` §1).
-The 2018 text is now available. The analysis in §1 relies on those quotations
-(tags [S], [J], [H] of `docs/standard.md` §1.2).
-
-## 1. `042_13.jb2` and `042_14.jb2`: one-instance refinement coded as a text region
+## 1. `042_13.jb2` and `042_14.jb2` use text coding for one-instance refinement
 
 **Streams.** `artifex-tests/jbig2/042_13.jb2` (arithmetic) and `042_14.jb2` (Huffman) are
 from the UBC "Power JBIG2" suite. Copies of them are embedded in the PDFs under
@@ -21,14 +16,14 @@ streams **21 March 1999** ("Symbol Region, Ref-Agg", `sr:refdict`, and the Huffm
 `sr:huff:refdict`). That is before T.88 was approved (02/2000). The published reference image
 is `042.bmp` (1728×2339), the same image as the other `042_*` streams.
 
-**Structure** (`scripts/walk-segments.py`). Both streams have seven segments:
+**Structure** (`scripts/walk-segments.py`). Both streams have seven segments.
 
 | # | Type | What it is |
 |---|---|---|
 | 0 | 62 | extension (the encoder's comment) |
 | 1 | 48 | page information |
 | 2 | 0 | symbol dictionary, SDREFAGG = 0, 468 new symbols, all exported |
-| 3 | 0 | symbol dictionary referring to segment 2: SDREFAGG = 1, SDRTEMPLATE = 0, GRAT = (−1, −1, −1, −1), 1972 new symbols, 2440 exported |
+| 3 | 0 | symbol dictionary referring to segment 2, SDREFAGG = 1, SDRTEMPLATE = 0, GRAT = (−1, −1, −1, −1), 1972 new symbols, 2440 exported |
 | 4 | 7 | immediate lossless text region referring to segment 3 |
 | 5 | 49 | end of page |
 | 6 | 51 | end of file |
@@ -37,97 +32,84 @@ In `042_13`, segment 3 has flags 0x0002 (SDHUFF = 0, SDTEMPLATE = 0). The segmen
 5811 and the coded symbols start at 5833. In `042_14`, segment 3 has flags 0x0003 (SDHUFF = 1, standard tables B.4, B.2, B.1, B.1).
 The segment data start at byte 7715 and the coded symbols start at 7729.
 
-**What T.88 requires** (6.5.8.2, [checked against the 2018 edition](audit/symbol.md)). After REFAGGNINST is decoded:
+**What T.88 requires** (6.5.8.2, [checked against the 2018 edition](audit/symbol.md)). The branch depends on REFAGGNINST.
 
-* if REFAGGNINST > 1, the bitmap is a text region, with the parameters of Table 17
-  (6.5.8.2 step 2);
-* if REFAGGNINST = 1, the bitmap is decoded by **6.5.8.2.2** (step 3). The decoder reads the
+* If REFAGGNINST > 1, the bitmap is a text region, with the parameters of Table 17
+  (6.5.8.2 step 2).
+* If REFAGGNINST = 1, the bitmap is decoded by **6.5.8.2.2** (step 3). The decoder reads the
   symbol ID (IAID, or SBSYMCODELEN raw bits under Huffman), then RDX and RDY (IARDX and IARDY,
   or Table B.15). Under Huffman it then reads BMSIZE (B.1) and byte-aligns. Finally it runs
   one generic refinement with the parameters of Table 18.
 
-**What the streams contain.** Their encoder codes **every** refinement or aggregate symbol as
-a text region with the parameters of Table 17, the one-instance case included: a symbol with
-REFAGGNINST = 1 is a one-instance text region. That region carries strip T, first S, the
-symbol ID, the refinement flag RI and, for a refined instance, RDW, RDH, RDX and RDY. Under
-Huffman it also carries RSIZE and the refinement data. The 6.5.8.2.2 procedure reads none of
-these fields. The streams therefore break **6.5.8.2 step 3 / 6.5.8.2.2**. They are not
-conforming T.88 bitstreams. Most likely they follow a draft from before T.88 was approved,
-written before the REFAGGNINST = 1 shortcut existed. That cause is an inference from the date
-and the evidence below. No draft text has been obtained.
+**Where the standard reading fails.** Both presets use the published branch.
+The [dictionary replay](audit/symbol.md#replaying-the-two-legacy-prefixes)
+and [text trace](audit/text.md#dictionary-call-sites-and-legacy-data)
+give hashes and reproducible bit checks. These are zero-based file offsets.
 
-**Evidence.**
+| Stream | Segment 3 under 6.5.8.2.2 | First diagnostic |
+|---|---|---|
+| `042_13` | Height delta, width delta and instance count all decode to 1. IAID gives 286. The IARDX decisions `1000` encode negative zero, an OOB where a numerical X offset is required. | `malformed symbolDict 5837 11 1`. Offset 5837 is the position before reading IARDX. |
+| `042_14` | The same three initial values lead to ID 0, both offsets zero and BMSIZE zero. With implicit arithmetic fill (§4), the next DW is zero and the second symbol requests 24 instances. Its first ID begins at bit 54 of the coded payload, byte 7735. ID 3745 exceeds even the full 2440-symbol table, with only 469 symbols available. | `malformed huffman 7735 0 0` |
 
-1. *Strict reading (ours, and that of all three reference decoders).*
-   * `042_13`: the first symbol of segment 3 decodes HCDH, DW and REFAGGNINST = 1, then the
-     ID, which nico's notes give as 286. IARDX then decodes **OOB**. That is a value
-     6.5.8.2.2 cannot accept. Our error is
-     `malformed stage symbolDict offset 5837 a 11 b 1` (IARDX, OOB where a value is
-     required), 4 bytes into the data.
-   * `042_14`: by 6.5.8.2.2 the first symbol is HCDH = 1, DW = 1, REFAGGNINST = 1, ID = 0,
-     RDX = 0, RDY = 0 and BMSIZE = 0. The second symbol then reads REFAGGNINST = 24 out of the
-     next fields. Its 24-instance text region finds no matching Huffman code at byte 7735, and
-     our error is `malformed stage huffman offset 7735 a 0 b 0`. The trace was made by hand
-     with the standard tables (scratch script, not kept). Our decoder fails at the same
-     byte.
-2. *Draft reading.* We changed one line of `JBIG2/SymbolDict.lean` (`symbolBitmap`) so that
-   REFAGGNINST = 1 takes the same path as REFAGGNINST > 1: `aggParams` with SBNUMINSTANCES = 1,
+[Tests/AnnexH](../Tests/AnnexH.lean) `refDeviations` checks both exact
+strict errors against the standalone inputs. [Tests/Pdf](../Tests/Pdf.lean)
+requires both modes to refuse their embedded copies. No alternate
+one-instance coding is enabled.
+
+**Historical experiment (task 6.10).** Interpreting even one instance
+as a Table 17 text region consumes strip T, first S, symbol ID, RI
+and, if refined, RDW, RDH, RDX and RDY. Huffman coding also has RSIZE
+for a refinement. This is consistent with the observed streams. Their
+dates suggest a pre-standard draft, but no draft text was available.
+The following experiment predates the current corpus and was not repeated
+as part of the final audit.
+
+1. *Draft reading.* We changed one line of `JBIG2/SymbolDict.lean` (`symbolBitmap`) so that
+   REFAGGNINST = 1 takes the same path as REFAGGNINST > 1, using `aggParams` with SBNUMINSTANCES = 1,
    that is Table 17 with SBSYMCODELEN = ⌈log₂(SDNUMINSYMS + SDNUMNEWSYMS)⌉ and the contexts
    shared across the dictionary. Nothing else was changed. With that change **both streams
    decode, and their page equals `042.bmp` with 0 differing pixels** (371 671 black pixels in
    each). The comparison read the BMP as `Tests/AnnexH.lean` does. This experiment was not
    committed.
-3. *The draft reading breaks conforming streams.* The same modified decoder was run on all
+2. *Effect on other inputs.* The same modified decoder was run on all
    379 `.jb2`/`.jbig2` files in `corpus/files`. Only 33 files gave a different result.
-   Two are `042_13` and `042_14`, which now decode. The other **31 files (30 distinct
-   streams) stop decoding**: 20 hayro `symbol_*refine*`/`*aggregate*` streams, 9 SerenityOS
+   The variant decoded `042_13` and `042_14`. It failed on **31 previously
+   decodable files (30 distinct streams)**, including 20 hayro `symbol_*refine*`/`*aggregate*` streams, 9 SerenityOS
    `bitmap-symbol-*refine*`/`*refagg*` streams (each of which decodes to `bitmap.bmp` under
    the strict reading), and **`annex-h.jbig2`, the example bitstream of T.88 Annex H itself**.
    `annex-h.jbig2` is counted twice in the 31, once under `jbig2dec/` and once under
-   `serenity/`. So the published standard means the 6.5.8.2.2 reading, and the two readings
-   exclude each other: no single decoder setting serves both groups.
+   `serenity/`.
 
-**What other decoders do.**
+**Other readers.** The historical comparison used the versions below.
+For jbig2dec a fatal diagnostic counts as a failed decode even if the
+process writes a white page and exits successfully.
 
-| Decoder | Result | Source |
-|---|---|---|
-| jbig2dec 0.20 | stops at the same point and emits a white page; its own tests mark both streams `known_WHITE_PAGE_DECODED` | `test_jbig2dec.py`; the FreeBSD port's `KNOWN_BAD_JB2S` also lists both |
-| SerenityOS @5ed64982 and current master @0add8d93 | refuses: `decode_non_oob` on IARDX ("Unexpected OOB") for 042_13; 042_14 is read by the same 6.5.8.2.2 code and fails too (README below; not run here); no quirk for these streams, although its "permissive mode" handles other UBC quirks (042_11, 042_22, the EndOfFile page association) | `JBIG2Loader.cpp` lines 1910–1931 |
-| hayro-jbig2 @82b252bc | refuses (`SymbolError::UnexpectedOob`) in strict and lenient mode alike; the streams are not in its tests | `src/decode/symbol.rs` `decode_refinement_bitmap` |
-| PDF viewers | "No current PDF viewer can decode this file embedded in a PDF" | nico/power-jbig2-tests `README.md` @40c1d542 ("Mistakes in the Power JBIG2 files") |
+| Reader or report | Evidence |
+|---|---|
+| jbig2dec 0.20 | `test_jbig2dec.py` marks both `known_WHITE_PAGE_DECODED`. The live hashes reproduce those white pages. |
+| SerenityOS `5ed64982`, `0add8d93` | `JBIG2Loader.cpp` lines 1910–1931 use 6.5.8.2.2 with a non-OOB X check. No draft fallback was found. This was source inspection only. |
+| hayro-jbig2 `82b252bc` | `decode_refinement_bitmap` in `src/decode/symbol.rs` rejects unexpected OOB in either mode. |
+| nico/power-jbig2-tests `40c1d542` | Its README identifies the illegal IARDX after ID 286 in `042_13` and suspects a dictionary encoder problem in `042_14`. |
 
-nico's README, by the author of the SerenityOS decoder, reaches the same diagnosis for
-`042_13`: an OOB in a decoder that is not meant to produce OOBs, at the first refinement x
-offset of the first SDREFAGG dictionary, after REFAGGNINST = 1 and ID = 286. For `042_14` it
-says "more likely the encoder wrote bad output for SDREFAGG=1 symbol dictionary segments".
-The experiment above settles what the encoder wrote, for both streams.
-
-**What a decoder must tolerate to produce `042.bmp`.** One change: in a symbol dictionary with
-SDREFAGG = 1, decode a symbol with **REFAGGNINST = 1 as a text region with the parameters of
-Table 17 and SBNUMINSTANCES = 1**, exactly as for REFAGGNINST > 1, instead of by 6.5.8.2.2.
-This covers arithmetic and Huffman coding alike. Nothing else in these streams is
-non-conforming apart from the EndOfFile segment's page association (SerenityOS's quirk),
-which we already accept.
-
-**Deferred compatibility analysis.** The tolerance cannot be a global switch, because it breaks 30 conforming
-streams (evidence 3). A lenient decoder could apply it as a **fallback**. When the strict
-decode of a symbol dictionary segment with SDREFAGG = 1 fails, decode that segment again from
-its start with the draft reading. Keep the second result only if it succeeds, and only if it
-exports exactly SDNUMEXSYMS symbols. For these two streams the strict decode fails within
-6 bytes. A stream in the draft coding could, however, also decode wrongly without any error
-under the strict reading. No detection rule is complete. The cost is a second decode of the
-segment, and only for segments that already fail. Both streams stay on `refDeviations` (`Tests/AnnexH.lean`) and on the
-`.refuse` list of `Tests/Pdf.lean`.
-
-**Status (2026-12-16, task 6.10).** No decoder change: the strict decoder follows T.88. The
-refusal is pinned: `refDeviations` now records the exact `errorLine` of each refusal, and
-any other outcome fails the `annexh` suite.
+A retry on failure would cost a second dictionary decode and could
+miss other draft streams if the first interpretation succeeded with
+wrong pixels. Neither preset retries. The earlier experiment supports
+this decision without establishing which encoder revision produced
+the streams.
 
 ## 2. Embedded PDF streams (task 7.4, 2026-12-16)
 
+ISO 32000-1 §7.4.7 requires a single embedded page, separate globals
+and no standalone header, end of page or EOF. The [file audit](audit/file.md#embedded-order-and-pdf-contract)
+explains the tolerances. Both modes accept embedded end markers and
+page-zero segments in main. Both combine the two buffers in logical
+segment-number order before validation, preserving physical offsets.
+[Embedded order tests](../Tests/EmbeddedOrder.lean) cover shuffled data,
+interleaved releases and duplicate numbers.
+
 The comparison covered 160 streams, including 11 with globals. Strict decoding agreed
 with both readers and the image dimensions in 115 cases. The following five cases
-need a decision about the input itself. The remaining 40 have external bitmap evidence
+involve input errors or a dimension mismatch. The remaining 40 have external bitmap evidence
 below. The file stem identifies the source PDF in the corpus manifest.
 
 | PDF | Reader evidence | Decision |
@@ -138,14 +120,20 @@ below. The file stem identifies the source PDF in the corpus manifest.
 | `Jbig2_042_13` | jbig2dec fails. Poppler emits a white page. | Reject in both modes under §1. |
 | `Jbig2_042_14` | jbig2dec fails. Poppler emits a white page. | Reject in both modes under §1. |
 
+The first two failures are `truncated file 11 167837696 127` and
+`truncated file 33 33554432 45` respectively. The two embedded
+Power JBIG2 files give `malformed symbolDict 5790 11 1` and
+`malformed huffman 7688 0 0`. These offsets refer to the extracted
+stream, so they differ from the standalone offsets in §1.
+
 ### Bitmap comparison
 
-Keep strict decoding for the 38 entries below that produce a strict page. The two
+Strict decoding succeeds on 38 of the 40 entries below. The two
 `issue17871` streams refer to a segment after its retention ended (T.88 §7.2.4).
-Strict decoding rejects them at offset 295. Allow this only with `graph.deadRefs`,
-as in the lenient preset. The recovered images agree with jbig2dec.
+Strict decoding rejects them with `malformed segmentGraph 295 2 1`.
+Recovery requires `graph.deadRefs`, as in the lenient preset. The recovered images agree with jbig2dec.
 
-For each row, dimensions and the SHA-1 of packed, black-is-one rows with padding
+In the task 7.4 comparison, dimensions and the SHA-1 of packed, black-is-one rows with padding
 cleared matched the independent BMP raster. The two `Jbig2_042` rows match UBC
 `042.bmp` (1728×2339, `ebfdf6e2fc5ff3ee2271c2fa19de0e52712046e8`). The other 38
 match SerenityOS `bmp/bitmap.bmp` (399×400, `93611aabe6558d1041cc78656b740f1d1c3b62ed`).
@@ -197,31 +185,30 @@ without assuming a particular cause for every Poppler difference.
 
 ## 3. Annex K conformance data (T.88 08/2018, Table K.1)
 
-The strict suite in `Tests/AnnexK.lean` checks all ten supplied streams. It
-counts only TT9 and TT10 as matching their reconstructed pages. It checks the
-complete error for each of the other eight streams, including the byte offset
-and both diagnostic fields. Offsets below start at zero.
+[Tests/AnnexK](../Tests/AnnexK.lean) compares decoded pages to
+reconstructions for TT9 and TT10 and checks the complete strict
+diagnostics for TT1–TT8. Offsets start at zero. The final two numbers
+are error fields `a` and `b`. The [archive inventory](audit/profile.md#annex-k-inventory-and-discrepancies)
+checks all 26 members. All twelve supplied reconstruction images agree
+with their originals, independently of what the codestreams decode to.
 
-| Stream | Strict result | Evidence |
+| Stream | Result | Evidence |
 |---|---|---|
-| TT1 | Truncated text at 179 | Two changed bytes alter the symbol ID table. The fourth ID exhausts the segment before the fifth instance. |
-| TT2 | Truncated MMR at 68 | The declared collective bitmap has only one byte, too few for the first run. |
-| TT3, TT4, TT7 | Malformed symbol dictionary at 91 | Export runs leave the symbol index at zero. |
-| TT5 | Malformed symbol dictionary at 86 | Same export failure in the first dictionary. |
-| TT6 | Malformed symbol dictionary at 85 | Same export failure. |
-| TT8 | Unsupported colour at page flags byte 40 | Its 38×8 reference is a 24-bit RGB BMP. Colour is outside Plan §1. |
-| TT9, TT10 | One page each | Dimensions and all visible pixels match the reconstructed BMPs. |
+| TT1 | `truncated text 179 2 0` | Two changes in the symbol ID table exhaust the segment after the fourth ID, before the fifth instance. |
+| TT2 | `truncated mmr 68 0 0` | The one-byte collective bitmap cannot complete the first white run. |
+| TT3, TT4, TT7 | `malformed symbolDict 91 0 9` | Eleven zero IAEX runs then −5. |
+| TT5 | `malformed symbolDict 86 0 9` | Seven zeros then −76. |
+| TT6 | `malformed symbolDict 85 0 9` | Eleven zeros then −5. |
+| TT8 | `unsupported page 40 129 0` | Page flag bit 7 requires transparency. The 38×8 reference uses RGB. The stream also omits the file colour declaration and uses OR for coloured text. |
+| TT9, TT10 | One 1728×2339 page each, every visible pixel matches | TT9 uses MMR despite the Huffman label. TT10 uses arithmetic coding. |
 
-The [Annex H audit](annex-h-audit.md) traces TT1 and compares the printed H.1
-stream against both the figures and all three TT1 BMPs. The suite repeats the
-BMP comparisons using the separate `jbig2dec/annex-h.jbig2` input. These three
-page matches belong to H.1 alone.
-
-The [TT2–TT7 audit](annex-k-audit.md) reproduces the first dictionary failures
-and independent reference defects. In TT3–TT7 the implementation reaches its
-export run budget before the negative run found by the audit. Section 6.5.10
-specifies no such budget. Whether it excludes otherwise valid inputs with many
-empty runs remains a separate question.
+The [Annex H audit](annex-h-audit.md) compares the printed H.1 stream
+to the figures and all three TT1 BMPs. Those matches belong to H.1 alone.
+The [TT2–TT7 audit](annex-k-audit.md) reproduces the first dictionary
+failures. In TT3–TT7 implicit arithmetic fill produces the **negative**
+runs above before the current work limit. The earlier work guard
+stopped among the zeros with identical error fields. Only the run trace
+and the specific bound identify the cause.
 
 ## 4. End of a known-length arithmetic slice
 
@@ -231,3 +218,59 @@ not certify the presence of the FF AC marker. The reader resumes at the
 declared boundary. T.88 E.3.6 leaves error recovery unspecified. For an
 unknown-length arithmetic generic region the file parser must locate a real
 delimiter before the four-byte row count. See the [arithmetic audit](audit/mq.md).
+
+## 5. What the two presets accept
+
+| Case | Current behavior and evidence |
+|---|---|
+| Page association and ordering | Both tolerate a nonzero EOF association by default and early local resources. In the [186-file inventory](audit/syntax.md#reproduce-the-corpus-observations), 27 have a nonzero EOF page, 27 start a page before its information. Regions before information still fail. |
+| Repeated and expired references | Both check repeated references against the incoming live set before applying clears. A later reference to a released segment fails strictly. For example, the 15 T.89 `*-stripe` files reuse a released pattern dictionary. Enabling `graph.deadRefs` alone reproduces all 15 published hashes. See the [retention audit](audit/syntax.md#retention-and-lifetimes). |
+| Operators, refinement and stripes | Strict checks the page default at placement and applies refinement geometry and operator checks. Lenient relaxes those checks. Both tolerate some missing declarations and writes across stripe boundaries. [Page policy](audit/page.md#page-policy-and-regressions-86p1) includes the zero baseline for the first end row. |
+| Template and colour flags | Both use the region's active template even with a missing file declaration. A file colour declaration alone permits bilevel input. An actual transparent page, palette or colour region remains unsupported. [EXTTEMPLATE](audit/bitmap.md#exttemplate-findings) is ignored outside arithmetic template zero. Both reject forbidden MMR templates and halftone skip. |
+| Inactive fields | Both accept [042_11](audit/text.md#segment-inputs) with refinement Huffman selectors set although SBREFINE is zero and [042_22](audit/symbol.md#flag-and-at-policy) with SDRTEMPLATE set without refinement. Even unused custom selectors consume references. These are producer violations. |
+| Padding and MMR | Both ignore unused final data bits as required by 7.1. They also tolerate some nonzero internal fill. Both require EOFB on every Annex C MMR plane and before the unknown-length MMR delimiter. See [padding](audit/mmr.md#padding-and-row-policy) and [marker checks](audit/mmr.md#mandatory-marker-verification). |
+
+**Limits are separate from validity.** [Dictionary work limits](audit/symbol.md#resource-policy)
+permit `n + 1024` empty classes for `n` new symbols and `2 * t + 2 + 1024`
+export runs for `t` input plus new symbols. Zero-length runs count and
+toggle the export flag. Even zero total requires one zero. Exceeding
+either guard reports `limitExceeded .work` in both modes, including on
+otherwise conforming data.
+
+Both presets also check the combined retained dictionary, region and
+buffered page bytes after releases on continued steps. Lenient
+`graph.deadRefs` can keep more data. In [retainedChecks](../Tests/Decode.lean)
+the same text step releases a six-byte dictionary in strict mode and
+retains it in lenient mode. A 12-byte limit admits the strict page,
+while the lenient path needs 18. A successful strict decode therefore
+does not guarantee a successful lenient decode under identical limits.
+
+## 6. Reproduction and results
+
+I ran these checks at `6667854` on 2026-12-16 with the [corpus](corpus.md)
+installed, jbig2dec 0.20 and Poppler pdfimages 25.03.0.
+
+```sh
+lake build
+lake build tests
+JBIG2_CORPUS=1 lake exe tests
+python3 -I scripts/check-annex-h.py
+python3 -I scripts/check-annex-k.py
+```
+
+All 37 full-corpus suites passed. The rows below count different checks
+on overlapping groups of files. A recorded disagreement is a passing
+test only when it meets the suite's expectations.
+
+| Check | Result |
+|---|---|
+| [Standalone differential](../Tests/Decode.lean) | Of 374 parsed streams with supported types, 336 decoded strictly. There were 257 agreements with jbig2dec (same pages or both failed) and 116 known differences. For `malformed_symbol_dictionary_empty_height_classes.jbig2` the suite checked Lean's refusal alone, since jbig2dec 0.20 does not terminate. |
+| [Published checksums](../Tests/AnnexH.lean) | All 67 files present. jbig2dec reproduced 67 published hashes. Lean matched 65, including 15 with `deadRefs` after strict refusal. The two white-page hashes in §1 are excluded from Lean's positive comparisons. |
+| [Source BMPs](../Tests/AnnexH.lean) | 142 pages matched, including 117 SerenityOS cases. Two expected strict refusals (§1). This comparison does not read hayro PNGs. |
+| [Embedded API](../Tests/Api.lean) | 160 images, 11 with globals. 154 strict successes, two additional lenient successes and four refusals. 155 decoded dimensions agreed with the PDF sidecars. The exception was `bug_674771`. |
+| [PDF readers](../Tests/Pdf.lean) | 115 matched both readers, 12 matched jbig2dec alone in the ordinary comparison, 31 met known deviation expectations and two were lenient-only. Zero unchecked or unexplained. Across those categories Poppler matched 135, differed on 23 and failed on two. |
+| [Annex H](annex-h-audit.md) and [Annex K](annex-k-audit.md) | Both scripts reproduced their traces and external comparisons. The suite verified three H.1 pages, the eight diagnostics in §3 and the two positive Annex K pages. The [separate replay](annex-k-audit.md#replaying-the-refusals) also compared the presets on the refused files. |
+
+The defaults and the full run exercise the same code. The latter expands
+the fixture lists. Neither the differential counts nor [C11](../JBIG2Spec/C11.lean)
+establish that every accepted stream conforms to T.88.
