@@ -1,4 +1,5 @@
 import JBIG2.Structure
+import JBIG2.EmbeddedOrder
 import JBIG2.Page
 import JBIG2.GenericSegment
 import JBIG2.RefineSegment
@@ -14,7 +15,7 @@ T.88 Annex D.1, D.2) into its pages, `JBIG2.decodeEmbedded L globals data` an em
 stream (D.3, as PDF stores it) into its one page:
 
 1. `parseFile` (task 1.3; `parseEmbedded` for an embedded stream) — the segments and their
-   data ranges;
+   data ranges, followed by `ParsedFile.orderEmbedded` for embedded streams only;
 2. `validate` (task 1.6) — the segment graph, checked **once, before any decoding**
    (Plan.md §5.2): references point backwards to allowed types, every region has an earlier
    page information segment of its page, pages end properly;
@@ -23,7 +24,8 @@ stream (D.3, as PDF stores it) into its one page:
 
 `decodeStructure L opt inp s` is the **internal control procedure** both entry points
 use: `decodeEmbedded L globals data` (task 7.1; below) runs `parseEmbedded` on
-`{ main := data, globals }`, then the same `validate` and `decodeStructure`. It reads every
+`{ main := data, globals }` and orders the segments by number across both buffers before
+calling the same `validate` and `decodeStructure`. It reads every
 segment's data through `Input.dataReader`, so it works for both buffers of the embedded
 organisation. The consumer API (`Page` accessors, the PDF sample convention) is
 `JBIG2/Image.lean`; `docs/api.md` documents it.
@@ -58,13 +60,15 @@ does not stop the selected one).
 PDF stores a JBIG2 image as an embedded stream: no file header, no end-of-page or
 end-of-file segments (the last page is finished at the end of the input, as in the pass
 below), the global segments (page 0) in a separate `/JBIG2Globals` stream that several images
-may share and that is read first. The PDF clause says the stream holds **one page**, whose
+may share and that is parsed first. Embedded segments can be stored in any order.
+Graph checks, retention and painting use increasing segment numbers across both buffers.
+The PDF clause says the stream holds **one page**, whose
 page association "should be" 1 (`docs/standard.md` §6). The decoder:
 
 * accepts any page number (the "should" is not enforced; `Page.number` reports it);
 * a stream with no page information segment: `malformed`, stage `decode`, `a = 0`, `b = 1`;
 * a stream with several pages: strict `malformed`, stage `decode`, `a` = the number of
-  pages, `b = 2`; with `firstPage` (lenient) the first page in stream order, the others
+  pages, `b = 2`; with `firstPage` (lenient) the first page in segment-number order, the others
   skipped (page selection above);
 * `pages := .only n` selects page `n` (missing: `b = 3`).
 
@@ -722,7 +726,7 @@ def decodeEmbeddedWith (parse : Limits → Input → Except Error ParsedFile) (s
     (opt : DecodeOptions := {}) : Except Error Page := do
   let inp : Input := { main := data, globals := globals.getD ByteArray.empty }
   let pf ← parse L inp
-  let s ← stages.validate L pf opt.graph
+  let s ← stages.validate L pf.orderEmbedded opt.graph
   let n ← embeddedPage opt s
   let pages ← decodeStructure L { opt with pages := .only n } inp s stages
   match pages.toList with
@@ -733,7 +737,8 @@ def decodeEmbeddedWith (parse : Limits → Input → Except Error ParsedFile) (s
 module doc, "The embedded organisation"): `globals` is the `/JBIG2Globals` stream (`none`
 when the image dictionary has none; it may be shared by several images), `data` the image
 stream after the filters in front of `/JBIG2Decode`. `parseEmbedded` (globals first), then
-`validate`, then `decodeStructure` restricted to the stream's one page (`embeddedPage`).
+`ParsedFile.orderEmbedded`, then `validate` and `decodeStructure` restricted to the stream's
+one page (`embeddedPage`).
 Errors carry offsets into the buffer of the segment that failed (globals or `data`). -/
 def decodeEmbedded (L : Limits) (globals : Option ByteArray) (data : ByteArray)
     (opt : DecodeOptions := {}) : Except Error Page :=
