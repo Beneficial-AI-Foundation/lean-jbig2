@@ -1538,3 +1538,14 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.MmrEquiv.c7_mmr_fast_eq_terminated
 #print axioms JBIG2.Spec.MmrEquiv.c7_mmr_spec_roundTrip_tail_terminated
 #print axioms JBIG2.Spec.MmrEquiv.c7_mmr_roundTrip_terminated
+
+-- Wave 62
+#print axioms JBIG2.EmbeddedOrder.sort_ordered
+#print axioms JBIG2.EmbeddedOrder.sort_perm
+#print axioms JBIG2.EmbeddedOrder.sort_stable
+#print axioms JBIG2.EmbeddedOrder.sort_eq_self
+#print axioms JBIG2.ParsedFile.orderEmbedded_ordered
+#print axioms JBIG2.ParsedFile.orderEmbedded_perm
+#print axioms JBIG2.ParsedFile.orderEmbedded_eq_self
+#print axioms JBIG2.ParsedFile.orderEmbedded_of_increasing
+#print axioms JBIG2.ParsedFile.orderEmbedded_spec

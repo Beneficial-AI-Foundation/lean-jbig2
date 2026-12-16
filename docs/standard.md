@@ -229,10 +229,10 @@ it. Paraphrase:
   data is put in a PDF stream.
 * Each `JBIG2Decode` image stream holds the segments of **one page**. Its page association
   should be 1.
-* Segments associated with page 0 (shared symbol dictionaries, tables and so on) may sit in
+* Segments associated with page 0 (shared symbol dictionaries, tables and so on) must be in
   a separate stream named by **`/JBIG2Globals`** in the filter's `/DecodeParms`. Several
-  images may share one globals stream. The decoder reads the globals' segments before the
-  image's own segments.
+  images may share one globals stream. Parse the two buffers separately and use logical segment
+  number order across both for decoding (T.88 §7.1). See [file audit](audit/file.md).
 * The filter is **not allowed in inline images**.
 * The decoded image always has **one bit per sample**.
 

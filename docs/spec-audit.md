@@ -19,6 +19,8 @@ code and documentation. The ITU document retains its own terms.
 - [Bitmap composition, generic and refinement templates](audit/bitmap.md)
 - [Segment syntax, validation and retention](audit/syntax.md)
 - [Page flags, striping and refinement references](audit/page.md)
+- [File organizations, embedded streams and PDF globals](audit/file.md)
+- [Profiles, extensions, colour and informative annexes](audit/profile.md)
 - [Pattern dictionaries, halftones and gray-scale planes](audit/pattern.md)
 - [Arithmetic integers and symbol IDs](audit/integer.md)
 - [Huffman decoding, custom tables and all 184 standard lines](audit/huff.md)
