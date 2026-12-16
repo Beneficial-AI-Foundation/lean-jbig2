@@ -359,3 +359,13 @@ end AxiomsSelfCheck
 #print axioms JBIG2.validate_ok_iff
 #print axioms JBIG2.validate_segs
 #print axioms JBIG2.validate_error_stage
+
+-- wave 9: JBIG2/IntDecode.lean
+#print axioms JBIG2.IntDecode.IAxKind.offset_add_le
+#print axioms JBIG2.IntDecode.IAxKind.offset_disjoint
+#print axioms JBIG2.IntDecode.ranges_eq
+#print axioms JBIG2.IntDecode.decodeIAx_bound
+#print axioms JBIG2.IntDecode.and_idMask_lt
+#print axioms JBIG2.IntDecode.decodeIAID_lt
+#print axioms JBIG2.IntDecode.nextPrev_lt
+#print axioms JBIG2.IntDecode.nextPrev_toNat

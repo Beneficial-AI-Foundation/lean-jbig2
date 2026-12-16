@@ -44,6 +44,12 @@ meta if get_config? libraryOnly != some "true" then do
   lean_exe tests where
     root := `Tests.Main
 
+  /-- Segment dump (JSON lines, `docs/segment-dump.md`; task 1.8a), compared with the
+  independent `scripts/walk-segments.py` by `scripts/diff-segments.py`:
+  `lake exe segment-dump [--validate] [--embedded] <file> [globals]`. Not a default target. -/
+  lean_exe «segment-dump» where
+    root := `Tests.SegmentDumpMain
+
   /-- Benchmarks: every module under `Bench/` (not a default target). -/
   lean_lib Bench where
     globs := #[.submodules `Bench]

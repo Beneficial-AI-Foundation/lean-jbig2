@@ -8,6 +8,7 @@ import JBIG2.File
 import JBIG2.SegmentData
 import JBIG2.Structure
 import JBIG2.MQ
+import JBIG2.IntDecode
 
 /-!
 # JBIG2 — the decoder (umbrella module)
