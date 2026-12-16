@@ -1386,3 +1386,8 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.decodeStructure_eq_of_sim
 #print axioms JBIG2.Spec.decodeFile_eq_of_sim
 #print axioms JBIG2.Spec.decodeEmbedded_eq_of_sim
+
+-- Wave 48
+#print axioms JBIG2.c11_structure
+#print axioms JBIG2.c11_file
+#print axioms JBIG2.c11_embedded
