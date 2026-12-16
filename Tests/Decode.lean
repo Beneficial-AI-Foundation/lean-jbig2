@@ -26,7 +26,7 @@ Plan.md §5.2 "Segments and pages", §8; T.88 7.1, clause 8 (secondary sources o
    stripe segments (final height = last end row + 1); a symbol dictionary with a short
    header → `truncated`; unsupported types (colour palette 54, a necessary unknown
    extension) → `unsupported` with
-   the documented details; interleaved pages → `unsupported` stage `page`; a comment
+   the documented details; interleaved pages decode (task 7.2; more in `Tests/Control.lean`); a comment
    extension and a profiles segment are ignored; `Limits.maxDecodedBytes` is enforced.
    Task 4.7 (`refineChecks`, `storeChecks`; refinement data from the reference encoder
    `Encode.Refine.encodeBytes`): an immediate refinement of the page area under a region
@@ -372,9 +372,11 @@ def gapChecks : IO Nat := do
   -- interleaved pages: page 1, page 2, then a region of page 1
   let inter := [pi, seg 1 .pageInfo 2 (pageInfo 8 8), reg, seg 3 .endOfPage 1 [],
     seg 4 .endOfPage 2 [], seg 5 .endOfFile 0 []]
-  f := f + (← expect "interleaved pages → unsupported (page, a = 1, b = 2)"
-    (failsWith (decodeFile Limits.default (mkFile inter 2)) .unsupported .page
-      fun e => e.a == 1 && e.b == 2))
+  f := f + (← expect "interleaved pages decode (task 7.2): region on page 1, page 2 blank"
+    (match decodeFile Limits.default (mkFile inter 2) with
+     | .ok #[p1, p2] => p1.number == 1 && hasPixels p1.bitmap 16 8 patC &&
+         p2.number == 2 && hasPixels p2.bitmap 8 8 fun _ _ => false
+     | _ => false))
   -- decoded bytes: two 16 x 8 pages are 32 bytes
   let two := [pi, reg, seg 3 .endOfPage 1 [], seg 5 .pageInfo 2 (pageInfo 16 8),
     seg 6 .endOfPage 2 [], seg 7 .endOfFile 0 []]
