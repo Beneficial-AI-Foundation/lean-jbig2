@@ -9,6 +9,8 @@ import Tests.File
 import Tests.SegmentData
 import Tests.Structure
 import Tests.SegmentDump
+import Tests.MQ
+import Tests.IntCode
 
 /-!
 # Test runner
@@ -37,7 +39,9 @@ def suites : List Suite :=
     { name := "file", run := JBIG2.Tests.File.run },
     { name := "segmentdata", run := JBIG2.Tests.SegmentData.run },
     { name := "structure", run := JBIG2.Tests.Structure.run },
-    { name := "segmentdump", run := JBIG2.Tests.SegmentDump.run } ]
+    { name := "segmentdump", run := JBIG2.Tests.SegmentDump.run },
+    { name := "mq", run := JBIG2.Tests.MQ.run },
+    { name := "intcode", run := JBIG2.Tests.IntCode.run } ]
 
 end JBIG2.Tests
 
