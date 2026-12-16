@@ -356,11 +356,54 @@ def oversizedRefused : Bool :=
   | .error e => isLimit e.kind
   | .ok _ => false
 
+/-- Check both required-marker paths from two bytes into the buffer, including the exact
+offset on failure and preservation of the byte tail on success. -/
+private def terminated (w : Nat) (body : List UInt8) (want : Except Error (Bool × List UInt8)) :
+    Bool :=
+  match (Reader.ofByteArray (pack ([0xAA, 0x55] ++ body))).skip 2 with
+  | .error _ => false
+  | .ok r =>
+    match Mmr.decodeTerminated Limits.default w 1 r,
+        Spec.Mmr.decodeTerminated w 1 (bitsOfList body), want with
+    | .ok (bm, r'), .ok (sb, rest), .ok (pixel, tail) =>
+      bm.toSpec == sb && sb == ⟨w, 1, [List.replicate w pixel]⟩ && rest == bitsOfList tail &&
+        r'.pos + tail.length == r.stop && r'.stage == r.stage && r'.data == r.data &&
+        r'.stop == r.stop
+    | .error e, .error se, .error err =>
+      se == err && e == { err with offset := err.offset + 2 }
+    | _, _, _ => false
+
+/-- EOFB starts at the next bit, before any alignment padding. -/
+private def markerChecks : IO Nat := do
+  let white : List UInt8 := [0x80, 0x08, 0x00, 0x80]
+  let black : List UInt8 := [0x26, 0xA1, 0, 4, 0, 0x40]
+  let mut f := 0
+  f := f + (← expect "EOFB after one bit"
+    (terminated 1 (white ++ [0xAB]) (.ok (false, [0xAB]))))
+  f := f + (← expect "EOFB leaves delimiter and row count"
+    (terminated 10 (black ++ [0, 0, 0, 0, 0, 1]) (.ok (true, [0, 0, 0, 0, 0, 1]))))
+  for n in [1, 2, 3] do
+    f := f + (← expect s!"short EOFB ({n} bytes)"
+      (terminated 1 (white.take n) (.error (Error.truncated .mmr 0))))
+  f := f + (← expect "absent EOFB after 18 bits"
+    (terminated 10 (black.take 3) (.error (Error.truncated .mmr 2))))
+  f := f + (← expect "wrong last EOFB bit"
+    (terminated 10 [0x26, 0xA1, 0, 4, 0, 0] (.error (Error.malformed .mmr 2 (a := 6)))))
+  f := f + (← expect "alignment before EOFB rejected"
+    (terminated 1 [0x80, 0, 0x10, 1] (.error (Error.malformed .mmr 0 (a := 6)))))
+  f := f + (← expect "optional decoder accepts omitted EOFB"
+    (compare 10 1 [0xAA, 0x55] (black.take 3) (some ⟨10, 1, [List.replicate 10 true]⟩) == 0))
+  f := f + (← expect "required EOFB decoder checks limits first"
+    (match Mmr.decodeTerminated Limits.default 4000000000 1 (Reader.ofByteArray (pack [])) with
+    | .error e => isLimit e.kind
+    | .ok _ => false))
+  return f
+
 /-- Runs the suite; returns the number of failures. -/
 def run : IO Nat := do
   let n := ((← IO.getEnv "JBIG2_MMR_CASES").bind String.toNat?).getD 240
   let specBig := (← IO.getEnv "JBIG2_MMR_SPEC_BIG") == some "1"
-  let mut f := 0
+  let mut f ← markerChecks
   let t0 ← IO.monoMsNow
   let (ok0, e0, f0) ← runKind "encoded" 0 n 0x4d4d52
   let t1 ← IO.monoMsNow

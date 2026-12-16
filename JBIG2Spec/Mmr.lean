@@ -41,11 +41,10 @@ The row is complete when `a0` is a column `≥ w`.
 
 * **Fixed row count.** Exactly `h` rows are decoded (GBH); there are no end-of-line
   codes: `EOL` where a mode code is expected is an error.
-* **Optional end of block.** After the `h`-th row, `EOFB` (`000000000001000000000001`) is
-  consumed if the next 24 bits are exactly that; it is not required. When the region's
-  data length is unknown (7.2.7), the data must end with `EOFB` followed by the row count;
-  finding the end (`00 00` after MMR data) is the segment parser's job
-  (`JBIG2/File.lean`), not this one's.
+* **End of block.** After the last row, `decode` consumes an optional 24-bit `EOFB`
+  (`000000000001000000000001`). For an unknown-length generic region or a grey-scale
+  bit plane, `decodeTerminated` requires that marker before byte alignment. The separate
+  `00 00` delimiter and row count of an unknown-length region belong to the segment parser.
 * **Byte alignment.** The coded data starts at a byte boundary (a generic region's data, a
   symbol dictionary's collective bitmap, a grey-scale bit plane), so `decode` assumes the
   bit list starts at one too: after the rows (and `EOFB`), the bits up to the next byte
@@ -283,6 +282,28 @@ def decode (w h : Nat) (bits : List Bool) : Except Error (Bitmap × List Bool) :
   match decodeRows w bits.length h (List.replicate w false) bits with
   | .error e => .error e
   | .ok (rows, rest) => .ok (⟨w, h, rows⟩, align bits.length (skipEofb rest))
+
+/-- As `decode`, requiring EOFB immediately after the rows. Fewer than 24 bits there
+give a truncation error, a different 24-bit value gives malformed detail 6. -/
+def decodeTerminated (w h : Nat) (bits : List Bool) : Except Error (Bitmap × List Bool) :=
+  match decodeRows w bits.length h (List.replicate w false) bits with
+  | .error e => .error e
+  | .ok (rows, rest) =>
+    if 24 ≤ rest.length then
+      if eofbCode <+: rest then .ok (⟨w, h, rows⟩, align bits.length (rest.drop 24))
+      else .error (Error.malformed .mmr (offsetOf bits.length rest) (a := 6))
+    else .error (Error.truncated .mmr (offsetOf bits.length rest))
+
+/-- Requiring the marker preserves the optional decoder's successful result. -/
+theorem decodeTerminated_decode {w h : Nat} {bits : List Bool} {x : Bitmap × List Bool}
+    (hx : decodeTerminated w h bits = .ok x) : decode w h bits = .ok x := by
+  unfold decodeTerminated at hx
+  unfold decode
+  split at hx <;> try contradiction
+  split at hx <;> try contradiction
+  split at hx <;> try contradiction
+  simp_all only [skipEofb, ↓reduceIte]
+  exact hx
 
 /-- MMR decoding from bytes (`bitsOfList`, most significant bit first). -/
 def decodeBytes (w h : Nat) (data : List UInt8) : Except Error (Bitmap × List Bool) :=
