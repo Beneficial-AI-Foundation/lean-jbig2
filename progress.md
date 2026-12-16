@@ -29,7 +29,7 @@ Design document: Plan.md
 |---|---|---|---|---|
 | 0 | `phase-0-infra` | `origin/main` | [#1](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/1) | ready (2026-12-16) |
 | 1 | `phase-1-segments` | `phase-0-infra` | [#2](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/2) | ready (2026-12-16) |
-| 2 | `phase-2-arith` | `phase-1-segments` | [#3](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/3) | draft |
+| 2 | `phase-2-arith` | `phase-1-segments` | [#3](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/3) | ready (2026-12-16) |
 | 3 | `phase-3-generic` | `phase-2-arith` | — | none |
 | 4 | `phase-4-refine-huffman` | `phase-3-generic` | — | none |
 | 5 | `phase-5-symbols-text` | `phase-4-refine-huffman` | — | none |
@@ -90,8 +90,8 @@ Plan.md §7 row 2, §5.2 "Arithmetic coder and integers", §10 "The MQ coder is 
 | 2.8a | C3, inversion: `IAx` decoding inverts the reference encoder for every value with |v| ≤ maxMagnitude and for OOB, and `IAID` at every code length; the pure decision-level lemmas (`follow (iaxBits v)`, IAID) + C1 (`roundTripFresh`), for single values and for sequences on one context list | 2.4, 2.6 | `JBIG2Spec/IntCodeRoundTrip.lean` | new | done (2026-12-16) |
 | 2.8b | C3, fast = spec: `JBIG2.IntDecode.decodeIAx`/`decodeIAID` (offset slices of one context array) equal `JBIG2.Spec.IntCode.decodeIAx`/`decodeIAID` on every input (len ≤ 63), via a slice relation on C2's `CxRel`, including interleaved procedures (frame lemma) | 2.5, 2.7 | `JBIG2Spec/IntCodeEquiv.lean` | new | done (2026-12-16) |
 | 2.9 | Tests (Annex H.2 test sequence; 10⁶ random round trips behind an environment variable with a small default; fast vs spec in lockstep; integers at every range boundary and out-of-band) and a throughput benchmark  Also: move the encoder-backed `#guard`s out of `JBIG2/IntDecode.lean` into `Tests/IntCode.lean` and drop its `JBIG2Encode` import (Decisions).| 2.2, 2.3, 2.7 | `Tests/MQ.lean`, `Tests/IntCode.lean`, `Bench/MQ.lean`, `JBIG2/IntDecode.lean` (guards only), `lakefile.lean` (bench exe) | wt | done (2026-12-16) |
-| 2.10 | M2 check | 2.1–2.7, 2.8a, 2.8b, 2.9 | — | solo | todo |
-Exit criterion checked: [ ]
+| 2.10 | M2 check | 2.1–2.7, 2.8a, 2.8b, 2.9 | — | solo | done (2026-12-16) |
+Exit criterion checked: [x] (2026-12-16: C1 `JBIG2.Spec.MQRoundTrip.roundTrip`/`roundTripT88`/`roundTripFresh`, C2 `JBIG2.Spec.MQEquiv.decodeFresh_eq`, C3 `JBIG2.Spec.IntCodeRoundTrip.c3_iax_roundTrip(_seq)`/`c3_iaid_roundTrip(_seq)` and `JBIG2.Spec.IntCodeEquiv.c3_iax_fast_eq`/`c3_iaid_fast_eq`/`c3_interleaved`, axioms ⊆ {propext, Classical.choice, Quot.sound}; Annex H.2 decodes (`#guard`s, suite `mq`); 10⁶ random round trips ok (124 s); throughput in `docs/performance.md`; CI green at a94b069)
 
 ## Phase 3 — Bitmaps, pages and generic regions
 Plan.md §7 row 3, §5.2 "Generic regions", "MMR", §6; T.88 6.2, 7.4.6, 7.4.8, clause 8. Exit: **M3**: C5, C6 and C7 proved; every corpus stream that uses only generic regions decodes to pages bit-identical to jbig2dec.
@@ -331,3 +331,5 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 10 (phase 1, PR #2): 1.9 (solo, M1 check); commit "wave 10: 1.9 — M1 reached"
 * 2026-12-16 — phase 1 milestone: PR #2 marked ready for review
 * 2026-12-16 — wave 11 (phase 2, PR #3): 2.8a, 2.8b (2.8 split; C3 proved), 2.9 (wt, merged; 10⁶ round trips ok, bench in docs/performance.md), 3.1 (from phase 3); none returned; commit "wave 11: 2.8a, 2.8b, 2.9, 3.1 — C3, MQ tests and bench, bitmaps"
+* 2026-12-16 — wave 12 (phase 2, PR #3): 2.10 (solo, M2 check); commit "wave 12: 2.10 — M2 reached"
+* 2026-12-16 — phase 2 milestone: PR #3 marked ready for review
