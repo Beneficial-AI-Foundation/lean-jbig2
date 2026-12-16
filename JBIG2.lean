@@ -10,6 +10,7 @@ import JBIG2.Structure
 import JBIG2.MQ
 import JBIG2.IntDecode
 import JBIG2.Bitmap
+import JBIG2.Combine
 
 /-!
 # JBIG2 — the decoder (umbrella module)

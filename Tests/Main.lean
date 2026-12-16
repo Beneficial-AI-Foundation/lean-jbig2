@@ -10,6 +10,7 @@ import Tests.SegmentData
 import Tests.Structure
 import Tests.SegmentDump
 import Tests.Bitmap
+import Tests.Combine
 import Tests.MQ
 import Tests.IntCode
 
@@ -43,7 +44,8 @@ def suites : List Suite :=
     { name := "segmentdump", run := JBIG2.Tests.SegmentDump.run },
     { name := "mq", run := JBIG2.Tests.MQ.run },
     { name := "intcode", run := JBIG2.Tests.IntCode.run },
-    { name := "bitmap", run := JBIG2.Tests.Bitmap.run } ]
+    { name := "bitmap", run := JBIG2.Tests.Bitmap.run },
+    { name := "combine", run := JBIG2.Tests.Combine.run } ]
 
 end JBIG2.Tests
 
