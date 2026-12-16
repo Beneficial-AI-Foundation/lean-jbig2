@@ -19547,31 +19547,300 @@
    ]
   },
   "t88-annex-k": {
-   "description": "ITU-T T.88 (08/2018) Annex K: electronic conformance data and sample software, published by the ITU as the free attachment T-REC-T.88-201808-I!!SOFT-ZST-E (about 7.9 MB ZIP, contents never inspected).",
+   "description": "ITU-T T.88 (08/2018) Annex K conformance data from the official electronic attachment.",
    "plan": "8.2",
-   "status": "unavailable",
+   "status": "available",
    "repository": "https://www.itu.int/rec/T-REC-T.88-201808-I/en",
-   "commit": null,
+   "edition": "T-REC-T.88-201808-I",
    "licence": {
-    "id": "unknown",
-    "text": "ITU publication; terms of the attachment not read (it could not be fetched)."
+    "id": "ITU-T-T.88",
+    "text": "ITU publication. See page ii of the recommendation and Software/Copyright Notice.txt in the ZIP for the separate ICT Link software notice. Local conformance use only in this project."
    },
    "redistributable_here": false,
-   "attempts": [
+   "files": [
     {
-     "date": "2026-12-16",
-     "url": "https://www.itu.int/rec/T-REC-T.88-201808-I/en",
-     "result": "HTTP 403 from the sandbox egress proxy: 'Approval required for www.itu.int:443'"
-    },
-    {
-     "date": "2026-12-16",
-     "url": "https://www.itu.int/rec/dologin_pub.asp?lang=e&id=T-REC-T.88-201808-I!!SOFT-ZST-E&type=items",
-     "result": "HTTP 403 from the sandbox egress proxy: 'Approval required for www.itu.int:443'"
+     "path": "t88-annex-k/t88.zip",
+     "url": "https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.88-201808-I%21%21SOFT-ZST-E&lang=e&type=items",
+     "edition": "T-REC-T.88-201808-I",
+     "size": 7952601,
+     "sha256": "e2a3c458c4d28d5a835c0815fd9b23e197dbc1b83fe81d8e8d8b2ac413d8f22f",
+     "licence": "ITU-T-T.88",
+     "roles": [
+      "archive"
+     ],
+     "members": [
+      {
+       "name": "ITU-T_T_88__08_2018.pdf",
+       "size": 4560796,
+       "sha256": "dff16153d2b959d78e0018bfc0a054bd4ba136b0a156021b03e4743bfa6af2d6",
+       "note": "Only the Annex K conformance data is extracted."
+      },
+      {
+       "name": "Software/Copyright Notice.txt",
+       "size": 2021,
+       "sha256": "571ade3714056c78ad23dd8f4471fd49f15d019cdd50ab8c3771d47694980176",
+       "note": "Only the Annex K conformance data is extracted."
+      },
+      {
+       "name": "Software/JBIG2_ConformanceData-A20180829.zip",
+       "size": 122149,
+       "sha256": "fe3de9056d94b20db3a6ab17032c621a7f05b6ecb1db84b4b58d0825fd6b7033",
+       "extract_to": "t88-annex-k/JBIG2_ConformanceData-A20180829.zip",
+       "roles": [
+        "archive"
+       ],
+       "members": [
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1.bmp",
+         "size": 510,
+         "sha256": "5c5b7942f62f400ec7a87632ceed2cb40da1e8b909fb4cd175f8f7470fbd575e",
+         "extract_to": "t88-annex-k/codeStreamTest1.bmp",
+         "roles": [
+          "encoder-input"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT1.jb2",
+         "size": 860,
+         "sha256": "d7fed4f97e960c45c404eb94dac84cfcd1dbb77f774aa3c58c052783c130b543",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT1.jb2",
+         "roles": [
+          "conformance"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT1_TT00.bmp",
+         "size": 510,
+         "sha256": "5c5b7942f62f400ec7a87632ceed2cb40da1e8b909fb4cd175f8f7470fbd575e",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT1_TT00.bmp",
+         "roles": [
+          "reference-image"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT1_TT01.bmp",
+         "size": 510,
+         "sha256": "5c5b7942f62f400ec7a87632ceed2cb40da1e8b909fb4cd175f8f7470fbd575e",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT1_TT01.bmp",
+         "roles": [
+          "reference-image"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT1_TT02.bmp",
+         "size": 126,
+         "sha256": "86832cb54093ba8095d6dc56d652db0d07e19816964f6ae3e8f73fff93a0f7d6",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT1_TT02.bmp",
+         "roles": [
+          "reference-image"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT2.jb2",
+         "size": 299,
+         "sha256": "ea78ede485450ad3e5a2274ce05f81d9763ad232651642057c00b9b131cab493",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT2.jb2",
+         "roles": [
+          "conformance"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT2_TT00.bmp",
+         "size": 510,
+         "sha256": "5c5b7942f62f400ec7a87632ceed2cb40da1e8b909fb4cd175f8f7470fbd575e",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT2_TT00.bmp",
+         "roles": [
+          "reference-image"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT3.jb2",
+         "size": 294,
+         "sha256": "23341708b770936cd199bbfa7a4f7be41b7b0257b38532a3e678710bac46012b",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT3.jb2",
+         "roles": [
+          "conformance"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT3_TT00.bmp",
+         "size": 510,
+         "sha256": "5c5b7942f62f400ec7a87632ceed2cb40da1e8b909fb4cd175f8f7470fbd575e",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT3_TT00.bmp",
+         "roles": [
+          "reference-image"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT4.jb2",
+         "size": 282,
+         "sha256": "872ef6cb28c55b5e7d9f7d04c834896f4b06e52819254b3e2596d022dcc06305",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT4.jb2",
+         "roles": [
+          "conformance"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT4_TT00.bmp",
+         "size": 510,
+         "sha256": "5c5b7942f62f400ec7a87632ceed2cb40da1e8b909fb4cd175f8f7470fbd575e",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT4_TT00.bmp",
+         "roles": [
+          "reference-image"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT5.jb2",
+         "size": 331,
+         "sha256": "ebec26a22425cce27de5feaf91bc8a6528428283cfdeeb5f39825fe1ba992871",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT5.jb2",
+         "roles": [
+          "conformance"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT5_TT00.bmp",
+         "size": 510,
+         "sha256": "5c5b7942f62f400ec7a87632ceed2cb40da1e8b909fb4cd175f8f7470fbd575e",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT5_TT00.bmp",
+         "roles": [
+          "reference-image"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT7.jb2",
+         "size": 310,
+         "sha256": "afa20c52a9fc0c4b33c867338b4447e0be7d402a814fadf52f414ed4d4f08a82",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT7.jb2",
+         "roles": [
+          "conformance"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest1_TT7_TT00.bmp",
+         "size": 510,
+         "sha256": "5c5b7942f62f400ec7a87632ceed2cb40da1e8b909fb4cd175f8f7470fbd575e",
+         "extract_to": "t88-annex-k/codeStreamTest1_TT7_TT00.bmp",
+         "roles": [
+          "reference-image"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest2.bmp",
+         "size": 126,
+         "sha256": "86832cb54093ba8095d6dc56d652db0d07e19816964f6ae3e8f73fff93a0f7d6",
+         "extract_to": "t88-annex-k/codeStreamTest2.bmp",
+         "roles": [
+          "encoder-input"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest2_TT6.jb2",
+         "size": 183,
+         "sha256": "e53dbbbc54b71e8f873c767a2e321444c26a245728007e4842c8746933df1bad",
+         "extract_to": "t88-annex-k/codeStreamTest2_TT6.jb2",
+         "roles": [
+          "conformance"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest2_TT6_TT00.bmp",
+         "size": 126,
+         "sha256": "86832cb54093ba8095d6dc56d652db0d07e19816964f6ae3e8f73fff93a0f7d6",
+         "extract_to": "t88-annex-k/codeStreamTest2_TT6_TT00.bmp",
+         "roles": [
+          "reference-image"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest3.bmp",
+         "size": 982,
+         "sha256": "846d12606ab2637191a2902954a68083caac5ac9776e36f396b446af2a92e2de",
+         "extract_to": "t88-annex-k/codeStreamTest3.bmp",
+         "roles": [
+          "encoder-input"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest3_TT8.jb2",
+         "size": 239,
+         "sha256": "04e7837975421075d23116584c82520dc011198e3cfbb2eeb3e01fada5d6b30b",
+         "extract_to": "t88-annex-k/codeStreamTest3_TT8.jb2",
+         "roles": [
+          "conformance"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/codeStreamTest3_TT8_TT00.bmp",
+         "size": 982,
+         "sha256": "a01239798ab3bf65733473f671f31e02808abf194a262a3bc55e8ddf87118f63",
+         "extract_to": "t88-annex-k/codeStreamTest3_TT8_TT00.bmp",
+         "roles": [
+          "reference-image"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/F01_200.bmp",
+         "size": 505286,
+         "sha256": "40ed586197ad8fda63f70afa55682212cac1899c221c50e4993ef2faa6e836f8",
+         "extract_to": "t88-annex-k/F01_200.bmp",
+         "roles": [
+          "encoder-input"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/F01_200_TT10.jb2",
+         "size": 12731,
+         "sha256": "b5f2db789f47922a68fe9bffa15dc6e6bdc0dbe40aa9ee7cbe0afbf5e43e59f1",
+         "extract_to": "t88-annex-k/F01_200_TT10.jb2",
+         "roles": [
+          "conformance"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/F01_200_TT10_TT00.bmp",
+         "size": 505286,
+         "sha256": "4b8862e3d88c64c7a0a7d8016c603869a07ff21056f59be74631b66a9be7dd49",
+         "extract_to": "t88-annex-k/F01_200_TT10_TT00.bmp",
+         "roles": [
+          "reference-image"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/F01_200_TT9.jb2",
+         "size": 16699,
+         "sha256": "5df3629622b458ddd3ea5f66e6b124c91ed1d62f815474a55e3138784e911b5d",
+         "extract_to": "t88-annex-k/F01_200_TT9.jb2",
+         "roles": [
+          "conformance"
+         ]
+        },
+        {
+         "name": "JBIG2_ConformanceData-A20180829/F01_200_TT9_TT00.bmp",
+         "size": 505286,
+         "sha256": "4b8862e3d88c64c7a0a7d8016c603869a07ff21056f59be74631b66a9be7dd49",
+         "extract_to": "t88-annex-k/F01_200_TT9_TT00.bmp",
+         "roles": [
+          "reference-image"
+         ]
+        }
+       ]
+      },
+      {
+       "name": "Software/JBIG2_SampleSoftware-A20180829.zip",
+       "size": 504199,
+       "sha256": "c9e7fc74d4792653de258be4f77c05d639ced4518dd57cc5a6ddfda541e2d181",
+       "note": "Only the Annex K conformance data is extracted."
+      },
+      {
+       "name": "ITU-T_T_88__08_2018.docx",
+       "size": 3929396,
+       "sha256": "538a3a23a13fea57b4e76e9200b322887da26e3f4ac99fc1ee1b3a92ba256893",
+       "note": "Only the Annex K conformance data is extracted."
+      }
+     ]
     }
-   ],
-   "contents": null,
-   "todo": "Fetch the ZIP where www.itu.int is reachable (or have the human approve the host), list its members with sizes and SHA-256 here, decide per member what is test data, and pin the download URL with the ZIP's SHA-256. The ITU URL is not a raw.githubusercontent.com URL: scripts/fetch-corpus.py must allow the host before a file entry can be added.",
-   "files": []
+   ]
   }
  },
  "benchmark": {
