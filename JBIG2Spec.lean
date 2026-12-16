@@ -1,3 +1,4 @@
+import JBIG2Spec.Resources.Walk
 import JBIG2Spec.Resources.Control
 import JBIG2Spec.Resources.Prefix
 import JBIG2Spec.Resources.StepPage

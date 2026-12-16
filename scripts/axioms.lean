@@ -2252,3 +2252,17 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.mEmbeddedPrefix_bound
 #print axioms JBIG2.Resources.decodeFile_prefix
 #print axioms JBIG2.Resources.decodeEmbedded_prefix
+
+-- Wave 91
+#print axioms JBIG2.Resources.WalkInv.actual
+#print axioms JBIG2.Resources.WalkInv.empty
+#print axioms JBIG2.Resources.WalkInv.weaken
+#print axioms JBIG2.Resources.controlStep_stop
+#print axioms JBIG2.Resources.mWalkRelease_bound
+#print axioms JBIG2.Resources.mWalkNode_bound
+#print axioms JBIG2.Resources.walkWith_cons
+#print axioms JBIG2.Resources.WalkPrefix.inv
+#print axioms JBIG2.Resources.meterWalk_bound
+#print axioms JBIG2.Resources.GraphFits.walkRefs
+#print axioms JBIG2.Resources.GraphFits.prefixLive
+#print axioms JBIG2.Resources.mWalkGraph_bound

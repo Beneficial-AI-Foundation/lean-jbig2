@@ -346,7 +346,7 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6s3c5 | Meter walk, orderPages, public entry points, compose explicit S3 bounds and document resource model. Split first. | 8.6s3c4 | JBIG2Spec/Resources.lean, docs/resources.md | new | split (into 8.6s3c5a, 8.6s3c5b, 8.6s3c5c, 8.6s3c5d, 8.6s3c5e) |
 | 8.6s3c5a | Prove pageNumbers has no duplicates after actual validate success so output ordering preserves decoded byte budget. | 8.6s3b7 | JBIG2Spec/Resources/Unique.lean | new | done (2026-12-16) |
 | 8.6s3c5b | Meter pageNumbers and orderPages, preserve emitted bounds and total output bytes given unique page numbers. | 8.6s3c3c | JBIG2Spec/Resources/Order.lean | new | done (2026-12-16) |
-| 8.6s3c5c | Compose walkWith step and release meters including live check, first error, stop and skip, state and budgets. | 8.6s3c4, 8.6live | JBIG2Spec/Resources/Walk.lean | new | todo |
+| 8.6s3c5c | Compose walkWith step and release meters including live check, first error, stop and skip, state and budgets. | 8.6s3c4, 8.6live | JBIG2Spec/Resources/Walk.lean | new | done (2026-12-16) |
 | 8.6s3c5d | Compose decodeStructure, both public entry points and S3 end to end. Split first. | 8.6s3c5a, 8.6s3c5b, 8.6s3c5c | JBIG2Spec/Resources.lean | new | split (into 8.6s3c5d1, 8.6s3c5d2, 8.6s3c5d3) |
 | 8.6s3c5d1 | Compose parsed and validated graph prefix and checkSelection or embeddedPage including failures as StageBound with GraphFits, page number uniqueness and explicit input costs. | 8.6s3c5a, 8.6s3c5b | JBIG2Spec/Resources/Prefix.lean | new | done (2026-12-16) |
 | 8.6s3c5d2 | Meter decodeStructure composing walk, emission and order. | 8.6s3c5b, 8.6s3c5c | JBIG2Spec/Resources/Structure.lean | new | todo |
@@ -420,7 +420,7 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6live3 | Add page boundary tests incl known and unknown height, stripe and region growth, interleaving, retention and release, strict and lenient, exact limit diagnostics, update docs. | 8.6live2 | Tests/Decode.lean, docs/api.md | wt | done (2026-12-16) |
 | 8.6afinal | Reconcile clause map, audit all dispositions and corrections, rerun corpus and sign off. | all audit rows and fixes | docs/spec-audit.md, docs/standard.md, docs/deviations-from-spec.md | wt | split (into 8.6afinal1, 8.6afinal2, 8.6afinal3) |
 | 8.6afinal1 | Reconcile entire clause map with primary Edition 2018 and all audit reports, replace stale provisional claims and open questions. | 8.6p1, 8.6h2, 8.6o4, 8.6r2, 8.6m4 | docs/standard.md | wt | done (2026-12-16) |
-| 8.6afinal2 | Reconcile deviations and standard cross-checks with strict and lenient fixes and audit, rerun full corpus and Annex H and K checks. | 8.6afinal1 | docs/deviations-from-spec.md, docs/annex-h-audit.md, docs/annex-k-audit.md | wt | todo |
+| 8.6afinal2 | Reconcile deviations and standard cross-checks with strict and lenient fixes and audit, rerun full corpus and Annex H and K checks. | 8.6afinal1 | docs/deviations-from-spec.md, docs/annex-h-audit.md, docs/annex-k-audit.md | wt | done (2026-12-16) |
 | 8.6afinal3 | Review coverage of all clauses, resolve residual claims and sign off with audited revision and evidence. | 8.6afinal2 | docs/spec-audit.md, docs/audit/ | wt | todo |
 | 8.7 | `docs/verification.md` (what is proved, what is tested, what is assumed, in plain words) and the README section pointing to it | 8.5, 8.6, 8.6a | `docs/verification.md`, `README.md` | wt | todo |
 | 8.8 | M8 check (axioms and specification audit) | 8.0–8.7 including 8.6a | — | solo | todo |
@@ -722,6 +722,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 90: PrefixOK includes GraphFits, source ranges and unique page numbers. StateInv.controlStep bounds all branches and reader failures. ISO 32000-2 remains unavailable, Annex E/G general equivalence and Annex F profile certification are outside the proof claims.
 
+* Wave 91: GraphFits.prefixLive proves actual retained and buffered bytes fit at each reached prefix. Full run 6667854 reproduced TT1–8, 3 H.1 pages, 65 positive published checksums, 142 BMP pages, 154 strict and 2 lenient-only embedded successes plus 4 documented refusals. Skip only the known nonterminating external comparison.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -857,3 +859,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 88 (phase 8, PR #9): 8.6s3c4c1 8.6s3c4c2 8.6s3c4c3 done. 37 suites, 1968 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 88: bound bitmap, dictionary and halftone control branches".
 * 2026-12-16 — wave 89 (phase 8, PR #9): 8.6p1 8.6s3c4c4 8.6s3c5b done. 37 suites, 1991 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 89: audit page policy and bound page branches and output ordering".
 * 2026-12-16 — wave 90 (phase 8, PR #9): 8.6afinal1 8.6s3c4c5 8.6s3c5d1 done. 37 suites, 2003 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 90: reconcile T.88 clauses and compose control dispatch and pipeline prefixes".
+* 2026-12-16 — wave 91 (phase 8, PR #9): 8.6afinal2 8.6s3c5c done. 37 suites default and full, 2015 theorem checks, closure, Annex H and K scripts and 730 corpus files passed. None returned. Commit "wave 91: bound every walk prefix and recheck corpus and Annex H and K".
