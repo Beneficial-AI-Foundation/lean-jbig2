@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.DictStep
+import JBIG2Spec.Resources.Referred
 import JBIG2Spec.Resources.Text
 import JBIG2Spec.Resources.Collective
 import JBIG2Spec.Resources.TextLoop
