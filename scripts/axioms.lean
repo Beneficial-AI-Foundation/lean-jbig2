@@ -2147,3 +2147,22 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.BufferShape.orderedPages
 #print axioms JBIG2.Encode.RoundTrip.pageFits_bytes
 #print axioms JBIG2.Encode.RoundTrip.initialPage_retained
+
+-- Wave 86
+#print axioms JBIG2.Resources.meterEmitPage_eq
+#print axioms JBIG2.Resources.meterEmitPage_cost
+#print axioms JBIG2.Resources.emitPage_error
+#print axioms JBIG2.Resources.meterEndPage_eq
+#print axioms JBIG2.Resources.StateInv.endPage
+#print axioms JBIG2.Resources.meterEmitLoop_eq
+#print axioms JBIG2.Resources.StateInv.emitLoop
+#print axioms JBIG2.Resources.meterEmitAll_eq
+#print axioms JBIG2.Resources.StateInv.emitAll
+#print axioms JBIG2.Resources.EmitAllPost.output
+#print axioms JBIG2.Resources.StateInv.endPage_error
+#print axioms JBIG2.Resources.StateInv.emitAll_error
+#print axioms JBIG2.Resources.meterGenericSegment_eq
+#print axioms JBIG2.Resources.meterGenericSegment_bound
+#print axioms JBIG2.Resources.genericSegment_forSegment
+#print axioms JBIG2.Resources.generic_segment_ok
+#print axioms JBIG2.Encode.RoundTrip.walk_cont

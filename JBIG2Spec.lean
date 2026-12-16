@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Emit
+import JBIG2Spec.Resources.GenericSegment
 import JBIG2Spec.Resources.State
 import JBIG2Spec.Resources.QSort
 import JBIG2Spec.Resources.PageOrder
