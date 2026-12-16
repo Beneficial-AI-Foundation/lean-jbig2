@@ -1,0 +1,57 @@
+import JBIG2
+import JBIG2Spec
+import JBIG2Encode
+import Tests.Basic
+import Tests.Bytes
+import Tests.Segment
+import Tests.Region
+import Tests.File
+import Tests.SegmentData
+import Tests.Structure
+import Tests.SegmentDump
+import Tests.Bitmap
+import Tests.MQ
+import Tests.IntCode
+
+/-!
+# Test runner
+
+Shared registry: test suites are registered in `suites` (the orchestrator adds lines and the
+matching imports). Each suite returns its number of failures; the runner exits nonzero when
+any suite fails. Run from the repository root: `lake exe tests`.
+-/
+
+namespace JBIG2.Tests
+
+/-- A named test suite returning the number of failures. -/
+structure Suite where
+  /-- Name printed in the report. -/
+  name : String
+  /-- Runs the suite; the result is the number of failed checks. -/
+  run : IO Nat
+
+/-- Registered test suites. -/
+def suites : List Suite :=
+  [ { name := "smoke", run := return 0 },
+    { name := "basic", run := JBIG2.Tests.Basic.run },
+    { name := "bytes", run := JBIG2.Tests.Bytes.run },
+    { name := "segment", run := JBIG2.Tests.Segment.run },
+    { name := "region", run := JBIG2.Tests.Region.run },
+    { name := "file", run := JBIG2.Tests.File.run },
+    { name := "segmentdata", run := JBIG2.Tests.SegmentData.run },
+    { name := "structure", run := JBIG2.Tests.Structure.run },
+    { name := "segmentdump", run := JBIG2.Tests.SegmentDump.run },
+    { name := "mq", run := JBIG2.Tests.MQ.run },
+    { name := "intcode", run := JBIG2.Tests.IntCode.run },
+    { name := "bitmap", run := JBIG2.Tests.Bitmap.run } ]
+
+end JBIG2.Tests
+
+/-- Runs every registered suite and reports one line per suite. -/
+def main : IO UInt32 := do
+  let mut failures := 0
+  for s in JBIG2.Tests.suites do
+    let f ← s.run
+    IO.println s!"[{if f == 0 then "PASS" else "FAIL"}] {s.name} ({f} failures)"
+    failures := failures + f
+  return if failures == 0 then 0 else 1

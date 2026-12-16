@@ -1,0 +1,17 @@
+import JBIG2Spec.Bitmap
+import JBIG2Spec.MQ
+import JBIG2Spec.MQTable
+import JBIG2Spec.MQEquiv
+import JBIG2Spec.MQRoundTrip
+import JBIG2Spec.IntCode
+import JBIG2Spec.IntCodeRoundTrip
+import JBIG2Spec.IntCodeEquiv
+import JBIG2Spec.SegmentRoundTrip
+import JBIG2Spec.SegmentDataRoundTrip
+
+/-!
+# JBIG2Spec — executable specifications and theorems (umbrella module)
+
+Shared registry: imports every module under `JBIG2Spec/`. Only the orchestrator edits this
+file; subagents report the import lines to add. See Plan.md §4, §5.1 and §12.
+-/
