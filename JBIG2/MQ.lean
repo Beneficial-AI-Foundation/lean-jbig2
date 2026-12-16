@@ -9,7 +9,7 @@ is ported, not depended on".
 
 A port of jpeg2000-lean@e8114f5 `JPEG2000/MQ.lean` in its post-speed-phase form (the
 allocation-free `Dec.step` of its task 8.2a) into the namespace `JBIG2.MQ`. Every definition
-keeps its name and shape, so that task 2.5 ports `Spec/MQEquiv.lean` and `Spec/MQTable.lean`
+keeps its name and shape, so that task 2.5 ported `Spec/MQEquiv.lean` and `Spec/MQTable.lean`
 by renaming the prefix. What changed: the Tier-1 context helpers (`tier1Inits`,
 `tier1Contexts`) are gone; `freshContexts n` (T.88 E.3.7: `n` contexts reset to `I = 0`,
 `MPS = 0`), `decodeFresh` and `Dec.ofReader` (a decoder over the remaining bytes of a
@@ -243,7 +243,7 @@ def renormLoop : Nat → Dec → Dec
 the decision: the registers, context `i` := `ns`, `bit` := the decision. With fuel `0` it is
 just the update. A uniquely owned `d` is updated in place (no allocation), and the loop
 never touches the record (equal to `renormLoop` on the updated record: jpeg2000-lean's
-`Spec.MQEquiv.renormS_eq`, to be ported in task 2.5). -/
+`JBIG2.Spec.MQEquiv.renormS_eq`). -/
 def renormS (d : Dec) (i : Nat) (ns : UInt8) (bit : Bool) :
     Nat → UInt32 → UInt32 → UInt32 → Nat → Dec
   | 0, a, c, ct, pos => { d with a, c, ct, pos, cx := ctxSet d.cx i ns, bit }

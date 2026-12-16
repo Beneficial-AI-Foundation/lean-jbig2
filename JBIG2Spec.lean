@@ -1,4 +1,7 @@
 import JBIG2Spec.MQ
+import JBIG2Spec.MQTable
+import JBIG2Spec.MQEquiv
+import JBIG2Spec.MQRoundTrip
 
 /-!
 # JBIG2Spec — executable specifications and theorems (umbrella module)

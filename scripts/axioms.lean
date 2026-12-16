@@ -179,3 +179,104 @@ end AxiomsSelfCheck
 #print axioms JBIG2.MQ.freshContexts_size
 #print axioms JBIG2.MQ.ctxGet_freshContexts
 #print axioms JBIG2.MQ.freshContexts_eq_initContexts
+
+-- wave 7: JBIG2/File.lean
+#print axioms JBIG2.readPageCount_spec
+#print axioms JBIG2.parseFileHeader_spec
+#print axioms JBIG2.readData_spec
+#print axioms JBIG2.readSegment_spec
+#print axioms JBIG2.seqLoop_spec
+#print axioms JBIG2.headerLoop_spec
+#print axioms JBIG2.dataLoop_spec
+#print axioms JBIG2.parseFile_fits
+#print axioms JBIG2.parseFile_count
+#print axioms JBIG2.parseEmbedded_spec
+#print axioms JBIG2.dataReader_ok
+
+-- wave 7: JBIG2/SegmentData.lean
+#print axioms JBIG2.toSigned8_range
+#print axioms JBIG2.toSigned8_fromSigned8
+#print axioms JBIG2.fromSigned8_toSigned8
+#print axioms JBIG2.toSigned5_fromSigned5
+#print axioms JBIG2.fromSigned5_toSigned5
+#print axioms JBIG2.readAT_spec
+#print axioms JBIG2.readATs_spec
+#print axioms JBIG2.decodeSymbolDictFlags_encode
+#print axioms JBIG2.decodeSymbolDictFlags_ok
+#print axioms JBIG2.parseSymbolDictHeader_spec
+#print axioms JBIG2.CombOp.toNat_ofNat4
+#print axioms JBIG2.CombOp.ofNat4_eq
+#print axioms JBIG2.CombOp.toNat_lt_four
+#print axioms JBIG2.decodeTextFlags_encode
+#print axioms JBIG2.decodeTextFlags_ok
+#print axioms JBIG2.decodeTextHuffFlags_encode
+#print axioms JBIG2.decodeTextHuffFlags_ok
+#print axioms JBIG2.readTextHuff_spec
+#print axioms JBIG2.parseTextRegionHeader_spec
+#print axioms JBIG2.decodePatternFlags_encode
+#print axioms JBIG2.parsePatternDictHeader_spec
+#print axioms JBIG2.decodeHalftoneFlags_encode
+#print axioms JBIG2.decodeHalftoneFlags_ok
+#print axioms JBIG2.parseHalftoneHeader_spec
+#print axioms JBIG2.decodeGenericFlags_encode
+#print axioms JBIG2.decodeGenericFlags_ok
+#print axioms JBIG2.parseGenericRegionHeader_spec
+#print axioms JBIG2.decodeRefineFlags_encode
+#print axioms JBIG2.decodeRefineFlags_ok
+#print axioms JBIG2.parseRefineRegionHeader_spec
+#print axioms JBIG2.decodeCodeTableFlags_encode
+#print axioms JBIG2.parseCodeTableHeader_spec
+#print axioms JBIG2.parseColourPalette_error
+
+-- wave 7: JBIG2Spec/MQTable.lean
+#print axioms JBIG2.Spec.MQTable.mkEntry_agree
+#print axioms JBIG2.Spec.MQTable.entry_eq
+#print axioms JBIG2.Spec.MQTable.qeTab_agree
+#print axioms JBIG2.Spec.MQTable.stateOf_packCx
+#print axioms JBIG2.Spec.MQTable.stateOf_zero
+
+-- wave 7: JBIG2Spec/MQEquiv.lean
+#print axioms JBIG2.Spec.MQEquiv.byteAt_lt
+#print axioms JBIG2.Spec.MQEquiv.bytein_sim
+#print axioms JBIG2.Spec.MQEquiv.bit_fast
+#print axioms JBIG2.Spec.MQEquiv.bytein_cx
+#print axioms JBIG2.Spec.MQEquiv.spec_bytein_CT
+#print axioms JBIG2.Spec.MQEquiv.renormStep_sim
+#print axioms JBIG2.Spec.MQEquiv.renormLoop_sim
+#print axioms JBIG2.Spec.MQEquiv.renormd_sim
+#print axioms JBIG2.Spec.MQEquiv.renormLoop_bit
+#print axioms JBIG2.Spec.MQEquiv.renormd_bit
+#print axioms JBIG2.Spec.MQEquiv.ctxSet_size
+#print axioms JBIG2.Spec.MQEquiv.ctxGet_ctxSet
+#print axioms JBIG2.Spec.MQEquiv.contexts_get_put
+#print axioms JBIG2.Spec.MQEquiv.cxRel_set
+#print axioms JBIG2.Spec.MQEquiv.mps_fast
+#print axioms JBIG2.Spec.MQEquiv.renormS_eq
+#print axioms JBIG2.Spec.MQEquiv.ctxSet_ctxGet
+#print axioms JBIG2.Spec.MQEquiv.step_eq_ref
+#print axioms JBIG2.Spec.MQEquiv.decode_sim
+#print axioms JBIG2.Spec.MQEquiv.decodeList_sim
+#print axioms JBIG2.Spec.MQEquiv.segment_byteAt
+#print axioms JBIG2.Spec.MQEquiv.toList_eq_data_toList
+#print axioms JBIG2.Spec.MQEquiv.segment_full
+#print axioms JBIG2.Spec.MQEquiv.init_sim
+#print axioms JBIG2.Spec.MQEquiv.initContexts_size
+#print axioms JBIG2.Spec.MQEquiv.initContexts_rel
+#print axioms JBIG2.Spec.MQEquiv.decode_init_eq
+#print axioms JBIG2.Spec.MQEquiv.decodeAll_eq
+#print axioms JBIG2.Spec.MQEquiv.renormStep_a
+#print axioms JBIG2.Spec.MQEquiv.renormLoop_a_range
+#print axioms JBIG2.Spec.MQEquiv.renormd_fuel_suffices_fast
+#print axioms JBIG2.Spec.MQEquiv.decode_a_range
+#print axioms JBIG2.Spec.MQEquiv.freshContexts_rel
+#print axioms JBIG2.Spec.MQEquiv.decodeFresh_init_eq
+#print axioms JBIG2.Spec.MQEquiv.decodeFresh_eq
+#print axioms JBIG2.Spec.MQEquiv.ofReader_eq
+
+-- wave 7: JBIG2Spec/MQRoundTrip.lean
+#print axioms JBIG2.Spec.MQRoundTrip.run_Q
+#print axioms JBIG2.Spec.MQRoundTrip.dec_many
+#print axioms JBIG2.Spec.MQRoundTrip.roundTrip
+#print axioms JBIG2.Spec.MQRoundTrip.decodeAll_append_marker
+#print axioms JBIG2.Spec.MQRoundTrip.roundTripT88
+#print axioms JBIG2.Spec.MQRoundTrip.roundTripFresh
