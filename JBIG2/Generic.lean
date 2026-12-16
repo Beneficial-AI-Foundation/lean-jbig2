@@ -122,7 +122,21 @@ def toSpec (p : Params) : Spec.Generic.Params :=
 /-- The parameters of a generic region data header (7.4.6) with MMR = 0. -/
 def ofHeader (hdr : GenericRegionHeader) : Params :=
   { width := hdr.region.width, height := hdr.region.height, gbTemplate := hdr.flags.template,
-    ext := hdr.flags.ext, tpgdon := hdr.flags.tpgdon, atPixels := hdr.atPixels }
+    ext := hdr.flags.effectiveExt, tpgdon := hdr.flags.tpgdon, atPixels := hdr.atPixels }
+
+/-- The arithmetic header selects a defined template with exactly the parsed AT
+count. The extended variant is selected precisely by bit 4 on template zero. -/
+theorem ofHeader_template (hdr : GenericRegionHeader) (hm : hdr.flags.mmr = false)
+    (wf : hdr.flags.WF) :
+    let p := ofHeader hdr
+    ∃ t, Template.ofFlags p.gbTemplate p.ext = some t ∧ t.atCount = hdr.flags.atCount ∧
+      (t = .ext ↔ hdr.flags.template = 0 ∧ hdr.flags.ext = true) := by
+  change hdr.flags.template < 4 at wf
+  have casesT : hdr.flags.template = 0 ∨ hdr.flags.template = 1 ∨
+      hdr.flags.template = 2 ∨ hdr.flags.template = 3 := by omega
+  rcases casesT with h | h | h | h <;> cases e : hdr.flags.ext <;>
+    simp [ofHeader, GenericFlags.effectiveExt, GenericFlags.atCount, Template.ofFlags,
+      Template.atCount, hm, h, e]
 
 end Params
 

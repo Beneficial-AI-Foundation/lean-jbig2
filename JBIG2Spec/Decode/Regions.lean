@@ -31,7 +31,7 @@ def decodeGenericMQ (L : Limits) (hdr : GenericRegionHeader) (r : Reader) :
   checkBitmapSize L hdr.region.width hdr.region.height .generic r.pos
   let p : Generic.Params :=
     { width := hdr.region.width, height := hdr.region.height, gbTemplate := hdr.flags.template,
-      ext := hdr.flags.ext, tpgdon := hdr.flags.tpgdon, atPixels := hdr.atPixels }
+      ext := hdr.flags.effectiveExt, tpgdon := hdr.flags.tpgdon, atPixels := hdr.atPixels }
   finishMQ (Generic.decodeFresh p (segment r.data r.pos r.stop)) .generic r.pos hdr.flags.template
 
 /-- MMR (6.2.6), translating offsets relative to the bit list to absolute byte positions. -/
