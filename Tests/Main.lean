@@ -13,6 +13,7 @@ import Tests.Bitmap
 import Tests.Combine
 import Tests.Generic
 import Tests.Huffman
+import Tests.Mmr
 import Tests.MQ
 import Tests.IntCode
 
@@ -49,7 +50,8 @@ def suites : List Suite :=
     { name := "bitmap", run := JBIG2.Tests.Bitmap.run },
     { name := "combine", run := JBIG2.Tests.Combine.run },
     { name := "generic", run := JBIG2.Tests.Generic.run },
-    { name := "huffman", run := JBIG2.Tests.Huffman.run } ]
+    { name := "huffman", run := JBIG2.Tests.Huffman.run },
+    { name := "mmr", run := JBIG2.Tests.Mmr.run } ]
 
 end JBIG2.Tests
 

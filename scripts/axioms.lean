@@ -643,3 +643,26 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.HuffmanEquiv.readNormalLines_spec
 #print axioms JBIG2.Spec.HuffmanEquiv.parseUserLines_spec
 #print axioms JBIG2.Spec.HuffmanEquiv.parseUserLines_limit
+
+-- wave 15: JBIG2Spec/Refine.lean
+#print axioms JBIG2.Spec.Refine.decode_isSome
+#print axioms JBIG2.Spec.Refine.pixelLoop_dims
+#print axioms JBIG2.Spec.Refine.rowLoop_dims
+#print axioms JBIG2.Spec.Refine.decode_dims
+#print axioms JBIG2.Spec.Refine.offsets_length
+#print axioms JBIG2.Spec.Refine.offsets_causal
+#print axioms JBIG2.Spec.Refine.validate_causal
+#print axioms JBIG2.Spec.Refine.refContext_lt
+#print axioms JBIG2.Spec.Refine.contextOf_lt
+#print axioms JBIG2.Spec.Refine.contextOf_lt_contextCount
+#print axioms JBIG2.Spec.Refine.sltpContext_lt
+#print axioms JBIG2.Spec.Refine.nominalAT_ok
+
+-- wave 15: JBIG2/Mmr.lean
+#print axioms JBIG2.Mmr.size_fillRange
+#print axioms JBIG2.Mmr.size_buildEntries
+#print axioms JBIG2.Mmr.allOK_set
+#print axioms JBIG2.Mmr.allOK_fillRange
+#print axioms JBIG2.Mmr.allOK_addCode
+#print axioms JBIG2.Mmr.allOK_buildEntries
+#print axioms JBIG2.Mmr.runTable_codes

@@ -13,6 +13,7 @@ import JBIG2.Bitmap
 import JBIG2.Combine
 import JBIG2.Generic
 import JBIG2.Huffman
+import JBIG2.Mmr
 
 /-!
 # JBIG2 — the decoder (umbrella module)
