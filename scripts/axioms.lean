@@ -1516,3 +1516,11 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Encode.RoundTrip.trailers_pages
 #print axioms JBIG2.Encode.RoundTrip.trailers_walk
 #print axioms JBIG2.Encode.RoundTrip.trailers_ordered
+
+-- Wave 56
+#print axioms JBIG2.Encode.RoundTrip.step_text
+#print axioms JBIG2.Encode.RoundTrip.loop_symbols_start
+#print axioms JBIG2.Encode.RoundTrip.generic_trailerPrefix
+#print axioms JBIG2.Encode.RoundTrip.symbols_trailerPrefix
+#print axioms JBIG2.Encode.RoundTrip.generic_structure
+#print axioms JBIG2.Encode.RoundTrip.symbols_structure
