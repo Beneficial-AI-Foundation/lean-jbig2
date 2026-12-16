@@ -30,8 +30,16 @@ def jbig2Image (limits : JBIG2.Limits) (globals : Option ByteArray) (data : Byte
 
 `data` is the image stream after any filters in front of `/JBIG2Decode` have run.
 `globals` is the decoded `/JBIG2Globals` stream from `/DecodeParms`, or `none` when there
-is none. One globals stream may be shared by several images. The decoder only reads it, so
-pass the same `ByteArray` each time.
+is none. PDF requires the producer to put **all page-zero segments** in this
+separate stream, even when only one image uses them. Several images can share it.
+The decoder only reads the bytes, so callers can reuse the same `ByteArray`.
+
+The image XObject carries the segments of one page. PDF recommends page number 1
+and forbids the JBIG2 file header, end-of-page (EOP) and end-of-file (EOF)
+segments. These are producer requirements under ISO 32000-1 §7.4.7 and Table 12.
+Both decoder presets tolerate page-zero segments in the image stream and EOP
+or EOF segments that otherwise pass validation. Both reject a nonzero page
+association in the globals buffer. See the [file audit](audit/file.md#embedded-order-and-pdf-contract).
 
 ## Entry points
 
@@ -43,20 +51,24 @@ def JBIG2.decodeFile (L : Limits) (bytes : ByteArray)
 ```
 
 * **`decodeEmbedded`** decodes the embedded organisation (T.88 Annex D.3) that PDF uses
-  (ISO 32000-1 §7.4.7). The stream has no file header and needs no end-of-page or
-  end-of-file segments, though either may appear. The globals' segments are read first.
-  The stream must hold exactly **one page**. Its page number may be anything; PDF says
-  only that it "should be" 1.
-  * A stream with no page fails with `malformed`, stage `decode`, `b = 1`.
-  * A stream with several pages fails under the strict options with `b = 2` (`a` = the
-    number of pages). With `firstPage` (part of `lenient`) the first page is returned.
-  * `pages := .only n` picks page `n`. If the stream lacks it: `b = 3`.
+  (ISO 32000-1 §7.4.7). It parses the globals buffer first, then the image buffer.
+  Before validation it orders all segments from both buffers together by segment
+  number. References, retention, page selection and painting follow that order.
+  Duplicate numbers are invalid. A dictionary may be stored after a segment
+  that refers to it if the dictionary has a lower number.
+  * The decoder accepts any nonzero page number. With default page selection,
+    a stream with no page fails with `malformed`, stage `decode`, `b = 1`.
+  * With the default page selection, several pages fail under strict options with
+    `b = 2` (`a` is the page count). With `firstPage` (part of `lenient`) the page
+    whose page information segment has the lowest segment number is returned.
+  * `pages := .only n` picks page `n`. If the stream lacks it, `b = 3`.
 * **`decodeFile`** decodes a JBIG2 file in the sequential or random-access organisation
   (Annex D.1, D.2). It returns the pages in the order of their page information
-  segments: all of them, or only page `n` with `pages := .only n` (`b = 3` if missing). Segments of pages that are not selected
-  are skipped and not decoded.
-* A stream that wrongly starts with a JBIG2 file header is currently refused by
-  `decodeEmbedded`. `decodeFile` decodes such bytes. Task 7.4 decides the tolerance.
+  segments. Set `pages := .only n` to decode just page `n` (`b = 3` if missing).
+  The decoder skips the payloads of unselected pages.
+  Both standalone organisations require increasing segment numbers in header order.
+  Use this entry point for standalone files. `decodeEmbedded` never switches
+  automatically to file decoding or strips a file header.
 
 ## Options (`DecodeOptions`)
 
@@ -66,15 +78,15 @@ def JBIG2.decodeFile (L : Limits) (bytes : ByteArray)
 | `graph.deadRefs` | `false` | `true` | Accept references to segments whose retention ended (7.2.4). |
 | `lenientOp` | `false` | `true` | Combine a region with its own operator even when the page forbids overriding (jbig2dec). |
 | `lenientRefine` | `false` | `true` | Skip the operator and geometry rules of 7.4.7.5 for refinements. |
-| `firstPage` | `false` | `true` | Embedded stream with several pages: return the first. |
+| `firstPage` | `false` | `true` | Select the first embedded page in segment-number order when `pages = .all`. |
 | `pages` | `.all` | `.all` | Page selection: `.all` or `.only n`. |
 
 Pass `{}` or `DecodeOptions.strict` for the strict decoder and `DecodeOptions.lenient` for
 the most permissive one. Fields can also be set individually, as in
-`{ DecodeOptions.lenient with pages := .only 2 }`. Lenient options only turn an error into
-a decode. A stream that decodes under the strict options gives the same page under the
-lenient ones; this has not been proved. See the decisions from
-the PDF corpus (tasks 7.3, 7.4, `docs/deviations-from-spec.md`).
+`{ DecodeOptions.lenient with pages := .only 2 }`. Both presets use the same
+segment order. With `graph.deadRefs`, the decoder can retain more data and reach
+a resource limit earlier. A general proof of agreement on strict successes is
+still pending. See the [PDF corpus decisions](deviations-from-spec.md#2-embedded-pdf-streams-task-74-2026-12-16).
 
 ## `Page`
 
@@ -159,13 +171,12 @@ is the bound.
 * `offset`: a byte offset;
 * `a`, `b`: two stage-specific numbers.
 
-For an embedded stream the offset points into the buffer the failing segment came from,
-either the globals or the image stream. `unsupported` marks what the decoder leaves out:
-the colour palette segment (54, the T.88 colour extension, which PDF cannot carry), an
-extension segment marked necessary that the decoder does not know. (Since task 7.2 the
-segments of several pages may interleave in a file; `decodeFile` returns the pages in the
-order of their page information segments.) Keep the typed result until the renderer
-decides how to report the failure; rendering text is the caller's job.
+For embedded segment errors the offset is relative to the original globals or
+image buffer, even after reordering. The error alone does not identify the buffer.
+The decoder returns `unsupported` for the colour palette segment (54, the T.88
+colour extension, which PDF cannot carry) or an unknown extension segment marked
+necessary. Keep the typed result until the renderer decides how to report the
+failure. The caller formats diagnostic text.
 
 ## Guarantees
 

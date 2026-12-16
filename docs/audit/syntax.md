@@ -1,18 +1,20 @@
 # Segment headers, graph and retention
 
-**Embedded storage order can change the decoded image.** Sections 7.1 and
-D.3 distinguish logical segment order from physical storage. The current
-validator and decoder use encounter order for both. A 90-byte case below
-produces different pixels under the two interpretations. Standalone files
-already require increasing segment numbers.
+**Embedded ordering corrected.** T.88 7.1 and D.3 distinguish logical
+segment order from physical storage. Since `a1151e5`, both embedded pipelines
+sort the parsed segments from both buffers together before graph validation.
+The [90-byte regression](#embedded-order-counterexample) now yields the
+same white pixel in either storage order. Standalone files still require
+increasing segment numbers.
 
-All rows concern revision `2ce7bdfd5980a5c6d87cec740ba35b7c3e543f6a`
+The initial review covered revision `2ce7bdfd5980a5c6d87cec740ba35b7c3e543f6a`
 and [T.88 (08/2018)](../standard.md#11-verified-downloads). Pages are printed
 numbers. I checked the primary text and rendered PDF pp. 60–64 for Figures
-27–29 and the two header examples. I ran the independent Python checks below.
-Lean proofs and tests are source references. I did not run a Lean build or
-the test suite. Per 6.1 p. 13, tolerating a stream that violates a restriction
-is a reader policy decision. The order counterexample concerns valid data.
+27–29 and the two header examples. The independent Python checks below
+date from that review. The [file audit](file.md#embedded-order-and-pdf-contract)
+records the follow-up at `3dde116`, including the Lean tests. Per 6.1 p. 13,
+tolerating a stream that violates a restriction is a reader policy decision.
+The order counterexample concerns valid data.
 
 ## Header and length review
 
@@ -95,7 +97,7 @@ unless otherwise indicated.
 | Clause and pages | Rule | Evidence and disposition |
 |---|---|---|
 | 7.1, 48, D.1–2, 105–106 | Increasing segment numbers for standalone files. Sequential header then data per segment. Random-access headers through required EOF, then all data in header order. | `seqLoop`, `headerLoop`, `dataLoop`, `checkHeader` match layout, reject duplicate numbers and descending standalone order. Tests/File `runOrganisations`, Structure `runRules`. **Gap** for missing random-access EOF below. |
-| 7.1, 48, 7.2.5, 50–51, D.3, 106 | Embedded storage may be arbitrary. Logical precedence follows segment numbers. | `parseEmbedded` and `loop` use globals then main in physical order. `resolveRefs` requires lower number **and** prior encounter. `runRules` explicitly allows descending storage and expects missing for a later-stored target. **Mismatch** below. |
+| 7.1, 48, 7.2.5, 50–51, D.3, 106 | Embedded storage may be arbitrary. Logical precedence follows segment numbers. | `parseEmbedded` keeps physical order, globals then main. Both public pipelines pass `pf.orderEmbedded` to validation. `resolveRefs` checks smaller numbers and earlier nodes in that order. `runRules` exercises the validator directly on its supplied order. See the regression below. |
 | 7.3.1, 53–54 | Type 0 → dictionaries and ≤ 4 tables. Text 4/6/7 → dictionaries and ≤ 8 tables. Halftone 20/22/23 → exactly one 16. Generic 36/38/39 → none for bilevel. Text and generic permit palettes if colour enabled. | `mayRefer`, `refCountOk`, `resolveRefs` match bilevel edges. All palette references report unsupported, including from extensions. `runRules` tests colour, wrong targets and counts. Exact user table requirements belong to the [selector audit](huff.md). |
 | 7.3.1, 53–54, 8.2 steps 5d–6, 83–84 | Intermediate refinement 40 → exactly one intermediate 4/20/36/40. Immediate refinement 42/43 → zero or one such target. Only one non-extension consumer per intermediate. | Matches `isIntermediateRegion`, `checkInter`, `step` bypass for extensions. `runRules` tests reuse. The step 6 recommendation to consume every auxiliary buffer is not enforced as an extra minimum reference count. |
 | 7.3.1, 53–54, 7.4.14–15, 80–81 | No references from 16 or 48–54. Extension 62 may refer to any types subject to its own restrictions. | Matches `mayRefer` with colour exclusion. [Tests/Control.extensionChecks](../../Tests/Control.lean) exercises optional and necessary extensions. Unknown necessary extensions fail. |
@@ -133,9 +135,9 @@ regions code a white pixel at the origin using MMR vertical zero, padded
 to 80 hex with optional EOFB omitted. Segment 1 uses XNOR, segment 2
 AND. By 8.2 step 5a the logical result is white. Storage order yields
 black. The Python check builds the bytes and evaluates these two operator
-orders independently. The Lean outcome is a source prediction from
-`validate_segs`, [Control.walkWith](../../JBIG2/Decode.lean) and
-[PageState.placeRegion](../../JBIG2/Page.lean).
+orders independently. [Control.walkWith](../../JBIG2/Decode.lean) paints
+in the order of the validated nodes, which `validate_segs` relates to the
+input to validation.
 
 ```python
 from struct import pack
@@ -155,12 +157,14 @@ regions = [main[30:60],main[60:90]]
 print(len(main), render(regions), render(sorted(regions)))
 ```
 
-Observed `90 1 0` (bytes, storage pixel, logical pixel). A regression
-should compare both permutations under `decodeEmbedded`. Also test
-a lower-numbered dictionary stored after its user and a release whose
-position in storage differs from its logical position. Establish logical
-order before validation and drawing, preserving source offsets, numbering
-gaps, reference list order and standalone out-of-order rejection.
+Observed `90 1 0` (bytes, storage pixel, logical pixel).
+[Tests/EmbeddedOrder](../../Tests/EmbeddedOrder.lean) checks both permutations
+and late page information against the logical white pixel through the fast
+and specification decoders in strict and lenient modes. It also checks a
+later-stored dictionary, interleaved release, duplicate diagnostics, original
+buffer ranges and rejection of descending standalone numbers.
+[EmbeddedOrder](../../JBIG2/EmbeddedOrder.lean) sorts whole descriptors,
+so gaps and reference-list order survive. See the [replays](file.md#replays).
 
 ## Retention and lifetimes
 
