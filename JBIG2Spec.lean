@@ -1,3 +1,6 @@
+import JBIG2Spec.Resources.Merge
+import JBIG2Spec.Resources.Sort
+import JBIG2Spec.Resources.GraphStep
 import JBIG2Spec.Resources.SegmentData
 import JBIG2Spec.Resources.Halftone
 import JBIG2Spec.Resources.Gray
