@@ -1,3 +1,6 @@
+import JBIG2Spec.Diagnostic.Height
+import JBIG2Spec.Diagnostic.TextArith
+import JBIG2Spec.Diagnostic.TextHuff
 import JBIG2Spec.Diagnostic.Rel
 import JBIG2Spec.Diagnostic.Text
 import JBIG2Spec.Diagnostic.Dict

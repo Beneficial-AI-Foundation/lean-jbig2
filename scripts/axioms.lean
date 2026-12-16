@@ -1334,3 +1334,21 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.Diagnostic.Text.stripLoop_sim
 #print axioms JBIG2.Spec.Diagnostic.Text.decodeLoop_sim
 #print axioms JBIG2.Spec.Diagnostic.Text.decodeWith_sim
+
+-- Wave 43
+#print axioms JBIG2.Spec.Diagnostic.Dict.heightLoop_sim
+#print axioms JBIG2.Spec.Diagnostic.Dict.exportLoop_sim
+#print axioms JBIG2.Spec.Diagnostic.Dict.finish_sim
+#print axioms JBIG2.Spec.Diagnostic.Dict.decode_sim
+#print axioms JBIG2.Spec.Diagnostic.TextArith.refine_rel
+#print axioms JBIG2.Spec.Diagnostic.TextArith.source_sim
+#print axioms JBIG2.Spec.Diagnostic.TextArith.decode_sim
+#print axioms JBIG2.Spec.Diagnostic.TextArith.region_sim
+#print axioms JBIG2.Spec.Diagnostic.TextArith.region_eq
+#print axioms JBIG2.Spec.Diagnostic.TextHuff.huffInt_sim
+#print axioms JBIG2.Spec.Diagnostic.TextHuff.rawInt_sim
+#print axioms JBIG2.Spec.Diagnostic.TextHuff.huffRefine_sim
+#print axioms JBIG2.Spec.Diagnostic.TextHuff.source_sim
+#print axioms JBIG2.Spec.Diagnostic.TextHuff.decodeWith_sim
+#print axioms JBIG2.Spec.Diagnostic.TextHuff.decodeHuffman_sim
+#print axioms JBIG2.Spec.Diagnostic.TextHuff.region_eq
