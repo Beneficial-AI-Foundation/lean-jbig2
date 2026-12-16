@@ -2266,3 +2266,10 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.GraphFits.walkRefs
 #print axioms JBIG2.Resources.GraphFits.prefixLive
 #print axioms JBIG2.Resources.mWalkGraph_bound
+
+-- Wave 92
+#print axioms JBIG2.Resources.WalkInv.mEmitAll
+#print axioms JBIG2.Resources.mStructure_bound
+#print axioms JBIG2.Resources.PrefixOK.live
+#print axioms JBIG2.Resources.decodeStructure_error
+#print axioms JBIG2.Resources.decodeStructure_output

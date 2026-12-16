@@ -349,7 +349,7 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6s3c5c | Compose walkWith step and release meters including live check, first error, stop and skip, state and budgets. | 8.6s3c4, 8.6live | JBIG2Spec/Resources/Walk.lean | new | done (2026-12-16) |
 | 8.6s3c5d | Compose decodeStructure, both public entry points and S3 end to end. Split first. | 8.6s3c5a, 8.6s3c5b, 8.6s3c5c | JBIG2Spec/Resources.lean | new | split (into 8.6s3c5d1, 8.6s3c5d2, 8.6s3c5d3) |
 | 8.6s3c5d1 | Compose parsed and validated graph prefix and checkSelection or embeddedPage including failures as StageBound with GraphFits, page number uniqueness and explicit input costs. | 8.6s3c5a, 8.6s3c5b | JBIG2Spec/Resources/Prefix.lean | new | done (2026-12-16) |
-| 8.6s3c5d2 | Meter decodeStructure composing walk, emission and order. | 8.6s3c5b, 8.6s3c5c | JBIG2Spec/Resources/Structure.lean | new | todo |
+| 8.6s3c5d2 | Meter decodeStructure composing walk, emission and order. | 8.6s3c5b, 8.6s3c5c | JBIG2Spec/Resources/Structure.lean | new | done (2026-12-16) |
 | 8.6s3c5d3 | Compose S3 explicit work and allocation with live and output bounds for both public APIs and any options, including failure paths. | 8.6s3c5d1, 8.6s3c5d2 | JBIG2Spec/Resources.lean | new | todo |
 | 8.6s3c5e | Document resource claims, explicit formulas, limits, stages, error accounting and assumptions. | 8.6s3c5d | docs/resources.md | new | todo |
 | 8.6k | Annex K acquisition for audit: integrate verified 2018 ITU ZIP and nested conformance archive including 26 member hashes into the automated corpus fetch and check. Extend manifest, script, CI comments and corpus docs, keep attachments out of Git. Preserve previous 702 files and all checks. Do not execute any downloaded software. | 8.0 | corpus/manifest.json, scripts/fetch-corpus.py, docs/corpus.md, .github/workflows/ci.yml | wt | done (2026-12-16) |
@@ -363,7 +363,7 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6x3 | Resolve zero-total consumption and writer policy per 6.5.10 with tests and proofs. | 8.6x2 | symbol dictionary encoder and round trip proofs, tests | wt | done (2026-12-16) |
 | 8.6x4 | Test resource thresholds and valid excess zeros and empty classes including both coding modes. | 8.6x2 | Tests/DictionaryLimits.lean | new | done (2026-12-16) |
 | 8.6x5 | Recheck negative exports and Annex K diagnostics, record policy and evidence. | 8.6x3, 8.6x4 | docs/audit/symbol.md, docs/annex-k-audit.md | wt | done (2026-12-16) |
-| 8.6a | Dedicated T.88 (08/2018) audit per `docs/spec-audit.md`, including Annex H.1 reference images. Split by clause, resolve findings and check the final spec before sign-off. | 8.0, 8.1, 8.2, 8.6k1 | `docs/spec-audit.md`, `docs/standard.md`, `docs/deviations-from-spec.md` | wt | split (into 8.6amq, 8.6ainteger, 8.6ahuff, 8.6ammr, 8.6abitmap, 8.6asymbol, 8.6atext, 8.6apattern, 8.6asyntax, 8.6apage, 8.6afile, 8.6aprofile, 8.6afinal) |
+| 8.6a | Dedicated T.88 (08/2018) audit per `docs/spec-audit.md`, including Annex H.1 reference images. Split by clause, resolve findings and check the final spec before sign-off. | 8.0, 8.1, 8.2, 8.6k1 | `docs/spec-audit.md`, `docs/standard.md`, `docs/deviations-from-spec.md` | wt | done (2026-12-16) |
 | 8.6amq | Audit T.88 (08/2018) Annex E arithmetic coder, termination and Annex H.2 trace per docs/spec-audit.md checklist. Record clause, page, requirement, declaration, evidence, disposition and findings. | 8.6k1, 8.1, 8.2 | docs/audit/mq.md | new | done (2026-12-16) |
 | 8.6ainteger | Audit T.88 (08/2018) Annex A arithmetic integers and symbol IDs per docs/spec-audit.md checklist. Record clause, page, requirement, declaration, evidence, disposition and findings. | 8.6k1, 8.1, 8.2 | docs/audit/integer.md | new | done (2026-12-16) |
 | 8.6ahuff | Audit T.88 (08/2018) Annex B Huffman procedures, predefined tables and custom code table segments per docs/spec-audit.md checklist. Record clause, page, requirement, declaration, evidence, disposition and findings. | 8.6k1, 8.1, 8.2 | docs/audit/huff.md | new | done (2026-12-16) |
@@ -418,10 +418,10 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6live1 | Check final packed page bytes fit maxRetainedBytes in encoder pageFits. Adapt dependent lemmas and tests. Preserve all public round trip statements. | 8.6s3c2 | JBIG2Encode/Encode.lean, JBIG2Spec/RoundTrip, Tests/Encode.lean | wt | done (2026-12-16) |
 | 8.6live2 | Enforce retained plus buffered after releaseReferred in walkWith for continued steps, both pipelines, preserve C11 C12 and existing tests. Charge at n.seg.dataStart. | 8.6live1 | JBIG2/Decode.lean, JBIG2Spec/Decode/Control.lean, JBIG2Spec/RoundTrip walkthrough proofs | wt | done (2026-12-16) |
 | 8.6live3 | Add page boundary tests incl known and unknown height, stripe and region growth, interleaving, retention and release, strict and lenient, exact limit diagnostics, update docs. | 8.6live2 | Tests/Decode.lean, docs/api.md | wt | done (2026-12-16) |
-| 8.6afinal | Reconcile clause map, audit all dispositions and corrections, rerun corpus and sign off. | all audit rows and fixes | docs/spec-audit.md, docs/standard.md, docs/deviations-from-spec.md | wt | split (into 8.6afinal1, 8.6afinal2, 8.6afinal3) |
+| 8.6afinal | Reconcile clause map, audit all dispositions and corrections, rerun corpus and sign off. | all audit rows and fixes | docs/spec-audit.md, docs/standard.md, docs/deviations-from-spec.md | wt | done (2026-12-16) |
 | 8.6afinal1 | Reconcile entire clause map with primary Edition 2018 and all audit reports, replace stale provisional claims and open questions. | 8.6p1, 8.6h2, 8.6o4, 8.6r2, 8.6m4 | docs/standard.md | wt | done (2026-12-16) |
 | 8.6afinal2 | Reconcile deviations and standard cross-checks with strict and lenient fixes and audit, rerun full corpus and Annex H and K checks. | 8.6afinal1 | docs/deviations-from-spec.md, docs/annex-h-audit.md, docs/annex-k-audit.md | wt | done (2026-12-16) |
-| 8.6afinal3 | Review coverage of all clauses, resolve residual claims and sign off with audited revision and evidence. | 8.6afinal2 | docs/spec-audit.md, docs/audit/ | wt | todo |
+| 8.6afinal3 | Review coverage of all clauses, resolve residual claims and sign off with audited revision and evidence. | 8.6afinal2 | docs/spec-audit.md, docs/audit/ | wt | done (2026-12-16) |
 | 8.7 | `docs/verification.md` (what is proved, what is tested, what is assumed, in plain words) and the README section pointing to it | 8.5, 8.6, 8.6a | `docs/verification.md`, `README.md` | wt | todo |
 | 8.8 | M8 check (axioms and specification audit) | 8.0–8.7 including 8.6a | — | solo | todo |
 Exit criterion checked: [ ]
@@ -724,6 +724,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 91: GraphFits.prefixLive proves actual retained and buffered bytes fit at each reached prefix. Full run 6667854 reproduced TT1–8, 3 H.1 pages, 65 positive published checksums, 142 BMP pages, 154 strict and 2 lenient-only embedded successes plus 4 documented refusals. Skip only the known nonterminating external comparison.
 
+* Wave 92: T.88 review complete at dbf52eb (decoder unchanged since full run 6667854). The project uses 1 for black per 5.6 Note 1. PrefixOK.live and mStructure_bound cover actual storage and ordered output under prefix evidence.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -860,3 +862,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 89 (phase 8, PR #9): 8.6p1 8.6s3c4c4 8.6s3c5b done. 37 suites, 1991 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 89: audit page policy and bound page branches and output ordering".
 * 2026-12-16 — wave 90 (phase 8, PR #9): 8.6afinal1 8.6s3c4c5 8.6s3c5d1 done. 37 suites, 2003 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 90: reconcile T.88 clauses and compose control dispatch and pipeline prefixes".
 * 2026-12-16 — wave 91 (phase 8, PR #9): 8.6afinal2 8.6s3c5c done. 37 suites default and full, 2015 theorem checks, closure, Annex H and K scripts and 730 corpus files passed. None returned. Commit "wave 91: bound every walk prefix and recheck corpus and Annex H and K".
+* 2026-12-16 — wave 92 (phase 8, PR #9): 8.6afinal3 8.6s3c5d2 done. 37 suites, 2020 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 92: sign off the bilevel specification audit and compose structure decoding".

@@ -74,7 +74,7 @@ named by a ledger task outside the original Plan §12 list.
   [byte readers](../JBIG2/Bytes.lean), [header fields](audit/syntax.md)
   and [pixel conventions](audit/bitmap.md). Bits within encoded bytes
   generally run MSB first. Long-form retention flags explicitly start
-  at the low bit. Pixel (0,0) is top left and 1 is black.
+  at the low bit. Pixel (0,0) is top left. The project uses the typical 1 = black interpretation (5.6 Note 1).
 * Clause 6.1 (p. 13) permits unused parameters to be unspecified and
   leaves decoder behavior on violations of stream restrictions undefined.
   Explicit field restrictions still apply to producers. Both presets
@@ -346,7 +346,7 @@ was unavailable (§1.1).
   the lowest-numbered page information segment. Explicit selection
   is available through `.only`.
 * **Host.** `Page.checkDims` compares `/Width` and `/Height` (details
-  4 and 5). T.88 black is 1. Default DeviceGray black and default
+  4 and 5). Our decoded black is 1. Default DeviceGray black and default
   stencil paint use 0. `Page.toPdfSamples` inverts visible bits for
   default `[0 1]`, preserves them for `[1 0]` and clears padding.
   This follows reader practice. Section 7.4.7 does not explicitly
