@@ -1154,3 +1154,25 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.TextEquiv.c9_text_huffman_rel
 #print axioms JBIG2.Spec.TextEquiv.c9_text_huffman_eq
 #print axioms JBIG2.Spec.TextEquiv.decodeHuffman_of_sim
+
+-- Wave 36
+#print axioms JBIG2.Bitmap.toSpec_growTo
+#print axioms JBIG2.Bitmap.toSpec_cropTo
+#print axioms JBIG2.PageState.toSpec_new
+#print axioms JBIG2.PageState.toSpec_ensureRows
+#print axioms JBIG2.PageState.toSpec_placeRegion
+#print axioms JBIG2.PageState.toSpec_endOfStripe
+#print axioms JBIG2.PageState.toSpec_finish
+#print axioms JBIG2.Spec.decodeGenericMMR_eq
+#print axioms JBIG2.Spec.decodeGenericMQ_eq
+#print axioms JBIG2.Spec.decodeRefineMQ_eq
+#print axioms JBIG2.Spec.decodeGenericSegment_eq
+#print axioms JBIG2.Spec.decodeRefineSegment_eq
+#print axioms JBIG2.Spec.TextEquiv.bytesOfBits_segment
+#print axioms JBIG2.Spec.TextEquiv.align_remBits
+#print axioms JBIG2.Spec.TextEquiv.huffRefine_sim
+#print axioms JBIG2.Spec.TextEquiv.huff_sim_refined
+#print axioms JBIG2.Spec.TextEquiv.c9_text_huffman_refined
+#print axioms JBIG2.Spec.TextEquiv.c9_text_huffman_some
+#print axioms JBIG2.Spec.TextEquiv.c9_text_huffman_checked
+#print axioms JBIG2.Spec.TextEquiv.c9_decodeRegionHuffman

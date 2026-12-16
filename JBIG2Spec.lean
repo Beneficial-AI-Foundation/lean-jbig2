@@ -1,3 +1,6 @@
+import JBIG2Spec.Decode.Page
+import JBIG2Spec.Decode.Regions
+import JBIG2Spec.TextEquiv.HuffRefine
 import JBIG2Spec.Equiv
 import JBIG2Spec.TextEquiv.Refinement
 import JBIG2Spec.TextEquiv.Arithmetic
