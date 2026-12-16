@@ -192,14 +192,14 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.1b3 | Pattern dictionary and halftone segment specs and observational equivalence via C10. | 8.1a | JBIG2Spec/Decode/Halftone.lean | new | done (2026-12-16) |
 | 8.1b4 | Symbol dictionary and text segment specs with precise errors and observational equivalence via C9. Split before selection. | 8.2e | JBIG2Spec/Decode/Symbols.lean, JBIG2Spec/Decode/Text.lean | new | split (into 8.1b4a, 8.1b4b, 8.1b4c, 8.1b4d, 8.1b4e) |
 | 8.1b4a | Specify text and dictionary Huffman table selection over CodedTable lists. Prove selectTables toSpec and selected WellCoded for both given valid referred codes, including standardFast and custom selectors. Preserve errors, support the two C9 table certificates, allow the text ID table slot to be supplied later. | 8.2d6, 8.1b5a | JBIG2Spec/Decode/Tables.lean | new | done (2026-12-16) |
-| 8.1b4b | Verify symbol ID table decoding at the text segment boundary with well-formed outputs and C4 equivalence. | 8.1b5a | JBIG2Spec/Decode/SymbolCodes.lean | new | todo |
-| 8.1b4c | Independently specify the retained-context arithmetic and Huffman dictionary runs and derive retained final context equivalence, with in-bounds and guard checks. | 8.2d7 | JBIG2Spec/Decode/Contexts.lean | new | todo |
+| 8.1b4b | Verify symbol ID table decoding at the text segment boundary with well-formed outputs and C4 equivalence. | 8.1b5a | JBIG2Spec/Decode/SymbolCodes.lean | new | done (2026-12-16) |
+| 8.1b4c | Independently specify the retained-context arithmetic and Huffman dictionary runs and derive retained final context equivalence, with in-bounds and guard checks. | 8.2d7 | JBIG2Spec/Decode/Contexts.lean | new | done (2026-12-16) |
 | 8.1b4d | Prove all text segment inputs and error kinds agree with independent checked spec, including ID tables and referenced dictionaries. | 8.1b4a, 8.1b4b, 8.2e | JBIG2Spec/Decode/Text.lean | new | todo |
 | 8.1b4e | Prove symbol segment equivalence including precise failures and retention under valid table references. | 8.1b4a, 8.1b4c, 8.2e | JBIG2Spec/Decode/Symbols.lean | new | todo |
 | 8.1b5 | Build the independent control state on Spec bitmaps and prove conditional walk and emission simulation with errors, ignoring only unobservable padding. | 8.1b1 | JBIG2Spec/Decode/Control.lean | new | split (into 8.1b5a, 8.1b5b, 8.1b5c, 8.1b5d) |
 | 8.1b5a | Define Spec.SymbolDictionary (list of Spec.Bitmap, retained contexts), Spec.Referred, Spec.Page, Spec.Control.Stored and OpenPage, plus toSpec conversions preserving bytes, referred inputs, dictionary symbols, tables and counts. Carry table codes and MQ context values fit for the independent source specs. No decoder calls. Use these for the later control state. | 8.1b1, 8.1b3 | JBIG2Spec/Decode/Stored.lean | new | done (2026-12-16) |
 | 8.1b5b | Implement Spec.Control.State and store/open/close/release/put transition simulation including retention and page releases. | 8.1b5a | JBIG2Spec/Decode/State.lean, JBIG2Spec/Decode/OrderedMap.lean | new | done (2026-12-16) |
-| 8.1b5c | Emission, updatePage, reference lookup and releaseReferred simulation. | 8.1b5b | JBIG2Spec/Decode/Emit.lean | new | todo |
+| 8.1b5c | Emission, updatePage, reference lookup and releaseReferred simulation. | 8.1b5b | JBIG2Spec/Decode/Emit.lean, JBIG2Spec/Decode/Sort.lean | new | done (2026-12-16) |
 | 8.1b5d | Prove step and walk simulation with explicit symbol and text segment hypotheses over abstract references. Split by segment family if needed. | 8.1b5c | JBIG2Spec/Decode/Control.lean | new | todo |
 | 8.1b6 | Instantiate both spec entry points from the preceding stages. Derive conditional C11 on page metadata, pixels and error kind. | 8.1b1–8.1b5 | JBIG2Spec/Decode.lean | new | todo |
 | 8.2 | C9 completed: the refinement, aggregation and Huffman paths of text regions and symbol dictionaries | 5.7, 5.8, 4.4, 4.6a, 4.6b, 3.8b | `JBIG2Spec/TextEquiv/`, `JBIG2Spec/SymbolDictEquiv/` | new | split (into 8.2a, 8.2b, 8.2c, 8.2d, 8.2e) |
@@ -424,6 +424,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 40: OrderedMap.map uses two passes because Std.HashMap.map reverses buckets. State.toSpec_opened preserves the unsorted iteration array. SymbolSegment.selectTables_ok and TextSegment.selectTables_ok derive C9 table certificates. Region.decodeArith_sim and decodeHuffman_sim handle arbitrary related initial contexts.
 
+* Wave 41: Control.qsort_map preserves ties. State.toSpec_opened rewrites the array and upper bound before sorting. Spec.Huffman.decodeReader_eq preserves truncated versus missing code errors. SymbolSegment.RunRel tracks failed inner runs but needs diagnostic refinement for C11.
+
 ## Decisions and deviations from the design document
 
 * 2026-12-16 — 7.4: accept the 38 strict matches to published BMPs, allow issue17871_top_right and issue17871_bottom_right only with deadRefs, reject jbig2_file_header, bug_867501 and both legacy variants in both modes, and require the consumer to reject bug_674771 on dimension mismatch. See docs/deviations-from-spec.md §2 for all 45 individual results. No decoder defect identified.
@@ -504,3 +506,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 38 (phase 8, PR #9): 8.2d3 8.2d4 8.2d5 done. 30 suites and 1066 theorem checks passed. None returned. Commit "wave 38: checked dictionary loops and arithmetic and collective source proofs".
 * 2026-12-16 — wave 39 (phase 8, PR #9): 8.1b5a 8.2d6a 8.2d6b done. All 30 suites and 1091 theorem audits passed. None returned. Commit "wave 39: retention, aggregation tables and dictionary Huffman proofs".
 * 2026-12-16 — wave 40 (phase 8, PR #9): 8.1b4a 8.1b5b 8.2d7 done. 30 suites and 1124 theorem checks passed. None returned. Commit "wave 40: verify dictionary regions, table selection and ordered state transitions".
+* 2026-12-16 — wave 41 (phase 8, PR #9): 8.1b4b 8.1b4c 8.1b5c done. 30 suites and 1149 theorem checks passed. None returned. Commit "wave 41: symbol codes, retained context runs and page emission".

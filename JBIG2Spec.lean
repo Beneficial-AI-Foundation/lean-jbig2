@@ -1,3 +1,7 @@
+import JBIG2Spec.Decode.Sort
+import JBIG2Spec.Decode.Emit
+import JBIG2Spec.Decode.Contexts
+import JBIG2Spec.Decode.SymbolCodes
 import JBIG2Spec.Decode.Tables
 import JBIG2Spec.Decode.OrderedMap
 import JBIG2Spec.Decode.State
