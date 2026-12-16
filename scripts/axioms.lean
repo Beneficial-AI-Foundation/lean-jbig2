@@ -971,6 +971,11 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.SymbolDictEquiv.checkSymbol_ok_iff
 #print axioms JBIG2.Spec.SymbolDictEquiv.symOk_none
 #print axioms JBIG2.Spec.SymbolDictEquiv.symOk_some
+#print axioms JBIG2.Spec.SymbolDictEquiv.checkWork_ok_iff
+#print axioms JBIG2.Spec.SymbolDictEquiv.checkAdd_ok_iff
+#print axioms JBIG2.Spec.SymbolDictEquiv.sizesOk_none
+#print axioms JBIG2.Spec.SymbolDictEquiv.sizesOk_of
+#print axioms JBIG2.Spec.SymbolDictEquiv.classWork_eq
 #print axioms JBIG2.Spec.SymbolDictEquiv.spec_addSymbol_ws
 #print axioms JBIG2.Spec.SymbolDictEquiv.spec_classLoop_prefix
 #print axioms JBIG2.Spec.SymbolDictEquiv.value_sim
