@@ -3,8 +3,9 @@
 **Embedded ordering fixed and verified.** Both public decoders now
 apply one segment-number order across the globals and image buffers before
 graph validation. The shuffled painting, late dictionary and interleaved
-release cases pass in both modes. The separate file declaration check
-(8.6r2) concerns malformed input.
+release cases pass in both modes. The [D.4.2 review](#extended-templates)
+also corrected a refusal of valid bilevel files with bit 3 set. Actual
+colour features remain outside the supported scope.
 
 The original review covered revision `867d1fc2815db4144bca254d060df0084456815a`.
 The ordering fix is `a1151e5`. I repeated the replays and inventory and ran
@@ -32,7 +33,7 @@ segment descriptors.
 | 7.2.7 p. 51, 7.4.6.4 p. 75 | `dataLengthAt` uses the declared extent or scans an unknown-length type 38, skipping AT pairs first. It counts the delimiter and four-byte row count. | `readData_spec`, `parseFile_fits`, `parseFile_count`, `dataReader_ok`, `runUnknownLength` and `runMmrDelimiter`. The MMR reader now excludes the separate delimiter and requires EOFB. See [MMR audit](mmr.md) and [page audit](page.md). |
 | D.3 p. 106, 7.1 p. 48 | Each embedded segment is contiguous header then data. Carrier order and intervening carrier bytes do not define precedence. | `parseEmbedded` consumes extracted segment bytes without a standalone header. The caller removes carrier data. `parseEmbedded_spec` bounds both sources and their combined segment count. `orderEmbedded_spec` preserves both bounds after sorting. |
 | D.4.1–3 pp. 106–107, 5.4.2–4 p. 12 | `parseFileHeader` checks `97 4A 42 32 0D 0A 1A 0A`. Flag bit 0 selects random (0) or sequential (1). Bit 1 omits the big-endian page count when set. Header length 13 or 9 bytes. | Matches `FileHeader.flags`, `encodedSize`, `parseFileHeader_spec` and [parseFileHeader_serialise](../../JBIG2Spec/SegmentRoundTrip.lean). `readPageCount` checks limits. `validateV` counts page-information nodes. An [orphan comment](syntax.md#graph-policy-replays) contributes no page. |
-| D.4.2 pp. 106–107 | Bit 2 declares availability of 12-AT generic regions. Bit 3 must be set for coloured regions. Bits 4–7 must be zero. | `runHeader` checks the individual fields. Reserved bits give malformed at byte 8. Bit 3 alone gives unsupported there, even without colour payload. This is a conservative scope restriction. Bit 2 is stored without checking its implication. |
+| D.4.2 pp. 106–107 | Bit 2 declares availability of 12-AT generic regions. Bit 3 must be set for coloured regions. Bits 4–7 must be zero. | `runHeader` parses and reserializes all 16 defined combinations. Reserved bits give malformed at byte 8 even with bit 3 set. Store both declarations and dispatch according to local fields. See below. |
 
 **EOF policy.** D.2 requires an EOF header to separate the headers from
 the data. Reaching physical end while expecting another header leaves
@@ -68,14 +69,46 @@ See 6.2.2 Table 2 pp. 14–15, 7.4.6.2–3 pp. 73–74, the
 on the conflicting printed byte count. A raw bit 4 test alone would
 incorrectly conflate active templates with unused flags.
 
-Neither preset consults `FileHeader.extTemplates` during region decoding.
-A one-pixel file with this contradiction decodes successfully below.
-Section 6.1 p. 13 leaves reactions to invalid streams unspecified. For
-8.6r2 decide whether to enforce the declaration or document a tolerance.
-Keep the embedded case headerless. A file-wide check must consider
-intermediate and unselected regions and preserve source bounds, limits
-and the intended diagnostic order. In particular, TT7 has an earlier
-dictionary failure pinned by [Tests/AnnexK](../../Tests/AnnexK.lean).
+**Reader policy.** The region fields determine the template and the
+extent of the AT coordinates. An otherwise decodable 12-AT region with a
+missing bit 2 is a producer violation. Under 6.1 p. 13 both presets accept
+it using the same local layout. This avoids a file-wide payload scan,
+including skipped pages, and retains the first error in decoding order.
+The same local logic handles D.3, which has no declaration. These choices
+do not relax local template, coordinate or size checks.
+
+**Colour declaration.** The second implication on p. 106 likewise requires
+bit 3 when a region is coloured. It imposes no requirement to include
+a coloured region when the bit is set. At `a5fab70`, even the white
+bilevel page with file flags 09 below failed as unsupported at offset 8.
+The parser now keeps `FileHeader.colour` alongside `extTemplates`.
+Named records default the new field to false. Positional constructors
+take a fourth argument after `pageCount`. `FileHeader.flags` emits it,
+and `parseFileHeader_rd` and `parseFileHeader_serialise` cover both
+values with unchanged page-count and limit premises.
+
+The file flag has no pixel effect. Page bit 7, by contrast, makes the
+background transparent (7.4.8.5 p. 78). A bilevel decoder cannot represent
+that page even when there is no coloured region. The [colour checks](profile.md#colour-boundary)
+apply independently when those segments are processed. A selected-page
+decode need not inspect skipped payloads.
+
+**Evidence.** Run `lake build tests && lake exe tests`. In the file suite
+`runDeclarations` checks both decoders and both presets for each combination
+of bits 2 and 3, using 1 × 1 pages with known counts.
+
+| Fixture | Expected result |
+|---|---|
+| Neither feature used | White, including flags 09 and 0D hex. |
+| Active 12-AT generic type 36, 38 or 39, sequential and random access | Intermediate stays off the page. Immediate types draw black. Missing bit 2 exercises recovery. Embedded type 39 draws black without any file header. |
+| Transparent page, flags 80 hex | Unsupported at page byte 40. |
+| Isolated colour guards on an inconsistent bilevel page | Region flags 0C hex (colour with REPLACE) give unsupported at segment byte 70, detail 12/4. A palette gives unsupported at its header byte 43, detail 54/1. These probes stop before the rest of the payload. |
+| Published TT7 and a copy changing only byte 8 from 01 to 05 hex | Both fail earlier on the [negative export run](../annex-k-audit.md), malformed at symbolDict byte 91, detail 0/9. The synthetic cases above reach the actual template path. |
+| Published TT8 and a copy changing only byte 8 from 01 to 09 hex | Both fail on page flags 81 hex at byte 40, unsupported with detail 129/0. See the [TT8 inventory](profile.md#colour-boundary). |
+
+The [inventory](#fixture-inventory) confirms both original file bytes.
+The modified copies are constructed in memory. These changes correct
+only the declaration and leave other stream defects intact.
 
 [Builder.file](../../JBIG2Encode/File.lean) accepts the declaration from
 its caller. [Tests/Generated](../../Tests/Generated.lean) accumulates it
@@ -161,8 +194,8 @@ def end62 := seg62 2 49 1 [] ++ seg62 3 51 0 []
 * With an active extended template, flags 01 and 05 hex both produce one
   black pixel in both presets. Embedded without the file header also works.
   The random-access zero-page header with no EOF returns an empty array.
-* With no region, flags 01 and 05 both produce a white pixel. Flags 09
-  and 11 hex yield unsupported and malformed respectively at offset 8.
+* With no region, flags 01, 05 and 09 hex produce a white pixel.
+  Flags 11 hex yield malformed at offset 8.
   Embedded EOP and EOF are accepted. Page information in globals fails
   at segmentGraph offset 0. Black gives bytes 80, 00 and 80 hex for
   `rows`, default PDF and inverted Decode respectively.
@@ -283,6 +316,14 @@ for p in sorted(root.rglob("*.jb2e")):
     if ns!=sorted(set(ns)): print("order",p,G,M)
 print(count)
 base=Path("corpus/files")
+headers = Counter()
+for path in base.rglob("*"):
+    if path.suffix in (".jb2", ".jbig2"):
+        with path.open("rb") as stream:
+            head=stream.read(9)
+        if len(head)==9 and head[:8]==bytes.fromhex("974a42320d0a1a0a"):
+            headers[head[8]]+=1
+print(headers)
 files = list((base/"t88-annex-k").glob("*.jb2"))
 files += list((base/"hayro-jbig2/hayro-jbig2/tests/streams").glob("generic_template0_ext*.jbig2"))
 for p in sorted(files):
@@ -302,6 +343,10 @@ sorting.
 |---|---|---|
 | pdf.js `bitmap-p32-eof/obj6.jb2e` | 2 | 0, 1, 3, 4 |
 | Serenity `jbig2-globals/obj6.jb2e` | 1 | 0, 2, 3 |
+
+Among .jb2 and .jbig2 files with the standalone signature, 68 had file
+flags 00 hex, 315 had 01, two had 03 and three had 05. None carried bit 3.
+The valid bilevel case with bit 3 set therefore needs synthetic coverage.
 
 All ten Annex K files use file flags 01 hex. TT7 alone has an active
 extended generic segment (number 3, generic flags 10 hex at byte 161).

@@ -1,6 +1,6 @@
 import JBIG2.File
 import JBIG2.GenericSegment
-import JBIG2Spec.Decode.Regions
+import JBIG2Spec.Decode
 import JBIG2Encode.File
 
 /-!
@@ -95,8 +95,13 @@ def runHeader : IO Nat := do
     f := f + (← expect "random access, unknown pages, extended templates"
       (h == want2 && r.pos == 9 && h.encodedSize == 9 && h.flags == 6))
   | .error _ => f := f + (← expect "header 0x06 parses" false)
-  f := f + (← expect "colour bit → unsupported" (isErr (hd (fhdr 0x09)) .unsupported .file))
-  for b in [0x10, 0x20, 0x40, 0x80, 0xF1] do
+  for flags in [0:16] do
+    let bytes := fhdr flags 5
+    f := f + (← expect s!"all defined file flags {flags}" (match hd bytes with
+      | .ok (h, r) => h.extTemplates == (flags / 4 % 2 == 1) && h.colour == (flags ≥ 8) &&
+          r.atEnd && Encode.serialiseFileHeader h == bytes
+      | .error _ => false))
+  for b in [0x10, 0x20, 0x40, 0x80, 0xF1, 0x19] do
     f := f + (← expect s!"reserved bit {b} → malformed" (isErr (hd (fhdr b)) .malformed .file))
   f := f + (← expect "bad ID string → malformed"
     (isErr (hd ([0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0B, 0x01] ++ be32 1))
@@ -349,10 +354,75 @@ def runCorpus : IO Nat := do
         (isErr (parseFile Limits.default d) .malformed .segment))
   return f
 
+-- A file declaration alone has no pixel semantics. Compare both decoders
+-- to an independent one-pixel expectation or an exact diagnostic.
+private def declarationCase (name : String) (bytes : ByteArray)
+    (expected : Except Error Bool) : IO Nat := do
+  let mut f := 0
+  for opt in [DecodeOptions.strict, DecodeOptions.lenient] do
+    let fast := (decodeFile Limits.default bytes opt).map (Array.map Page.toSpec)
+    let spec := Spec.decodeFile Limits.default bytes opt
+    for (api, result) in [("fast", fast), ("spec", spec)] do
+      let ok := match expected, result with
+        | .ok b, .ok ps => ps.size == 1 && (ps[0]?.map (·.bitmap.rows)) == some [[b]]
+        | .error e, .error actual => e == actual
+        | _, _ => false
+      f := f + (← expect s!"{name}, {api}, lenient {opt.graph.deadRefs}" ok)
+  return f
+
+-- D.4.2 bits 2 and 3 are independent. Test declared and undeclared
+-- extended coding, unused declarations and rejection of colour content.
+private def runDeclarations : IO Nat := do
+  let base := be32 1 ++ be32 1 ++ be32 0 ++ be32 0
+  let page := base ++ [0x60,0,0]
+  let info := seg 0 48 1 page
+  let ends := seg 2 49 1 [] ++ seg 3 51 0 []
+  let hd : GenericRegionHeader :=
+    ⟨⟨1,1,0,0,.or⟩, ⟨false,0,false,true⟩, Spec.Generic.Template.nominalAT .ext⟩
+  let data := Encode.File.genericData hd (.new 1 1 true)
+  let mut f := 0
+  for bits in [0,4,8,12] do
+    let file := fun body => pack (fhdr (bits + 1) ++ body ++ ends)
+    f := f + (← declarationCase s!"unused declarations {bits}" (file info) (.ok false))
+    for kind in [36,38,39] do
+      let seq := file (info ++ seg 1 kind 1 data)
+      let ra := pack (fhdr bits ++ hdr 0 48 1 page.length ++ hdr 1 kind 1 data.length ++
+        ends ++ page ++ data)
+      f := f + (← declarationCase s!"extended sequential {bits} type {kind}" seq (.ok (kind != 36)))
+      f := f + (← declarationCase s!"extended random {bits} type {kind}" ra (.ok (kind != 36)))
+    f := f + (← declarationCase s!"transparent page {bits}"
+      (file (seg 0 48 1 (base ++ [0x80,0,0]))) (.error (.unsupported .page 40 0x80)))
+    -- Isolate the individual colour guards even with a contradictory bilevel page.
+    f := f + (← declarationCase s!"coloured region {bits}"
+      (file (info ++ seg 1 39 1 (base ++ [12]))) (.error (.unsupported .segment 70 12 4)))
+    f := f + (← declarationCase s!"palette {bits}"
+      (file (info ++ seg 1 54 1 [])) (.error (.unsupported .segment 43 54 1)))
+  let embedded := pack (info ++ seg 1 39 1 data)
+  for opt in [DecodeOptions.strict, DecodeOptions.lenient] do
+    let fast := (decodeEmbedded Limits.default none embedded opt).map Page.toSpec
+    let spec := Spec.decodeEmbedded Limits.default none embedded opt
+    for result in [fast, spec] do
+      f := f + (← expect "headerless extended" (match result with
+        | .ok p => p.bitmap.rows == [[true]]
+        | .error _ => false))
+  -- Compare actual Annex K streams to copies with just the missing
+  -- declaration restored. The first error must stay at the same byte.
+  let root : System.FilePath := "corpus/files/t88-annex-k"
+  if ← root.pathExists then
+    for (name,flags,err) in [("codeStreamTest1_TT7", (5 : UInt8), Error.malformed .symbolDict 91 0 9),
+        ("codeStreamTest3_TT8", 9, Error.unsupported .page 40 0x81)] do
+      let bytes ← IO.FS.readBinFile (root / s!"{name}.jb2")
+      f := f + (← expect s!"{name} original flags" (bytes[8]? == some 1))
+      f := f + (← declarationCase name bytes (.error err))
+      if h : 8 < bytes.size then
+        f := f + (← declarationCase s!"{name} declared" (bytes.set 8 flags) (.error err))
+  return f
+
 /-- Runs every check of the suite; returns the number of failures. -/
 def run : IO Nat := do
   let mut f := 0
   f := f + (← runHeader)
+  f := f + (← runDeclarations)
   f := f + (← runOrganisations)
   f := f + (← runUnknownLength)
   f := f + (← runMmrDelimiter)

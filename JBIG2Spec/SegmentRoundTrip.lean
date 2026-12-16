@@ -255,19 +255,19 @@ theorem parseFileHeader_rd {L : Limits} {fh : FileHeader} {r : Reader} {l : List
     (hw : Encode.FileHeader.WF fh) (hL : Encode.FileHeader.WithinLimits L fh)
     (h : Rd r (serialiseFileHeader fh ++ l)) :
     ∃ r', parseFileHeader L r = .ok (fh, r') ∧ Rd r' l := by
-  obtain ⟨org, ext, pc⟩ := fh
+  obtain ⟨org, ext, pc, colour⟩ := fh
   simp only [serialiseFileHeader, List.append_assoc, List.cons_append, List.nil_append] at h
   obtain ⟨r1, e1, k1⟩ := rd_u32 (by decide) h
   obtain ⟨r2, e2, k2⟩ := rd_u32 (by decide) k1
   obtain ⟨r3, e3, k3⟩ := rd_u8 k2
-  have hfl : JBIG2.FileHeader.flags { organisation := org, extTemplates := ext, pageCount := pc } < 8 := by
-    unfold JBIG2.FileHeader.flags; split <;> split <;> split <;> omega
+  have hfl : JBIG2.FileHeader.flags { organisation := org, extTemplates := ext, pageCount := pc, colour } < 16 := by
+    unfold JBIG2.FileHeader.flags; split <;> split <;> split <;> split <;> omega
   simp only [UInt8.toNat_ofNat', Nat.mod_eq_of_lt (show JBIG2.FileHeader.flags
-    { organisation := org, extTemplates := ext, pageCount := pc } < 256 by omega)] at e3
+    { organisation := org, extTemplates := ext, pageCount := pc, colour } < 256 by omega)] at e3
   cases pc with
   | none =>
     refine ⟨r3, ?_, by simpa using k3⟩
-    cases org <;> cases ext <;>
+    cases org <;> cases ext <;> cases colour <;>
       simp [parseFileHeader, JBIG2.FileHeader.flags, bind, Except.bind, e1, e2, e3, readPageCount,
         pure, Except.pure, fileIdHi, fileIdLo] <;> decide
   | some n =>
@@ -275,7 +275,7 @@ theorem parseFileHeader_rd {L : Limits} {fh : FileHeader} {r : Reader} {l : List
     have hm := hL n rfl
     obtain ⟨r4, e4, k4⟩ := rd_u32 hn k3
     refine ⟨r4, ?_, k4⟩
-    cases org <;> cases ext <;>
+    cases org <;> cases ext <;> cases colour <;>
       simp [parseFileHeader, JBIG2.FileHeader.flags, bind, Except.bind, e1, e2, e3, e4, readPageCount,
         pure, Except.pure, fileIdHi, fileIdLo, Limits.check, Limits.get, hm]
 

@@ -12,7 +12,7 @@ namespace JBIG2.Encode.RoundTrip
 
 /-- The header returned by the corresponding parser on a reference encoding. -/
 def writerHeader : Format → Option JBIG2.FileHeader
-  | .sequential => some ⟨.sequential, false, some 1⟩
+  | .sequential => some ⟨.sequential, false, some 1, false⟩
   | .embedded => none
 
 variable {L : Limits} {fmt : Format} {inp : Input} {ss : List Segment} {p : Page}
