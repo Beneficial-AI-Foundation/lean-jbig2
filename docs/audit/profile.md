@@ -1,20 +1,22 @@
 # Profiles, extensions, colour and informative material
 
-**The decoder reads profile lists but does not validate profile claims.**
-Both modes apply the same profile, extension and colour rules. Necessary
-unknown extensions and colour content are outside the supported subset.
-A file flag alone also causes rejection, even where page pixels could be
-bilevel. The Annex K inventory below identifies two misleading samples.
+**A decoded page does not certify Annex F conformance.** Both presets check
+the profile list length and read each identifier. They ignore profile claims
+and comment text. They reject unknown extensions required for decoding
+and colour content. Segment retention rules still apply to extensions.
+The file's colour flag alone also causes rejection, even for bilevel pixels.
+The Annex K inventory below identifies two misleading samples.
 
-Reviewed 2026-12-16 at `867d1fc2815db4144bca254d060df0084456815a`.
+Initial review on 2026-12-16 at `867d1fc2815db4144bca254d060df0084456815a`.
 The source is the [verified ITU-T T.88 (08/2018) PDF](../standard.md#11-verified-downloads),
 SHA-256 `dff16153d2b959d78e0018bfc0a054bd4ba136b0a156021b03e4743bfa6af2d6`.
 Pages are printed numbers. Add 12 for one-based PDF pages. I checked the
 layout text and rendered PDF pages 93–94, 138 and 173–174 for Figures
 58–59 and Tables F.7–8 and K.1. Reproduce the text with
 `pdftotext -layout docs/ITU-T_T_88__08_2018.pdf -`. I ran the independent
-inventory below. Lean evidence is from source review, without a build or
-test run. Section 6.1 p. 13 leaves behavior on invalid input unspecified.
+inventory below. Follow-up 8.6prb checked the parser after `c505750` and
+expanded the [control tests](../../Tests/Control.lean) on base `ba56876`.
+The clauses on profile lists and comments were rechecked against pp. 80–81.
 
 ## Profiles
 
@@ -43,17 +45,73 @@ condition does not grant refinement capability to 7. The reserved ID
 space is 0…00FFFFFF hex, including 100…FFF for ITU-T fax. Private IDs
 can start at 01000000. T.89 transport lies outside [project scope](../../Plan.md).
 
-| Clause | Implementation and evidence | Disposition |
-| --- | --- | --- |
-| 7.3.1–2 pp. 53–54, 7.4.12 p. 80 | Type 52 refers to nothing. [Structure](../../JBIG2/Structure.lean) `mayRefer` enforces this. [PageInfo](../../JBIG2/PageInfo.lean) `parseProfiles` reads a big-endian u32 count and exactly that many u32 IDs. `parseProfiles_spec` establishes extent and ID bounds. [Tests/Region](../../Tests/Region.lean) checks zero, IDs 1 and 42, short, excess and huge-count cases. | Layout matches. The count is checked against remaining bytes before building the list. `readU32s` is non-tail-recursive and there is no separate count limit. Review stack use for a large **fully supplied** list. The short-input test cannot answer that question. |
-| 7.4.12 p. 80, Annex F | If present the first segment must be global profiles. Each later list must be page-local, unique per page and include every global ID. The stream and each page must satisfy all applicable claims. [Decode](../../JBIG2/Decode.lean) and [Spec.Control](../../JBIG2Spec/Decode/Control.lean) `step` discard the parsed list. | **Validation gap.** Neither mode checks placement, multiplicity, containment or profile restrictions. Unknown IDs stay opaque. See [syntax audit](syntax.md). A page success makes no claim about profile conformance. |
+### Reader policy and evidence
 
-[Tests/Control](../../Tests/Control.lean) `extensionChecks` demonstrates
-tolerance. Its global list [1,3] follows dictionary 0, whose Huffman coding
-already violates profile 3. Its page-local empty list appears without an
-initial global list. Keep those cases as malformed-input tests. Add a
-positive case with a leading global [1] and one page-local [1] before
-tightening validation.
+Section 7.4.12 p. 80 requires a global profiles segment first if any profiles
+segments occur. Each later list belongs to a page, at most one per page,
+and must include all global IDs. The stream and each page must satisfy the
+applicable claims. Section 6.1 p. 13 leaves decoder behavior unspecified
+when a bitstream violates these restrictions.
+
+**Disposition.** Keep the existing strict and lenient policies. Both enforce
+ordinary graph and data bounds. In particular, type 52 cannot refer to another
+segment (7.3.1–2, [Structure](../../JBIG2/Structure.lean) `mayRefer`). Both
+read profile IDs as opaque numbers. [Decode](../../JBIG2/Decode.lean) and
+[Spec.Control](../../JBIG2Spec/Decode/Control.lean) discard the parsed list.
+Neither enforces profile placement, multiplicity, containment or capability
+claims. Accepting such metadata allows recovery of the otherwise decodable
+page under 6.1. Consumers needing a profile validator must check those rules
+separately. No profile ID expands or narrows the supported decoding procedures.
+
+[Tests/Control](../../Tests/Control.lean) `extensionChecks` uses a conforming
+profile example. Segment 0 lists global ID 1. A terminated single-byte
+comment follows. Page 1 starts with page information, then lists ID 1 once,
+carries a terminated UCS-2 comment and paints a 16 × 8 arithmetic generic
+region with ordinary template 0. Both presets of the production and
+specification file decoders recover the expected page number and every
+pixel. A separate case accepts private ID 01000000 hex without attributing
+capabilities to it.
+
+The following are **robustness tests** in `malformedMetadata`. Both presets
+and both decoders give the indicated results.
+
+| Input | Observed behavior |
+| --- | --- |
+| Global list after a comment, second global list, page list without a global list, or two lists for one page | Expected 16 × 8 page in each case |
+| Global [1, 2], page [1] | Expected page despite missing global ID 2 |
+| Profile 5 with an arithmetic generic region | Expected page despite the MMR-only restriction |
+| Original late global [1, 3] after a Huffman dictionary, with a short comment | Expected 12 × 6 text page despite the placement, profile 3 coding and comment violations |
+| Original empty page-only list with a short comment and optional extension | Expected 16 × 8 page |
+| Count 2 with one ID | `truncated`, stage `segment`, offset 28, requested 8 bytes, available 4 |
+| Count 0 with an extra ID | `malformed`, stage `segment`, offset 28, actual 4 bytes, expected 0 |
+
+### Profile-list bounds
+
+[PageInfo](../../JBIG2/PageInfo.lean) `parseProfiles` checks for exactly
+four bytes per ID after the big-endian count, before building any list.
+For a segment data length `d`, success implies `d = 4 + 4 × count`.
+There is no separate profile count limit. Time and list storage are
+linear in the supplied count. Since `c505750`, `readU32sRev` accumulates
+the IDs in reverse and calls `List.reverse` once. The private
+`readU32s_eq_ref` proves equality with the original recursion, including
+errors, order and final reader. `readU32s_spec` and `parseProfiles_spec`
+retain the value and extent guarantees.
+
+The generated C in Lean 4.36.0 reassigns the reader, accumulator and
+remaining count and jumps to `_start` without a recursive call.
+`List.reverse` uses the tail-recursive `List.reverseAux`. This is evidence
+for constant stack use by this loop in the pinned build. The equality proof
+establishes behavior independently of code generation. To inspect the loop
+after `lake build`, run
+
+```sh
+sed -n '/readU32sRev(.*){$/,/^LEAN_EXPORT .*_readU32s(/p' .lake/build/ir/JBIG2/PageInfo.c
+```
+
+[Tests/Region](../../Tests/Region.lean) `runProfilesExt` checks counts
+0 and 2, fully supplied lists of 1, 257 and 4,097 IDs, exact input
+consumption, late truncation and an unread suffix. A separate count of
+FFFFFFFF hex with only four bytes left exercises early rejection.
 
 ## Extensions
 
@@ -75,17 +133,32 @@ tightening validation.
   fail with `unsupported` at the type word with the raw value, even if
   bit 29 is missing. This is a diagnostic choice for invalid data.
   `parseExtension_spec` checks extent. `Tests.Region` covers 7FFFFFFF,
-  A0000001, 80000000 and truncation. The control test's 80001234 is
-  itself invalid. Use A0001234 for a separate well-formed header test.
+  A0000001, 80000000 and truncation. In `extensionChecks` the necessary
+  unknown type A0001234 has the required bit pattern. In
+  `malformedMetadata` the otherwise identical 80001234 lacks bit 29.
+  Both presets and both file decoders report `unsupported` at stage
+  `segment`, offset 54, with the original type in `a` and zero in `b`.
+  The optional unknown type 00001234 leaves the page unchanged.
 * **7.4.15–15.2 pp. 80–81.** Comments apply to referred segments, else
   the associated page, else the stream. Type 20000000 hex uses ISO
   8859-1 bytes, 20000002 uses UCS-2 units. Each name and value ends
   with a zero unit and the list has an extra zero unit. The two
   constants in `PageInfo` agree. `Tests.Region` includes terminated
   pairs. Both modes skip bodies without validating or exposing metadata.
-  `Tests.Control.comment` supplies only `41 00 42 00` after the type,
-  missing the final 00. Retain this as a tolerance case and add a
-  terminated comment to positive controls.
+  `Tests.Control.comment` supplies `41 00 42 00 00` after the type.
+  The separate `shortComment` omits the last zero. Both preserve the expected
+  pixels on their respective test pages, including cases where a comment
+  refers to a dictionary and retains it. If the comment clears retention and
+  text refers to the dictionary again, strict decoding rejects segment
+  4 at `segmentGraph` with `a = 4`, `b = 0`. Enabling `deadRefs` alone or
+  using the lenient preset recovers the expected text. This exercises
+  the graph rule independently of the comment terminator.
+
+The default gate (`lake build`, `lake build tests`, `lake exe tests`,
+`scripts/check-hygiene.sh`) passed all 32 suites including `region` and
+`control`. The conforming profile example and the original malformed
+page-only example both matched jbig2dec 0.20 byte for byte as PBM.
+These comparisons concern page output only.
 
 `step_sim` and `walk_sim` cover control agreement. Both paths use the
 same metadata parsers. Page selection may skip an unselected page's
@@ -95,7 +168,7 @@ payload entirely. A selected-page success cannot validate every extension.
 
 | Requirement | Checked path and disposition |
 | --- | --- |
-| D.4.2 p. 106, file flags | Coloured regions require bit 3. The converse is unstated. [File](../../JBIG2/File.lean) `parseFileHeader` rejects the flag alone at byte 8 after checking reserved bits. [Tests/File](../../Tests/File.lean) expects `unsupported` for 09. **Scope decision needed** for an otherwise bilevel file with 09 and no coloured pages. The current refusal is broader than rejecting actual colour. |
+| D.4.2 p. 106, file flags | Coloured regions require bit 3. The converse is unstated. [File](../../JBIG2/File.lean) `parseFileHeader` rejects the flag alone at byte 8 after checking reserved bits. [Tests/File](../../Tests/File.lean) expects `unsupported` for 09. An otherwise bilevel file with 09 and no coloured pages is also refused. The separate D.4.2 declaration review (8.6r2) tracks that case. |
 | 7.4.8.5 p. 78, page bit 7 | Zero excludes coloured segments. One makes the background transparent irrespective of bit 2, even without coloured regions. `decodePageFlags` and `Tests.Region` reject the bit alone. Appropriate for a bilevel result without alpha. |
 | 7.4.1.5 p. 55, Figure 31 | COLEXTFLAG is bit 3 and requires external REPLACE (Note 3). [Region](../../JBIG2/Region.lean) `decodeRegionFlags` rejects 0C as unsupported and 08 as malformed detail 3. `decodeRegionFlags_ok`, `Tests.Region` and `Tests.SegmentData` check the boundary. |
 | 6.2.7 pp. 20–21, Table 37 pp. 74–75, 6.4.5 pp. 28–30, 6.4.12 pp. 32–33, Table 34 p. 68 | Generic colour appends a four-byte foreground ID. Text locates its suffix by a final four-byte section size and uses T.45 for one ID per instance. Both use transparent backgrounds and default plus additional colours. Excluded before decoding by `parseRegionInfo`. No T.45 or palette rendering claim. |
