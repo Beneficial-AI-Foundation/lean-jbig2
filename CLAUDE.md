@@ -11,8 +11,8 @@ A formally verified, fast JBIG2 (ITU-T T.88) decoder in Lean 4. The design docum
 | Build (libraries `JBIG2`, `JBIG2Spec`, `JBIG2Encode`) | `lake build` |
 | Build the test executable | `lake build tests` |
 | Tests | `lake exe tests` (run from the repository root) |
-| Guard: proof hygiene | `scripts/check-hygiene.sh` (after `lake build`; self-test: `python3 -I scripts/hygiene.py --self-test`) — once task 0.3 lands |
-| Corpus fetch / verify | `python3 -I scripts/fetch-corpus.py` / `--check` — once task 0.6 lands |
+| Guard: proof hygiene | `scripts/check-hygiene.sh` (after `lake build`; self-test: `python3 -I scripts/hygiene.py --self-test`) |
+| Corpus fetch / verify | `python3 -I scripts/fetch-corpus.py` / `--check` |
 | Single-file check | `lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false <path/to/File.lean>` |
 
 **The gate for every commit** is: `lake build && lake build tests && lake exe tests`, plus every
@@ -66,7 +66,7 @@ them with ToolSearch `lean_` when they are deferred):
   to lib `Tests` by glob, so new test modules need no lakefile line. A module that defines
   `main` (an exe root) is never imported by `Tests/Main.lean`.
 * `lakefile.lean` — targets and options (new `lean_exe` lines are reported, not added).
-* `scripts/axioms.lean` — the theorems whose axioms the guard checks (once 0.3 lands).
+* `scripts/axioms.lean` — the theorems whose axioms the guard checks.
 * `corpus/manifest.json` — owned by the task that names it; others report entries to add.
 * `progress.md` — the ledger (orchestrator only).
 

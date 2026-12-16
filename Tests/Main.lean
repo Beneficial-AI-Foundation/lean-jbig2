@@ -1,6 +1,7 @@
 import JBIG2
 import JBIG2Spec
 import JBIG2Encode
+import Tests.Basic
 
 /-!
 # Test runner
@@ -21,7 +22,8 @@ structure Suite where
 
 /-- Registered test suites. -/
 def suites : List Suite :=
-  [ { name := "smoke", run := return 0 } ]
+  [ { name := "smoke", run := return 0 },
+    { name := "basic", run := JBIG2.Tests.Basic.run } ]
 
 end JBIG2.Tests
 

@@ -1,3 +1,6 @@
+import JBIG2.Error
+import JBIG2.Limits
+
 /-!
 # JBIG2 — the decoder (umbrella module)
 
