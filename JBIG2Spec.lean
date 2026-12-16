@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.Symbols
+import JBIG2Spec.Resources.Store
 import JBIG2Spec.Resources.Dictionary
 import JBIG2Spec.Resources.Page
 import JBIG2Spec.Resources.DictHeight
