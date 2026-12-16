@@ -3,9 +3,11 @@ import JBIG2Encode.Generic
 import JBIG2Encode.Mmr
 import JBIG2Encode.Segment
 import JBIG2Encode.SegmentData
+import JBIG2Encode.Refine
+import Tests.Huffman
 
 /-!
-# Tests: the control procedure `JBIG2.decodeFile` (task 3.10)
+# Tests: the control procedure `JBIG2.decodeFile` (tasks 3.10, 4.7)
 
 Plan.md §5.2 "Segments and pages", §8; T.88 7.1, clause 8 (secondary sources only, see
 `JBIG2/Decode.lean`).
@@ -19,9 +21,20 @@ Plan.md §5.2 "Segments and pages", §8; T.88 7.1, clause 8 (secondary sources o
    and 1) in the sequential and the random-access organisation; a striped page of unknown
    height built from an unknown-length MQ region, a known-length MMR region and two end of
    stripe segments (final height = last end row + 1); unsupported types (symbol dictionary
-   0, intermediate generic region 36, a necessary unknown extension) → `unsupported` with
+   0, pattern dictionary 16, a necessary unknown extension) → `unsupported` with
    the documented details; interleaved pages → `unsupported` stage `page`; a comment
    extension and a profiles segment are ignored; `Limits.maxDecodedBytes` is enforced.
+   Task 4.7 (`refineChecks`, `storeChecks`; refinement data from the reference encoder
+   `Encode.Refine.encodeBytes`): an immediate refinement of the page area under a region
+   partly outside the page (outside reads 0; REPLACE exempt from the page operator rule);
+   refinement of a stored intermediate generic region (42 → 36) and a chain 36 → 40 → 43;
+   the 7.4.7.5 rules (page refinement not REPLACE → `malformed` refine `b = 2`, geometry
+   differing from the referred region → `b = 3`; both accepted with `lenientRefine`); an
+   intermediate generic region is not placed; the store (`Control.walk` on a validated
+   structure): stored only with its retention bit, a referred region consumed, a code table
+   (53) parsed and stored (`State.table?` = `parseCodeTable`), released by a referring
+   segment's retention bit 0 and kept with 1, page results released at the end of their
+   page, `Limits.maxRetainedBytes` enforced (stored bitmap + page buffer).
 3. **Corpus** (skipped when `corpus/files` is absent; run from the repository root): every
    `.jb2`/`.jbig2` of the `jbig2dec`, `artifex-tests`, `serenity` and `hayro-jbig2` groups
    whose segment types lie in `supportedTypes` is decoded by `decodeFile` and, when
@@ -151,16 +164,18 @@ def sha1Checks (long : Bool) : IO Nat := do
 /-- A segment: header (short form, no references unless given, retention bits 0) and data;
 the data length is written as unknown (`0xFFFFFFFF`) when `unknownLen`. -/
 def segHeader (num : Nat) (t : SegmentType) (page : Nat) (len : Option Nat)
-    (refs : List Nat := []) : List UInt8 :=
+    (refs : List Nat := []) (retain : List Bool := [false, false, false, false, false]) :
+    List UInt8 :=
   Encode.serialiseHeader
     { number := num, type := t, deferredNonRetain := false, pageAssocLong := false,
-      longForm := false, retention := [false, false, false, false, false], referred := refs,
-      page, dataLength := len }
+      longForm := false, retention := retain, referred := refs, page, dataLength := len }
 
-/-- A segment of the sequential organisation: header then data. -/
+/-- A segment of the sequential organisation: header then data. `retain` are the five
+short-form retention bits (bit 0: this segment; bit `k`: its `k`-th referred segment). -/
 def seg (num : Nat) (t : SegmentType) (page : Nat) (data : List UInt8)
-    (unknownLen : Bool := false) (refs : List Nat := []) : List UInt8 × List UInt8 :=
-  (segHeader num t page (if unknownLen then none else some data.length) refs, data)
+    (unknownLen : Bool := false) (refs : List Nat := [])
+    (retain : List Bool := [false, false, false, false, false]) : List UInt8 × List UInt8 :=
+  (segHeader num t page (if unknownLen then none else some data.length) refs retain, data)
 
 /-- A file: header (sequential or random access, page count known), then the segments. -/
 def mkFile (segs : List (List UInt8 × List UInt8)) (pages : Nat) (random : Bool := false) :
@@ -297,11 +312,11 @@ def gapChecks : IO Nat := do
   f := f + (← expect "symbol dictionary → unsupported (segment, a = 0, b = 1, header offset)"
     (failsWith (decodeFile Limits.default file) .unsupported .segment
       fun e => e.a == 0 && e.b == 1 && e.offset == sdStart))
-  -- an intermediate generic region (36): unsupported until 4.7
-  let ig := seg 1 .intermediateGeneric 1 (genericData 16 8 0 0 .or patC false)
-  f := f + (← expect "intermediate generic region → unsupported (a = 36)"
-    (failsWith (decodeFile Limits.default (mkFile ([pi, ig, reg] ++ tail) 1))
-      .unsupported .segment (·.a == 36)))
+  -- a pattern dictionary (16): unsupported until phase 6
+  let pd := seg 1 .patternDict 1 [0, 4, 4, 0, 0, 0, 0]
+  f := f + (← expect "pattern dictionary → unsupported (a = 16)"
+    (failsWith (decodeFile Limits.default (mkFile ([pi, pd, reg] ++ tail) 1))
+      .unsupported .segment (·.a == 16)))
   -- extensions: a comment is ignored, a necessary unknown one is unsupported
   let cmt := seg 1 .extension 1 (be32 0x20000000 ++ [65, 0, 66, 0])
   let ok := mkFile ([pi, cmt, reg] ++ tail) 1
@@ -347,13 +362,208 @@ def gapChecks : IO Nat := do
     ((decodeFile Limits.default fx { lenientOp := true }).toBool))
   return f
 
+/-! ## Task 4.7: refinement regions, intermediate regions, the store -/
+
+/-- The nominal GRTEMPLATE 0 AT pixels. -/
+def nominalR0 : List ATPixel := [⟨-1, -1⟩, ⟨-1, -1⟩]
+
+/-- Refinement region data (header + coded data, GRTEMPLATE 0, nominal AT, TPGRON `tp`)
+coding the pixels `f` (`w × h`) at `(x, y)` with operator `op` against the reference `ref`
+(`refW × refH`, pixels `ref`) at DX = DY = 0. -/
+def refineData (w h x y : Nat) (op : CombOp) (refW refH : Nat) (ref : Nat → Nat → Bool)
+    (f : Nat → Nat → Bool) (tp : Bool := false) : List UInt8 :=
+  let p : Spec.Refine.Params :=
+    { width := w, height := h, grTemplate := 0, reference := Spec.Bitmap.ofFn refW refH ref,
+      tpgron := tp, atPixels := nominalR0 }
+  Encode.serRefineRegionHeader
+    { region := { width := w, height := h, x, y, op },
+      flags := { template := 0, tpgron := tp }, atPixels := nominalR0 } ++
+    Encode.Refine.encodeBytes p (Spec.Bitmap.ofFn w h f)
+
+/-- Retention bits: this segment retained (`self`) and its first referred segment
+(`first`). -/
+def ret (self first : Bool) : List Bool := [self, first, false, false, false]
+
+/-- Whether `decodeFile` gives exactly one page with pixels `exp` (`w × h`). -/
+def onePageIs (x : Except Error (Array Page)) (w h : Nat) (exp : Nat → Nat → Bool) : Bool :=
+  match x with
+  | .ok pages => pages.size == 1 && pages.all fun p => hasPixels p.bitmap w h exp
+  | .error _ => false
+
+/-- Refinement checks (module doc, task 4.7). -/
+def refineChecks : IO Nat := do
+  let mut f := 0
+  let tail := [seg 8 .endOfPage 1 [], seg 9 .endOfFile 0 []]
+  -- the page (24 × 16, default operator OR, not overridable) with patA (20 × 12) at (2, 3)
+  let pi := seg 0 .pageInfo 1 (pageInfo 24 16)
+  let gen := seg 1 .immediateGeneric 1 (genericData 20 12 2 3 .or patA false)
+  let page := fun x y => 2 ≤ x && x < 22 && 3 ≤ y && y < 15 && patA (x - 2) (y - 3)
+  -- refinement of the page area: 10 × 8 at (16, 10), partly outside (outside reads 0)
+  let area := fun i j => 16 + i < 24 && 10 + j < 16 && page (16 + i) (10 + j)
+  for tp in [false, true] do
+    let rp := seg 2 .immediateRefine 1 (refineData 10 8 16 10 .replace 10 8 area patB tp)
+    let exp := fun x y => if 16 ≤ x && 10 ≤ y then patB (x - 16) (y - 10) else page x y
+    f := f + (← expect s!"refinement of the page area (REPLACE, TPGRON {tp})"
+      (onePageIs (decodeFile Limits.default (mkFile ([pi, gen, rp] ++ tail) 1)) 24 16 exp))
+  -- the page area is the area under the region: coding against the whole page fails
+  let rpWhole := seg 2 .immediateRefine 1 (refineData 10 8 16 10 .replace 24 16 page patB)
+  f := f + (← expect "refinement of the page: reference is the area, not the whole page"
+    (!onePageIs (decodeFile Limits.default (mkFile ([pi, gen, rpWhole] ++ tail) 1)) 24 16
+      fun x y => if 16 ≤ x && 10 ≤ y then patB (x - 16) (y - 10) else page x y))
+  -- 7.4.7.5: a refinement of the page must use REPLACE
+  let rpOr := seg 2 .immediateRefine 1 (refineData 10 8 16 10 .or 10 8 area patB)
+  let fOr := mkFile ([pi, gen, rpOr] ++ tail) 1
+  f := f + (← expect "refinement of the page with OR → malformed (refine, a = 0, b = 2)"
+    (failsWith (decodeFile Limits.default fOr) .malformed .refine
+      fun e => e.a == 0 && e.b == 2))
+  f := f + (← expect "refinement of the page with OR: lenientRefine accepts"
+    (onePageIs (decodeFile Limits.default fOr { lenientRefine := true }) 24 16
+      fun x y => page x y || (16 ≤ x && 10 ≤ y && patB (x - 16) (y - 10))))
+  -- refinement of an intermediate generic region: 36 (patA, 12 × 9 at (5, 4)) → 42 (patC)
+  let ig := seg 1 .intermediateGeneric 1 (genericData 12 9 5 4 .or patA false) (retain := ret true false)
+  let r42 := seg 2 .immediateRefine 1 (refineData 12 9 5 4 .or 12 9 patA patC) (refs := [1])
+  let exp := fun x y => 5 ≤ x && x < 17 && 4 ≤ y && y < 13 && patC (x - 5) (y - 4)
+  f := f + (← expect "refinement of an intermediate generic region (36 → 42)"
+    (onePageIs (decodeFile Limits.default (mkFile ([pi, ig, r42] ++ tail) 1)) 24 16 exp))
+  -- a chain 36 → 40 → 43 (lossless)
+  let r40 := seg 2 .intermediateRefine 1 (refineData 12 9 5 4 .or 12 9 patA patC)
+    (refs := [1]) (retain := ret true false)
+  let r43 := seg 3 .immediateLosslessRefine 1 (refineData 12 9 5 4 .or 12 9 patC patB true)
+    (refs := [2])
+  let expB := fun x y => 5 ≤ x && x < 17 && 4 ≤ y && y < 13 && patB (x - 5) (y - 4)
+  f := f + (← expect "refinement chain 36 → 40 → 43"
+    (onePageIs (decodeFile Limits.default (mkFile ([pi, ig, r40, r43] ++ tail) 1)) 24 16 expB))
+  -- an intermediate result alone is not placed
+  f := f + (← expect "intermediate generic and refinement regions are not placed"
+    (onePageIs (decodeFile Limits.default (mkFile ([pi, ig, r40] ++ tail) 1)) 24 16
+      fun _ _ => false))
+  -- 7.4.7.5: size, location and operator equal to the referred region's
+  let rMoved := seg 2 .immediateRefine 1 (refineData 12 9 6 4 .or 12 9 patA patC) (refs := [1])
+  let fMoved := mkFile ([pi, ig, rMoved] ++ tail) 1
+  f := f + (← expect "refinement at another location than its region → malformed (a = 2, b = 3)"
+    (failsWith (decodeFile Limits.default fMoved) .malformed .refine
+      fun e => e.a == 2 && e.b == 3))
+  f := f + (← expect "refinement at another location: lenientRefine accepts"
+    ((decodeFile Limits.default fMoved { lenientRefine := true }).toBool))
+  return f
+
+/-- The control state after walking the first `upto` nodes of a validated file (no final
+emit). -/
+def walkFile (L : Limits) (bytes : ByteArray) (upto : Nat := 1000) (opt : DecodeOptions := {}) :
+    Except Error Control.State := do
+  let pf ← parseFile L bytes
+  let s ← validate L pf opt.graph
+  Control.walk L opt { main := bytes } (s.nodes.toList.take upto) 0 {}
+
+/-- Store checks (module doc, task 4.7). -/
+def storeChecks : IO Nat := do
+  let mut f := 0
+  let pi := seg 1 .pageInfo 1 (pageInfo 16 8)
+  -- a code table (B.2; Tests.Huffman's first table) as a global segment
+  let tbl := (Tests.Huffman.tableData true 3 3 (-5) 11 [(2, 2), (3, 1), (2, 3), (3, 1)] 4 4 3).toList
+  let expT := Tests.Huffman.tableOf Limits.default (pack tbl)
+  let ct := seg 0 .tables 0 tbl (retain := ret true false)
+  let cmt (n : Nat) (keep : Bool) := seg n .extension 0 (be32 0x20000000 ++ [65, 0, 66, 0])
+    (refs := [0]) (retain := ret false keep)
+  let isTable (st : Control.State) (j : Nat) : Bool :=
+    match st.table? j, expT with
+    | some (t, _), some t' => t == t'
+    | _, _ => false
+  match walkFile Limits.default (mkFile [ct, pi, seg 2 .endOfPage 1 [], seg 3 .endOfFile 0 []] 1)
+  with
+  | .ok st => f := f + (← expect "code table parsed and stored (kept after the page ends)"
+      (isTable st 0 && st.store.size == 1 && st.retained == 0))
+  | .error e => f := f + (← expect s!"code table: {errorLine e}" false)
+  match walkFile Limits.default (mkFile [ct, cmt 1 true, cmt 2 false, seg 3 .endOfFile 0 []] 0),
+      walkFile Limits.default (mkFile [ct, cmt 1 true, seg 3 .endOfFile 0 []] 0) with
+  | .ok st, .ok st' => f := f + (← expect "code table released by a retention bit 0, kept by 1"
+      ((st.table? 0).isNone && isTable st' 0))
+  | _, _ => f := f + (← expect "code table retention: decode failed" false)
+  let ctNo := seg 0 .tables 0 tbl
+  match walkFile Limits.default (mkFile [ctNo, seg 1 .endOfFile 0 []] 0) with
+  | .ok st => f := f + (← expect "code table with retention bit 0: not stored" st.store.isEmpty)
+  | .error e => f := f + (← expect s!"code table not retained: {errorLine e}" false)
+  -- an intermediate generic region: stored with its retention bit, released at page end
+  let ig (keep : Bool) := seg 2 .intermediateGeneric 1 (genericData 16 8 0 0 .or patC false)
+    (retain := ret keep false)
+  let close := [seg 5 .endOfPage 1 [], seg 6 .endOfFile 0 []]
+  match walkFile Limits.default (mkFile ([pi, ig true] ++ close) 1) 2,
+      walkFile Limits.default (mkFile ([pi, ig false] ++ close) 1) 2 with
+  | .ok st, .ok st' =>
+    f := f + (← expect "intermediate region stored iff retained (16 bytes)"
+      ((match st.stored? 1 with
+       | some (.region ri b) => ri.width == 16 && hasPixels b 16 8 patC && st.retained == 16
+       | _ => false) && st'.store.isEmpty && st'.retained == 0))
+  | _, _ => f := f + (← expect "intermediate region store: decode failed" false)
+  match walkFile Limits.default (mkFile [pi, ig true, seg 3 .endOfPage 1 []] 1) with
+  | .ok st => f := f + (← expect "page results released at the end of the page"
+      (st.store.isEmpty && st.retained == 0 && st.pages.size == 1))
+  | .error e => f := f + (← expect s!"page release: {errorLine e}" false)
+  -- a referred region is consumed by its refinement
+  let r42 := seg 3 .immediateRefine 1 (refineData 16 8 0 0 .or 16 8 patC patA) (refs := [2])
+    (retain := ret false true)
+  match walkFile Limits.default (mkFile ([pi, ig true, r42] ++ close) 1) 3 with
+  | .ok st => f := f + (← expect "referred intermediate region consumed by the refinement"
+      (st.store.isEmpty && st.retained == 0))
+  | .error e => f := f + (← expect s!"consumed region: {errorLine e}" false)
+  -- retained memory: 16 stored bytes + the 16-byte page buffer
+  let file := mkFile [pi, ig true, seg 3 .endOfPage 1 [], seg 4 .endOfFile 0 []] 1
+  f := f + (← expect "maxRetainedBytes 31: 32 bytes → limitExceeded (page, a = 32, b = 31)"
+    (failsWith (decodeFile { maxRetainedBytes := 31 } file) (.limitExceeded .retainedBytes)
+      .page fun e => e.a == 32 && e.b == 31))
+  f := f + (← expect "maxRetainedBytes 32 accepted"
+    ((decodeFile { maxRetainedBytes := 32 } file).toBool))
+  -- hayro `memory_intermediate_regions`-like: unretained regions are not counted, unless
+  -- deadRefs keeps them
+  let fileNo := mkFile [pi, ig false, seg 3 .endOfPage 1 [], seg 4 .endOfFile 0 []] 1
+  f := f + (← expect "unretained intermediate region: not counted"
+    ((decodeFile { maxRetainedBytes := 31 } fileNo).toBool))
+  f := f + (← expect "unretained intermediate region with deadRefs: stored and counted"
+    (failsWith (decodeFile { maxRetainedBytes := 31 } fileNo { graph := { deadRefs := true } })
+      (.limitExceeded .retainedBytes) .page))
+  return f
+
 /-! ## 3. Corpus -/
 
-/-- Segment type codes this phase decodes (generic regions, page information, end of page,
-stripe and file, profiles, extension). -/
-def supportedTypes : List Nat := [38, 39, 48, 49, 50, 51, 52, 62]
+/-- Segment type codes decoded so far (generic regions, intermediate included; refinement
+regions; page information, end of page, stripe and file, profiles, code tables, extension;
+task 4.7). -/
+def supportedTypes : List Nat := [36, 38, 39, 40, 42, 43, 48, 49, 50, 51, 52, 53, 62]
 
-/-- Streams on which we and jbig2dec 0.20 knowingly disagree (3.9's findings), with the
+/-- jbig2dec 0.20 stops at an intermediate generic region (type 36, NYI). -/
+def nyi36 : String := "jbig2dec 0.20 does not implement the intermediate generic region (36)"
+
+/-- jbig2dec refines a page against the whole page (7.4.7.4). -/
+def pageRef : String :=
+  "jbig2dec refines against the whole page, DX = DY = 0, not the page area under the region"
+
+/-- The refinement streams of 4.7 whose image is that of another stream jbig2dec decodes. -/
+def refineDeviations : List (String × String × Option String) :=
+  [ ("composite_and_xnor_refine.jbig2", nyi36, some "composite_and_xnor.jbig2"),
+    ("composite_or_xor_replace_refine.jbig2", nyi36, some "composite_or_xor_replace.jbig2"),
+    ("memory_intermediate_regions.jbig2", nyi36 ++ "; regions never placed (blank page)",
+      none),
+    ("lenient_intermediate_page_refinement.jbig2",
+      "hayro lenient: type 40 without reference breaks 7.3.1 (refCount); 7.4 decides", none),
+    ("lenient_refinement_of_immediate_region.jbig2",
+      "hayro lenient: refinement of an immediate region breaks 7.3.1 (refType); 7.4 decides",
+      none),
+    ("refine_page_part.jbig2", pageRef, some "generic_template0.jbig2"),
+    ("bitmap-refine-page-subrect.jbig2", pageRef, some "bitmap.jbig2"),
+    ("bitmap-composite-and-xnor-refine.jbig2", nyi36, some "bitmap-composite-and-xnor.jbig2"),
+    ("bitmap-composite-or-xor-replace-refine.jbig2", nyi36,
+      some "bitmap-composite-or-xor-replace.jbig2") ] ++
+  ([ "refine_lossless", "refine_refined_region", "refine_template0",
+     "refine_template0_custom_at", "refine_template0_custom_at_tpgron",
+     "refine_template0_tpgron", "refine_template1", "refine_template1_tpgron",
+     "refine_trailing_7fff_stripped_many" ].map fun n =>
+    (n ++ ".jbig2", nyi36, some "generic_template0.jbig2")) ++
+  ([ "bitmap-refine-customat-tpgron", "bitmap-refine-customat", "bitmap-refine-lossless",
+     "bitmap-refine-refine", "bitmap-refine-template1-tpgron", "bitmap-refine-template1",
+     "bitmap-refine-tpgron", "bitmap-refine", "bitmap-trailing-7fff-stripped-harder-refine"
+   ].map fun n => (n ++ ".jbig2", nyi36, some "bitmap.jbig2"))
+
+/-- Streams on which we and jbig2dec 0.20 knowingly disagree (3.9's and 4.7's findings), with the
 reason, and optionally a stream of the same directory coding the same page that jbig2dec
 decodes: our page must then equal jbig2dec's page of that stream. -/
 def knownDeviations : List (String × String × Option String) :=
@@ -371,7 +581,7 @@ def knownDeviations : List (String × String × Option String) :=
     ("lenient_mmr_rows_missing.jbig2", "MMR data ends before the last row: truncated (3.7a); \
       jbig2dec leaves the rows white; 7.4 decides", none),
     ("lenient_reserved_region_flags.jbig2", "reserved region flag bits: malformed (1.4); \
-      7.4 decides", none) ]
+      7.4 decides", none) ] ++ refineDeviations
 
 /-- Runs `jbig2dec -t pbm -o tmp p`: `some (exit code, output bytes, stderr)`, `none` when
 it could not be run. -/
@@ -466,6 +676,8 @@ def run : IO Nat := do
   f := f + (← twoPages)
   f := f + (← stripedPage)
   f := f + (← gapChecks)
+  f := f + (← refineChecks)
+  f := f + (← storeChecks)
   f := f + (← runCorpus)
   return f
 
