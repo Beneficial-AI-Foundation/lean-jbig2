@@ -446,22 +446,25 @@ Plan.md §7 row 9, §9. Exit: **M9**: safe-pdf renders every JBIG2 image of its 
 | 9.3c | Check worker build and integration, update documentation and change records. | 9.3a, 9.3b | safe-pdf README.md, SRC/DOC/api.md, progress.md | wt | done (2026-12-16) |
 | 9.4 | safe-pdf side: a source-PDF gate from pinned JBIG2-bearing PDFs — every placement against the page reference at a fixed view and tolerance, reference versions recorded | 9.3, 0.8 | (safe-pdf) corpus and worker render comparisons | wt | split (into 9.4a, 9.4b, 9.4c) |
 | 9.4a | Independently enumerate pinned source PDF occurrences, page placements, masks, negative cases and any nonpainted objects, including host corpus. Verify SHA256 and page mapping. | 9.1, 0.8 | safe-pdf SRC/TEST/differential/jbig2/inventory.py and inventory.json | new | done (2026-12-16) |
-| 9.4b | Run actual worker on source PDFs with per-placement reference comparisons, validate tolerances and reject placeholders. Split first. | 9.3, 9.4a | safe-pdf JBIG2 differential gate | new | split (into 9.4b1, 9.4b2, 9.4b3) |
+| 9.4b | Run actual worker on source PDFs with per-placement reference comparisons, validate tolerances and reject placeholders. Split first. | 9.3, 9.4a | safe-pdf JBIG2 differential gate | new | done (2026-12-16) |
 | 9.4b1 | Implement worker source placement comparison gate with fixed views, negative and placeholder checks and strict metrics. | 9.3a, 9.3b, 9.4a | safe-pdf SRC/TEST/differential/jbig2/pages.py and test_pages.py | new | done (2026-12-16) |
 | 9.4b2 | Provide independent PDF.js page reference with diagnostics and versions for MuPDF failures. | 9.4a | safe-pdf SRC/TEST/differential/jbig2/pdfjs-page.mjs | new | done (2026-12-16) |
-| 9.4b3 | Run all confined worker placement comparisons and verify diagnostics. | 9.3, 9.4b1, 9.4b2 | safe-pdf JBIG2 differential report | new | split (into 9.4b3a, 9.4b3b, 9.4b3c, 9.4b3d, 9.4b3e) |
+| 9.4b3 | Run all confined worker placement comparisons and verify diagnostics. | 9.3, 9.4b1, 9.4b2 | safe-pdf JBIG2 differential report | new | done (2026-12-16) |
 | 9.4b3a | Diagnose blank issue17871 placements using original file, standalone decoder and adapter. Add focused regression and fix if adapter issue. | 9.4b1, 9.4b2 | safe-pdf Quarantine/JBIG2.lean, Tests/JBIG2.lean | wt | done (2026-12-16) |
 | 9.4b3b | Investigate downscale mismatches against MuPDF. Quantify sampling versus decoding and design bounded production fix with evidence. | 9.4b1, 9.4b2 | safe-pdf SRC/TEST/differential/jbig2/sampling.md | new | done (2026-12-16) |
 | 9.4b3c | Establish independent reference selection for unreliable MuPDF bitmap suite via pinned native BMP oracle and PDF.js. Confirm exact comparisons and test failures. | 9.4b1, 9.4b2 | safe-pdf SRC/TEST/differential/jbig2/pages.py, test_pages.py | wt | done (2026-12-16) |
 | 9.4b3d | Investigate encrypted original and design isolated explicit password support in corpus worker path preserving empty-password defaults. | 9.4b1 | safe-pdf worker validation | new | done (2026-12-16) |
-| 9.4b3e | Remediate all outstanding failures and run full source gate. | 9.4b3a, 9.4b3b, 9.4b3c, 9.4b3d | safe-pdf differential report | new | split (into 9.4b3e1, 9.4b3e2, 9.4b3e3) |
+| 9.4b3e | Remediate all outstanding failures and run full source gate. | 9.4b3a, 9.4b3b, 9.4b3c, 9.4b3d | safe-pdf differential report | new | done (2026-12-16) |
 | 9.4b3e1 | Implement overlap-weighted streaming JBIG2 downscaling for eligible images preserving sample polarity, caps and size proofs. | 9.4b3b | safe-pdf Core/Raster/Image.lean | wt | done (2026-12-16) |
 | 9.4b3e2 | Add independent tests of fractional image reduction through JBIG2 loader, including edge blocks and negative controls. | 9.4b3b | safe-pdf Tests/JBIG2Sampling.lean | new | done (2026-12-16) |
-| 9.4b3e3 | Exercise worker on entire corpus and fix remaining failures. | 9.4b3a, 9.4b3c, 9.4b3d, 9.4b3e1, 9.4b3e2 | safe-pdf differential report | new | split (into 9.4b3e3a, 9.4b3e3b, 9.4b3e3c, 9.4b3e3d) |
+| 9.4b3e3 | Exercise worker on entire corpus and fix remaining failures. | 9.4b3a, 9.4b3c, 9.4b3d, 9.4b3e1, 9.4b3e2 | safe-pdf differential report | new | done (2026-12-16) |
 | 9.4b3e3a | Support supplied printable user password on strict budgeted, nonrepairing Standard R4 path with proofs. Preserve existing behavior and limits. | 9.4b3d | safe-pdf Core/Crypt.lean, Core/Open.lean, Core/Parse.lean, Api.lean | wt | done (2026-12-16) |
 | 9.4b3e3b | Implement explicit authenticated strict-open worker request codec, dispatch and client invocation with existing frame cap and proofs. | 9.4b3d | safe-pdf Shell/Worker, related effect proofs and Jbig2WorkerPage.lean | wt | done (2026-12-16) |
 | 9.4b3e3c | Wire manifest-pinned fixture password through stdin to the client, test safe transport and negative cases and record historical baseline. | 9.4b3d | safe-pdf differential/jbig2/pages.py, test_pages.py, encrypted.md | wt | done (2026-12-16) |
-| 9.4b3e3d | Exercise authenticated open controls, worker protocol, original encrypted stencil, complete remaining renderer fixes and verify all 161 pages. | 9.4b3e3a, 9.4b3e3b, 9.4b3e3c | safe-pdf worker tests and differential report | new | todo |
+| 9.4b3e3d | Exercise authenticated open controls, worker protocol, original encrypted stencil, complete remaining renderer fixes and verify all 161 pages. | 9.4b3e3a, 9.4b3e3b, 9.4b3e3c | safe-pdf worker tests and differential report | new | done (2026-12-16) |
+| 9.4b3e3d1 | Generate and verify independent synthetic user-password AESV2 fixture and permanent positive and negative API tests, input limits, boundary lengths and controls. | 9.4b3e3a | safe-pdf Tests/Crypt.lean, adversarial/encrypted | wt | done (2026-12-16) |
+| 9.4b3e3d2 | Test authenticated worker wire and failure isolation against independent synthetic fixture. | 9.4b3e3b | safe-pdf Tests/Worker.lean | wt | done (2026-12-16) |
+| 9.4b3e3d3 | Publish reproducible full 161-page comparison report and independently verify coverage, exclusions, versions, results and tolerance against inventory. | 9.4b3e3c | safe-pdf differential/jbig2/report.json and verify_report.py | new | done (2026-12-16) |
 | 9.4c | Reconcile results for every placement, reproduce and document on both sides. | 9.4b | safe-pdf SRC/DOC/jbig2-pages.md and consumer ledger | wt | todo |
 | 9.5 | M9 check: consumer tests and worker comparisons run, every JBIG2 occurrence checked, the result recorded in both ledgers. Stop after M9 with green CI and both PRs ready for review. Do not start Phase 10. | 9.4 | — | solo | todo |
 Exit criterion checked: [ ]
@@ -781,6 +784,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 105: User authentication is opt-in for Standard V4 R4 AESV2 only. Ordinary clients still use the empty password. The original encrypted source passed at 0.01734% different pixels.
 
+* Wave 106: At safe-pdf 36592e5, report SHA-256 045a917877e40774e799839e41a8de913962da404eafe2c6d6e634deccfc8cf5. Node warning process IDs normalized. Text-view checks refusals explicitly for all three new encrypted fixtures.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -938,3 +943,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 103 (phase 9, PR #10): 9.4b3a 9.4b3b 9.4b3c done. 56 safe-pdf suites, ten gate tests, 37 decoder suites, both hygiene gates and corpus passed. Worker matched both issue17871 pages and 96 bitmap cases in focused tests. Commit "wave 103: recover both expired references and identify sampling errors".
 * 2026-12-16 — wave 104 (phase 9, PR #10): 9.4b3d 9.4b3e1 9.4b3e2 done. Worker 156 within, 5 rejected, one open failure. 57 consumer suites, 37 decoder suites, hygiene and corpus passed. Commit "wave 104: verify 42 corrected downscales and document encrypted input".
 * 2026-12-16 — wave 105 (phase 9, PR #10): 9.4b3e3a 9.4b3e3b 9.4b3e3c done. All 157 placements and five negatives passed at 72 dpi, with 129 MuPDF and 27 PDF.js reference pages. 57 safe-pdf suites, 13 gate tests, 37 library suites, both hygiene gates and corpus passed. Commit "wave 105: verify original encrypted source through strict authenticated open".
+* 2026-12-16 — wave 106 (phase 9, PR #10): 9.4b3e3d1 9.4b3e3d2 9.4b3e3d3 done. Two matching worker runs. 57 consumer suites, 13 gate tests, 18 regenerated encryption fixtures, 37 decoder suites, both hygiene gates and corpus passed. Commit "wave 106: publish byte-reproducible worker report and authentication controls".
