@@ -6,6 +6,7 @@ import JBIG2.Region
 import JBIG2.PageInfo
 import JBIG2.File
 import JBIG2.SegmentData
+import JBIG2.Structure
 import JBIG2.MQ
 
 /-!

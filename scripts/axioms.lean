@@ -280,3 +280,82 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.MQRoundTrip.decodeAll_append_marker
 #print axioms JBIG2.Spec.MQRoundTrip.roundTripT88
 #print axioms JBIG2.Spec.MQRoundTrip.roundTripFresh
+
+-- wave 8: JBIG2Spec/IntCode.lean
+#print axioms JBIG2.Spec.IntCode.Proc.run_leaves
+#print axioms JBIG2.Spec.IntCode.Proc.leaves_bind
+#print axioms JBIG2.Spec.IntCode.Proc.leaves_mono
+#print axioms JBIG2.Spec.IntCode.Proc.asks_bind
+#print axioms JBIG2.Spec.IntCode.Proc.asks_mono
+#print axioms JBIG2.Spec.IntCode.Proc.leaves_all
+#print axioms JBIG2.Spec.IntCode.decodeMany_append
+#print axioms JBIG2.Spec.IntCode.run_mqStep_of_follow
+#print axioms JBIG2.Spec.IntCode.iaxProc_leaves
+#print axioms JBIG2.Spec.IntCode.decodeIAx_bound
+#print axioms JBIG2.Spec.IntCode.iaidProc_leaves
+#print axioms JBIG2.Spec.IntCode.decodeIAID_lt
+#print axioms JBIG2.Spec.IntCode.iaxProc_asks
+#print axioms JBIG2.Spec.IntCode.iaidProc_asks
+
+-- wave 8: JBIG2Spec/SegmentRoundTrip.lean
+#print axioms JBIG2.Spec.SegmentRoundTrip.bitsLSB_bitsByte
+#print axioms JBIG2.Spec.SegmentRoundTrip.bitsByte_lt
+#print axioms JBIG2.Spec.SegmentRoundTrip.take5_bitsLSB
+#print axioms JBIG2.Spec.SegmentRoundTrip.take5_bitsLSB_bitsByte
+#print axioms JBIG2.Spec.SegmentRoundTrip.rd_readRetention
+#print axioms JBIG2.Spec.SegmentRoundTrip.rd_readRefNum
+#print axioms JBIG2.Spec.SegmentRoundTrip.rd_readRefs
+#print axioms JBIG2.Spec.SegmentRoundTrip.rd_readPage
+#print axioms JBIG2.Spec.SegmentRoundTrip.rd_readCount
+#print axioms JBIG2.Spec.SegmentRoundTrip.flags_decode
+#print axioms JBIG2.Spec.SegmentRoundTrip.parseHeader_rd
+#print axioms JBIG2.Spec.SegmentRoundTrip.parseHeader_serialise
+#print axioms JBIG2.Spec.SegmentRoundTrip.fileId_be32
+#print axioms JBIG2.Spec.SegmentRoundTrip.parseFileHeader_rd
+#print axioms JBIG2.Spec.SegmentRoundTrip.decodePageFlags_encode
+#print axioms JBIG2.Spec.SegmentRoundTrip.rd_expectEnd
+#print axioms JBIG2.Spec.SegmentRoundTrip.parsePageInfo_rd
+#print axioms JBIG2.Spec.SegmentRoundTrip.parseEndOfStripe_rd
+#print axioms JBIG2.Spec.SegmentRoundTrip.parseEndOfPage_rd
+#print axioms JBIG2.Spec.SegmentRoundTrip.parseEndOfFile_rd
+#print axioms JBIG2.Spec.SegmentRoundTrip.parseFileHeader_serialise
+#print axioms JBIG2.Spec.SegmentRoundTrip.parsePageInfo_serialise
+#print axioms JBIG2.Spec.SegmentRoundTrip.parseEndOfStripe_serialise
+
+-- wave 8: JBIG2Spec/SegmentDataRoundTrip.lean
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.rd_byte
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.rd_regionInfo
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.rd_readATs
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.rd_readATs'
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.rd_readTextHuff
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.parseRegionInfo_ser
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.rd_symbolDictHeader
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.parseSymbolDictHeader_ser
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.rd_textRegionHeader
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.parseTextRegionHeader_ser
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.rd_patternDictHeader
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.parsePatternDictHeader_ser
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.rd_halftoneHeader
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.parseHalftoneHeader_ser
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.rd_genericRegionHeader
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.parseGenericRegionHeader_ser
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.rd_refineRegionHeader
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.parseRefineRegionHeader_ser
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.rd_codeTableHeader
+#print axioms JBIG2.Spec.SegmentDataRoundTrip.parseCodeTableHeader_ser
+
+-- wave 8: JBIG2/Structure.lean
+#print axioms JBIG2.Structure.ref_lt
+#print axioms JBIG2.Structure.ref_lt_size
+#print axioms JBIG2.Structure.ref_allowed
+#print axioms JBIG2.Structure.pageInfo_le
+#print axioms JBIG2.Structure.pageInfo_type
+#print axioms JBIG2.Structure.mem_refsFin
+#print axioms JBIG2.Structure.refsFin_val
+#print axioms JBIG2.valid_push
+#print axioms JBIG2.valid_empty
+#print axioms JBIG2.loop_segs
+#print axioms JBIG2.validateV_segs
+#print axioms JBIG2.validate_ok_iff
+#print axioms JBIG2.validate_segs
+#print axioms JBIG2.validate_error_stage

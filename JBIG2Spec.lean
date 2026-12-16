@@ -2,6 +2,9 @@ import JBIG2Spec.MQ
 import JBIG2Spec.MQTable
 import JBIG2Spec.MQEquiv
 import JBIG2Spec.MQRoundTrip
+import JBIG2Spec.IntCode
+import JBIG2Spec.SegmentRoundTrip
+import JBIG2Spec.SegmentDataRoundTrip
 
 /-!
 # JBIG2Spec — executable specifications and theorems (umbrella module)
