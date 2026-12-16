@@ -28,6 +28,13 @@ segment's data through `Input.dataReader`, so it works for both buffers of the e
 organisation. The consumer API (`Page` accessors, the PDF sample convention) is
 `JBIG2/Image.lean`; `docs/api.md` documents it.
 
+## Replacing stages (Plan.md §5.1, C11)
+
+`decodeFileWith` and `decodeEmbeddedWith` take the organisation's parser and a common
+`Control.Stages` record. The control flow, resource checks, retention and page selection
+are shared. The entry points below supply the production parser and `Control.fast`.
+Both explicit page ends and the final flush use the same page operations.
+
 ## Options (`DecodeOptions`)
 
 The defaults (`{}`, `DecodeOptions.strict`) are the strict decoder (with `graph.eofPage`
@@ -389,11 +396,57 @@ def put (L : Limits) (st : State) (i p : Nat) (s : Stored) (keep : Bool) (offset
 
 end State
 
+/-- Stages common to all three organisations (T.88 Annex D). Segment decoders include
+their data header parsers. The caller supplies the organisation-specific parser separately. -/
+structure Stages where
+  validate : Limits → ParsedFile → Options → Except Error Structure
+  dataReader : Input → Segment → Except Error Reader
+  parsePageInfo : Limits → Reader → Except Error (PageInfo × Reader)
+  parseEndOfStripe : Reader → Except Error (EndOfStripe × Reader)
+  parseEndOfPage : Reader → Except Error (Unit × Reader)
+  parseEndOfFile : Reader → Except Error (Unit × Reader)
+  parseProfiles : Reader → Except Error (Profiles × Reader)
+  parseExtension : Reader → Except Error (Extension × Reader)
+  parseCodeTable : Limits → Reader → Except Error (Spec.Huffman.Table × Huffman.FastTable × Reader)
+  generic : Limits → Reader → Bool → Except Error (RegionInfo × Bitmap)
+  refinement : Limits → Reader → RefineReference → Bool → Except Error (RegionInfo × Bitmap)
+  symbolDict : Limits → Reader → List Referred → Except Error SymbolDictionary
+  text : Limits → Reader → List Referred → Except Error (RegionInfo × Bitmap)
+  patternDict : Limits → Reader → Except Error PatternDictionary
+  halftone : Limits → Reader → PatternDictionary → Except Error (RegionInfo × Bitmap)
+  newPage : Limits → PageInfo → Nat → Except Error PageState
+  placeRegion : PageState → RegionInfo → Bitmap → Nat → Bool → Except Error PageState
+  endOfStripe : PageState → Nat → Nat → Except Error PageState
+  finish : PageState → Nat → Except Error Bitmap
+
+/-- The production stages for the T.88 control procedure. -/
+def fast : Stages where
+  validate := @JBIG2.validate
+  dataReader := Input.dataReader
+  parsePageInfo := JBIG2.parsePageInfo
+  parseEndOfStripe := JBIG2.parseEndOfStripe
+  parseEndOfPage := JBIG2.parseEndOfPage
+  parseEndOfFile := JBIG2.parseEndOfFile
+  parseProfiles := JBIG2.parseProfiles
+  parseExtension := JBIG2.parseExtension
+  parseCodeTable := Huffman.parseCodeTable
+  generic := decodeGenericSegment
+  refinement := @decodeRefineSegment
+  symbolDict := decodeSymbolSegment
+  text := decodeTextSegment
+  patternDict := decodePatternDictSegment
+  halftone := decodeHalftoneSegment
+  newPage := @PageState.new
+  placeRegion := @PageState.placeRegion
+  endOfStripe := @PageState.endOfStripe
+  finish := @PageState.finish
+
 /-- Finishes the open page `op` (`PageState.finish`, errors at `offset`), checks the
 decoded-bytes total, emits it and releases its stored results. The page must already be
 closed (`State.close`). -/
-def emitPage (L : Limits) (st : State) (op : OpenPage) (offset : Nat) : Except Error State := do
-  let b ← op.state.finish offset
+def emitPage (L : Limits) (st : State) (op : OpenPage) (offset : Nat)
+    (stages : Stages := fast) : Except Error State := do
+  let b ← stages.finish op.state offset
   let total := st.decoded + packedBytes b.width b.height
   L.check .decodedBytes total .page offset
   let page : Page :=
@@ -404,16 +457,18 @@ def emitPage (L : Limits) (st : State) (op : OpenPage) (offset : Nat) : Except E
 
 /-- Finishes and emits the open page with number `p` (end of page, 7.4.9); no-op when none
 is open. -/
-def endPage (L : Limits) (st : State) (p : Nat) (offset : Nat) : Except Error State :=
+def endPage (L : Limits) (st : State) (p : Nat) (offset : Nat)
+    (stages : Stages := fast) : Except Error State :=
   match st.close p with
-  | some (op, st) => emitPage L st op offset
+  | some (op, st) => emitPage L st op offset stages
   | none => .ok st
 
 /-- Finishes and emits every open page, in the order of their page information segments
 (the end of the input; errors at `offset`). -/
-def emitAll (L : Limits) (st : State) (offset : Nat) : Except Error State :=
+def emitAll (L : Limits) (st : State) (offset : Nat)
+    (stages : Stages := fast) : Except Error State :=
   let ops := st.opened.toArray.map (·.2) |>.qsort (fun a b => a.index < b.index)
-  ops.foldlM (fun st op => emitPage L st op offset) { st with opened := ∅, buffered := 0 }
+  ops.foldlM (fun st op => emitPage L st op offset stages) { st with opened := ∅, buffered := 0 }
 
 /-- The page number of a node (0 for a global node; `validate` gives every region, end of
 stripe and end of page segment a page). -/
@@ -496,32 +551,32 @@ inductive Next where
 
 /-- One step of the control procedure (module doc): applies node `n`, at index `i`, to the
 state. -/
-def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat) (n : Node) :
-    Except Error Next := do
-  let r ← inp.dataReader n.seg
+def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat) (n : Node)
+    (stages : Stages := fast) : Except Error Next := do
+  let r ← stages.dataReader inp n.seg
   let off := n.seg.dataStart
   let L := L.forSegment n.seg.dataLen
   match n.type with
   | .pageInfo =>
-    let (pi, _) ← parsePageInfo L (r.withStage .page)
+    let (pi, _) ← stages.parsePageInfo L (r.withStage .page)
     if pi.height ≠ unknownPageHeight then
       L.check .decodedBytes (st.decoded + st.buffered + packedBytes pi.width pi.height)
         .page off
-    let ps ← PageState.new L pi off
+    let ps ← stages.newPage L pi off
     pure (.cont (st.openNew (pageOf n) i ps))
   | .immediateGeneric | .immediateLosslessGeneric =>
     let ps ← openPage st n
-    let (ri, b) ← decodeGenericSegment L r n.seg.header.dataLength.isNone
-    let ps ← ps.placeRegion ri b off opt.lenientOp
+    let (ri, b) ← stages.generic L r n.seg.header.dataLength.isNone
+    let ps ← stages.placeRegion ps ri b off opt.lenientOp
     pure (.cont (← updatePage L st n ps off))
   | .intermediateGeneric =>
     let _ ← openPage st n
-    let (ri, b) ← decodeGenericSegment L r n.seg.header.dataLength.isNone
+    let (ri, b) ← stages.generic L r n.seg.header.dataLength.isNone
     pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
   | .intermediateRefine | .immediateRefine | .immediateLosslessRefine =>
     let ps ← openPage st n
     let ref ← refineReference st n ps.bitmap
-    let (ri, b) ← decodeRefineSegment L r ref opt.lenientRefine
+    let (ri, b) ← stages.refinement L r ref opt.lenientRefine
     -- the referred intermediate region is consumed (7.3.1: referred to only once)
     let st := match n.refs with
       | j :: _ => st.release j
@@ -529,53 +584,53 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
     if n.type == .intermediateRefine then
       pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
     else
-      let ps ← ps.placeRegion ri b off (opt.lenientOp || n.refs.isEmpty)
+      let ps ← stages.placeRegion ps ri b off (opt.lenientOp || n.refs.isEmpty)
       pure (.cont (← updatePage L st n ps off))
   | .symbolDict =>
     let refs ← referredInputs st n
-    let d ← decodeSymbolSegment L r refs
+    let d ← stages.symbolDict L r refs
     pure (.cont (← st.put L i (pageOf n) (.dict d) (keeps opt n) off))
   | .intermediateText | .immediateText | .immediateLosslessText =>
     let ps ← openPage st n
     let refs ← referredInputs st n
-    let (ri, b) ← decodeTextSegment L r refs
+    let (ri, b) ← stages.text L r refs
     if n.type == .intermediateText then
       pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
     else
-      let ps ← ps.placeRegion ri b off opt.lenientOp
+      let ps ← stages.placeRegion ps ri b off opt.lenientOp
       pure (.cont (← updatePage L st n ps off))
   | .patternDict =>
-    let d ← decodePatternDictSegment L r
+    let d ← stages.patternDict L r
     pure (.cont (← st.put L i (pageOf n) (.patterns d) (keeps opt n) off))
   | .intermediateHalftone | .immediateHalftone | .immediateLosslessHalftone =>
     let ps ← openPage st n
     let pd ← referredPatterns st n
-    let (ri, b) ← decodeHalftoneSegment L r pd
+    let (ri, b) ← stages.halftone L r pd
     if n.type == .intermediateHalftone then
       pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
     else
-      let ps ← ps.placeRegion ri b off opt.lenientOp
+      let ps ← stages.placeRegion ps ri b off opt.lenientOp
       pure (.cont (← updatePage L st n ps off))
   | .tables =>
-    let (t, ft, _) ← Huffman.parseCodeTable L r
+    let (t, ft, _) ← stages.parseCodeTable L r
     pure (.cont (← st.put L i (pageOf n) (.table t ft) (keeps opt n) off))
   | .endOfStripe =>
     let ps ← openPage st n
-    let (e, _) ← parseEndOfStripe (r.withStage .page)
-    let ps ← ps.endOfStripe e.endRow off
+    let (e, _) ← stages.parseEndOfStripe (r.withStage .page)
+    let ps ← stages.endOfStripe ps e.endRow off
     pure (.cont (← updatePage L st n ps off))
   | .endOfPage =>
     let _ ← openPage st n
-    let _ ← parseEndOfPage (r.withStage .page)
-    pure (.cont (← endPage L st (pageOf n) off))
+    let _ ← stages.parseEndOfPage (r.withStage .page)
+    pure (.cont (← endPage L st (pageOf n) off stages))
   | .endOfFile =>
-    let _ ← parseEndOfFile r
+    let _ ← stages.parseEndOfFile r
     pure (.stop st)
   | .profiles =>
-    let _ ← parseProfiles r
+    let _ ← stages.parseProfiles r
     pure (.cont st)
   | .extension =>
-    let _ ← parseExtension r
+    let _ ← stages.parseExtension r
     pure (.cont st)
   | t => throw (Error.unsupported .segment n.seg.headerStart t.toCode n.number)
 
@@ -583,16 +638,21 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
 recursion on the list). After each node its referred segments are released as their
 retention bits say (`releaseReferred`). A node of a page that `opt.pages` does not select
 is skipped (not decoded), but its retention bits still release what it refers to. -/
-def walk (L : Limits) (opt : DecodeOptions) (inp : Input) : List Node → Nat → State →
+def walkWith (stages : Stages) (L : Limits) (opt : DecodeOptions) (inp : Input) : List Node → Nat → State →
     Except Error State
   | [], _, st => .ok st
   | n :: rest, i, st =>
     if opt.pages.decodes (pageOf n) then
-      match step L opt inp st i n with
+      match step L opt inp st i n stages with
       | .error e => .error e
       | .ok (.stop st') => .ok st'
-      | .ok (.cont st') => walk L opt inp rest (i + 1) (releaseReferred opt st' n)
-    else walk L opt inp rest (i + 1) (releaseReferred opt st n)
+      | .ok (.cont st') => walkWith stages L opt inp rest (i + 1) (releaseReferred opt st' n)
+    else walkWith stages L opt inp rest (i + 1) (releaseReferred opt st n)
+
+/-- The production pass over the nodes in stream order. -/
+def walk (L : Limits) (opt : DecodeOptions) (inp : Input) : List Node → Nat → State →
+    Except Error State :=
+  walkWith fast L opt inp
 
 end Control
 
@@ -611,10 +671,10 @@ def orderPages (nums : List Nat) (ps : Array Page) : Array Page :=
 the buffers `inp` (module doc): walks the nodes in stream order, finishes the pages still
 open at the end, and returns the pages in the order of their page information segments
 (module doc, "Several open pages"). Reused by the embedded entry point (task 7.1). -/
-def decodeStructure (L : Limits) (opt : DecodeOptions) (inp : Input) (s : Structure) :
-    Except Error (Array Page) := do
-  let st ← Control.walk L opt inp s.nodes.toList 0 {}
-  let st ← Control.emitAll L st 0
+def decodeStructure (L : Limits) (opt : DecodeOptions) (inp : Input) (s : Structure)
+    (stages : Control.Stages := Control.fast) : Except Error (Array Page) := do
+  let st ← Control.walkWith stages L opt inp s.nodes.toList 0 {}
+  let st ← Control.emitAll L st 0 stages
   pure (orderPages (pageNumbers s) st.pages)
 
 /-- Checks a page selection against the pages of a structure: `.only n` for a page `n` that
@@ -623,17 +683,23 @@ def checkSelection (s : Structure) : PageSelection → Except Error Unit
   | .all => .ok ()
   | .only n => if (pageNumbers s).contains n then .ok () else .error (Error.malformed .decode 0 n 3)
 
+/-- The file pipeline with replaceable parser and common stages (Plan.md §5.1). -/
+def decodeFileWith (parse : Limits → ByteArray → Except Error ParsedFile) (stages : Control.Stages)
+    (L : Limits) (bytes : ByteArray) (opt : DecodeOptions := {}) :
+    Except Error (Array Page) := do
+  let pf ← parse L bytes
+  let s ← stages.validate L pf opt.graph
+  checkSelection s opt.pages
+  decodeStructure L opt { main := bytes } s stages
+
 /-- Decodes a JBIG2 file (sequential or random-access organisation, T.88 Annex D.1, D.2):
 `parseFile`, `validate`, then the control procedure `decodeStructure` (module doc). Returns
 the pages in the order of their page information segments — all of them, or with `opt.pages = .only n` exactly page `n`
 (missing: `malformed`, stage `decode`, `a = n`, `b = 3`). The colour palette segment (54)
 is `unsupported` (module doc). -/
 def decodeFile (L : Limits) (bytes : ByteArray) (opt : DecodeOptions := {}) :
-    Except Error (Array Page) := do
-  let pf ← parseFile L bytes
-  let s ← validate L pf opt.graph
-  checkSelection s opt.pages
-  decodeStructure L opt { main := bytes } s
+    Except Error (Array Page) :=
+  decodeFileWith parseFile Control.fast L bytes opt
 
 /-- The page an embedded stream decodes to (module doc, "The embedded organisation"):
 the selected page if `opt.pages = .only n` (missing: `b = 3`); else its only page; no page
@@ -648,6 +714,19 @@ def embeddedPage (opt : DecodeOptions) (s : Structure) : Except Error Nat :=
   | .all, n :: _ =>
     if opt.firstPage then .ok n else .error (Error.malformed .decode 0 nums.length 2)
 
+/-- The embedded pipeline with replaceable parser and common stages (Plan.md §5.1). -/
+def decodeEmbeddedWith (parse : Limits → Input → Except Error ParsedFile) (stages : Control.Stages)
+    (L : Limits) (globals : Option ByteArray) (data : ByteArray)
+    (opt : DecodeOptions := {}) : Except Error Page := do
+  let inp : Input := { main := data, globals := globals.getD ByteArray.empty }
+  let pf ← parse L inp
+  let s ← stages.validate L pf opt.graph
+  let n ← embeddedPage opt s
+  let pages ← decodeStructure L { opt with pages := .only n } inp s stages
+  match pages.toList with
+  | p :: _ => pure p
+  | [] => throw (Error.malformed .decode 0 0 1)
+
 /-- Decodes an embedded JBIG2 stream as PDF stores it (T.88 Annex D.3; ISO 32000-1 §7.4.7;
 module doc, "The embedded organisation"): `globals` is the `/JBIG2Globals` stream (`none`
 when the image dictionary has none; it may be shared by several images), `data` the image
@@ -655,14 +734,7 @@ stream after the filters in front of `/JBIG2Decode`. `parseEmbedded` (globals fi
 `validate`, then `decodeStructure` restricted to the stream's one page (`embeddedPage`).
 Errors carry offsets into the buffer of the segment that failed (globals or `data`). -/
 def decodeEmbedded (L : Limits) (globals : Option ByteArray) (data : ByteArray)
-    (opt : DecodeOptions := {}) : Except Error Page := do
-  let inp : Input := { main := data, globals := globals.getD ByteArray.empty }
-  let pf ← parseEmbedded L inp
-  let s ← validate L pf opt.graph
-  let n ← embeddedPage opt s
-  let pages ← decodeStructure L { opt with pages := .only n } inp s
-  match pages.toList with
-  | p :: _ => pure p
-  | [] => throw (Error.malformed .decode 0 0 1)
+    (opt : DecodeOptions := {}) : Except Error Page :=
+  decodeEmbeddedWith parseEmbedded Control.fast L globals data opt
 
 end JBIG2
