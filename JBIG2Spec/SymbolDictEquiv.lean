@@ -54,6 +54,7 @@ the model of `JBIG2.Spec.TextEquiv` (task 5.7).
 namespace JBIG2.Spec.SymbolDictEquiv
 
 open JBIG2.MQ (Dec)
+open JBIG2.Spec.SymbolDict (exportRunLimit)
 open JBIG2.Spec.IntCodeEquiv (IntCxs IntCall specCall fastCall LayoutRel Regs call_layout
   layoutRel_init)
 open JBIG2.Spec.MQEquiv (Rel CxRel Sim)
@@ -765,7 +766,7 @@ theorem decode_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
       false_implies]
   · rintro ⟨added, hadd, hbad⟩
     simp only [List.nil_append] at hadd
-    generalize Spec.SymbolDict.exportLoop ss p.total (2 * p.total + 2) 0 false [] b1 = E
+    generalize Spec.SymbolDict.exportLoop ss p.total (exportRunLimit p.total) 0 false [] b1 = E
     rcases E with _ | ⟨flags, b2⟩
     · trivial
     · simp only
@@ -782,10 +783,10 @@ theorem decode_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
         rw [this, hadd]
         exact hbad
   · rintro ⟨hst, h1⟩
-    have h2 := exportLoop_sim hs p.total (2 * p.total + 2) 0 false #[] [] rfl rfl h1
+    have h2 := exportLoop_sim hs p.total (exportRunLimit p.total) 0 false #[] [] rfl rfl h1
     revert h2
-    generalize JBIG2.SymbolDict.exportLoop fs p.total (2 * p.total + 2) 0 false #[] a1 = A
-    generalize Spec.SymbolDict.exportLoop ss p.total (2 * p.total + 2) 0 false [] b1 = B
+    generalize JBIG2.SymbolDict.exportLoop fs p.total (exportRunLimit p.total) 0 false #[] a1 = A
+    generalize Spec.SymbolDict.exportLoop ss p.total (exportRunLimit p.total) 0 false [] b1 = B
     rcases A with e | ⟨idx, a2⟩ <;> rcases B with _ | ⟨flags, b2⟩ <;> simp only [eRel_ok_some,
       eRel_error_none, eRel_ok_none, eRel_error_some, imp_self, false_implies, bRel_error_none]
     rintro ⟨hidx, h2⟩

@@ -56,7 +56,7 @@ dictionaries whose symbols are all one-instance refinements (REFAGGNINST = 1).
 
 namespace JBIG2.Spec.SymbolDictRoundTrip
 
-open JBIG2.Spec.SymbolDict (Params Source Loop)
+open JBIG2.Spec.SymbolDict (Params Source Loop exportRunLimit)
 open JBIG2.Encode.SymbolDict
 open JBIG2.IntDecode (IAxKind iaidOffset intContextsSize)
 open JBIG2.Spec.IntCodeEquiv (IntCxs)
@@ -306,18 +306,19 @@ theorem decode_items {src : Source σ} {R : σ → List Item → Prop} (hS : Ser
     (by have := classes_length_le _ _ _ hok; simp only [newSymbols] at hn; omega)
     (by simpa [newSymbols] using hn) (by simpa using hok) (by simpa using hR)
   simp only [List.nil_append] at h1 h2
-  have hex : ∃ s2, SymbolDict.exportLoop src p.total (2 * p.total + 2) 0 false [] s1 =
+  have hex : ∃ s2, SymbolDict.exportLoop src p.total (exportRunLimit p.total) 0 false [] s1 =
       some (plan.exportFlags, s2) ∧ R s2 rest := by
     cases hfl : plan.exportFlags with
     | nil =>
       rw [hfl] at hf hR
       refine ⟨s1, ?_, by simpa [exportRuns] using hR⟩
       unfold SymbolDict.exportLoop
-      simp [← hf]
+      simp [← hf, exportRunLimit]
     | cons g gs =>
       rw [hfl] at hf hR
       obtain ⟨s2, e, hR⟩ := exportLoop_items hS p.total (g :: gs) false 0 0 []
-        (2 * p.total + 2) s1 rest (by simp [← hf]) (by simp [← hf]) (by simp [← hf]; omega)
+        (exportRunLimit p.total) s1 rest (by simp [← hf]) (by simp [← hf])
+        (by simp [← hf, exportRunLimit]; omega)
         (by simpa [exportRuns, runItems] using hR)
       exact ⟨s2, by simpa using e, hR⟩
   obtain ⟨s2, e2, hR⟩ := hex

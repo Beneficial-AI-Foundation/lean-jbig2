@@ -92,7 +92,7 @@ def decode (limits : Option Limits) (sp : Params) (src : Source τ) (s : τ) :
   match heightLoop limits sp src (2 * sp.numNewSyms + 1) sp.numNewSyms 0 ⟨[], [], 0⟩ s with
   | none => none
   | some (st, s) =>
-    match exportLoop src sp.total (2 * sp.total + 2) 0 false [] s with
+    match exportLoop src sp.total (exportRunLimit sp.total) 0 false [] s with
     | none => none
     | some (flags, s) => (finish sp st flags).map (·, s)
 
@@ -300,7 +300,7 @@ theorem decode_sim (hs : Symbol.SourceSim p fs ss R)
   rcases step hh with ⟨e, x, y⟩ | ⟨⟨st, a₁⟩, ⟨sst, b₁⟩, x, y, hst, h₁⟩
   · rw [x, y]; trivial
   simp only [x, y]
-  have he := exportLoop_sim hs.toSourceSim p.total (2 * p.total + 2) 0 false #[] [] rfl rfl h₁
+  have he := exportLoop_sim hs.toSourceSim p.total (exportRunLimit p.total) 0 false #[] [] rfl rfl h₁
   rcases step he with ⟨e, x, y⟩ | ⟨⟨idx, a₂⟩, ⟨flags, b₂⟩, x, y, hidx, h₂⟩
   · rw [x, y]; trivial
   simp only [x, y]
