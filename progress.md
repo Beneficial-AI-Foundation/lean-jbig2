@@ -347,10 +347,10 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.6s3c5a | Prove pageNumbers has no duplicates after actual validate success so output ordering preserves decoded byte budget. | 8.6s3b7 | JBIG2Spec/Resources/Unique.lean | new | done (2026-12-16) |
 | 8.6s3c5b | Meter pageNumbers and orderPages, preserve emitted bounds and total output bytes given unique page numbers. | 8.6s3c3c | JBIG2Spec/Resources/Order.lean | new | done (2026-12-16) |
 | 8.6s3c5c | Compose walkWith step and release meters including live check, first error, stop and skip, state and budgets. | 8.6s3c4, 8.6live | JBIG2Spec/Resources/Walk.lean | new | done (2026-12-16) |
-| 8.6s3c5d | Compose decodeStructure, both public entry points and S3 end to end. Split first. | 8.6s3c5a, 8.6s3c5b, 8.6s3c5c | JBIG2Spec/Resources.lean | new | split (into 8.6s3c5d1, 8.6s3c5d2, 8.6s3c5d3) |
+| 8.6s3c5d | Compose decodeStructure, both public entry points and S3 end to end. Split first. | 8.6s3c5a, 8.6s3c5b, 8.6s3c5c | JBIG2Spec/Resources.lean | new | done (2026-12-16) |
 | 8.6s3c5d1 | Compose parsed and validated graph prefix and checkSelection or embeddedPage including failures as StageBound with GraphFits, page number uniqueness and explicit input costs. | 8.6s3c5a, 8.6s3c5b | JBIG2Spec/Resources/Prefix.lean | new | done (2026-12-16) |
 | 8.6s3c5d2 | Meter decodeStructure composing walk, emission and order. | 8.6s3c5b, 8.6s3c5c | JBIG2Spec/Resources/Structure.lean | new | done (2026-12-16) |
-| 8.6s3c5d3 | Compose S3 explicit work and allocation with live and output bounds for both public APIs and any options, including failure paths. | 8.6s3c5d1, 8.6s3c5d2 | JBIG2Spec/Resources.lean | new | todo |
+| 8.6s3c5d3 | Compose S3 explicit work and allocation with live and output bounds for both public APIs and any options, including failure paths. | 8.6s3c5d1, 8.6s3c5d2 | JBIG2Spec/Resources.lean | new | done (2026-12-16) |
 | 8.6s3c5e | Document resource claims, explicit formulas, limits, stages, error accounting and assumptions. | 8.6s3c5d | docs/resources.md | new | todo |
 | 8.6k | Annex K acquisition for audit: integrate verified 2018 ITU ZIP and nested conformance archive including 26 member hashes into the automated corpus fetch and check. Extend manifest, script, CI comments and corpus docs, keep attachments out of Git. Preserve previous 702 files and all checks. Do not execute any downloaded software. | 8.0 | corpus/manifest.json, scripts/fetch-corpus.py, docs/corpus.md, .github/workflows/ci.yml | wt | done (2026-12-16) |
 | 8.6k1 | Compare all ten Annex K streams against their twelve reconstructed BMPs per Table K.1 in a new suite with strict decoding, verifying page counts, dimensions and every visible pixel. Record any mismatch for a separate fix, do not bless incorrect output. | 8.6k | Tests/AnnexK.lean | new | done (2026-12-16) |
@@ -726,6 +726,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 92: T.88 review complete at dbf52eb (decoder unchanged since full run 6667854). The project uses 1 for black per 5.6 Note 1. PrefixOK.live and mStructure_bound cover actual storage and ordered output under prefix evidence.
 
+* Wave 93: s3_decodeFile and s3_decodeEmbedded prove StageBound and WalkSafety with arbitrary inputs, limits and options. Logical operations, packed and context bytes and cells exclude runtime object layout and native stack.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -863,3 +865,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 90 (phase 8, PR #9): 8.6afinal1 8.6s3c4c5 8.6s3c5d1 done. 37 suites, 2003 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 90: reconcile T.88 clauses and compose control dispatch and pipeline prefixes".
 * 2026-12-16 — wave 91 (phase 8, PR #9): 8.6afinal2 8.6s3c5c done. 37 suites default and full, 2015 theorem checks, closure, Annex H and K scripts and 730 corpus files passed. None returned. Commit "wave 91: bound every walk prefix and recheck corpus and Annex H and K".
 * 2026-12-16 — wave 92 (phase 8, PR #9): 8.6afinal3 8.6s3c5d2 done. 37 suites, 2020 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 92: sign off the bilevel specification audit and compose structure decoding".
+* 2026-12-16 — wave 93 (phase 8, PR #9): 8.6s3c5d3 done. 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 93: prove S3 for both public decoders through success and first error".

@@ -2273,3 +2273,13 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.PrefixOK.live
 #print axioms JBIG2.Resources.decodeStructure_error
 #print axioms JBIG2.Resources.decodeStructure_output
+
+-- Wave 93
+#print axioms JBIG2.Resources.s3_guard
+#print axioms JBIG2.Resources.WalkSafety.step_error
+#print axioms JBIG2.Resources.WalkSafety.retained_excess
+#print axioms JBIG2.Resources.WalkSafety.before_release
+#print axioms JBIG2.Resources.WalkSafety.payload_excess
+#print axioms JBIG2.Resources.s3_decodeFile
+#print axioms JBIG2.Resources.s3_decodeEmbedded
+#print axioms JBIG2.Resources.StageBound.resources
