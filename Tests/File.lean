@@ -1,5 +1,6 @@
 import JBIG2.File
 import JBIG2.GenericSegment
+import JBIG2Spec.Decode.Regions
 import JBIG2Encode.File
 
 /-!
@@ -197,6 +198,19 @@ def runOrganisations : IO Nat := do
 /-- A 17-byte region information field (contents irrelevant). -/
 def regionInfo : List UInt8 := List.replicate 17 0
 
+/-- Parse the segment range from the file, then check the production decoder and
+specification against the same expected result, including absolute error offsets. -/
+private def checkMmrSegment (file : List UInt8) (want : Except Error (RegionInfo × Spec.Bitmap)) :
+    Bool := Id.run do
+  let some s := (pf file).toOption.bind (·.segments[0]?) | return false
+  let .ok r := ({ main := pack file } : Input).dataReader s | return false
+  let unknown := s.header.dataLength.isNone
+  match decodeGenericSegment Limits.default r unknown,
+      Spec.decodeGenericSegment Limits.default r unknown, want with
+  | .ok (ri, bm), .ok spec, .ok expected => (ri, bm.toSpec) == expected && spec == expected
+  | .error e, .error se, .error expected => e == expected && se == expected
+  | _, _, _ => false
+
 /-- Without EOFB the black run ends in a zero byte, overlapping the 7.2.7 delimiter.
 Check that the parser finds the next segment and the region decoder sees the whole row. -/
 def runMmrDelimiter : IO Nat := do
@@ -212,12 +226,24 @@ def runMmrDelimiter : IO Nat := do
   let parsed := pf file
   f := f + (← expect "unknown MMR length and following EOF"
     (sums parsed == some [(0, 38, .main, 24, 30), (1, 51, .main, 65, 0)]))
-  let decoded := do
-    let s ← (← parsed.toOption).segments[0]?
-    let r ← (({ main := pack file } : Input).dataReader s).toOption
-    (decodeGenericSegment Limits.default r s.header.dataLength.isNone).toOption
   f := f + (← expect "unknown MMR actual height and all ten black pixels"
-    (decoded.map (fun (ri, bm) => (ri, bm.toSpec)) == some (hd.region, row)))
+    (checkMmrSegment file (.ok (hd.region, row))))
+  let fixed := fhdr 0x01 ++ seg 0 38 1 known ++ seg 1 51 0 []
+  f := f + (← expect "known MMR decodes without EOFB"
+    (checkMmrSegment fixed (.ok (hd.region, row))))
+  -- A white row ends in 80, so omission cannot overlap the delimiter as for the black row.
+  -- The first coded byte is at 24 + 18. Each bad file still has a full row and row count.
+  let whiteFile (body : List UInt8) :=
+    fhdr 0x01 ++ hdr 0 38 1 0xFFFFFFFF ++ data.take 18 ++ body ++ [0, 0] ++ be32 1 ++
+      seg 1 51 0 []
+  f := f + (← expect "unknown MMR white row with EOFB"
+    (checkMmrSegment (whiteFile [0x80, 8, 0, 0x80]) (.ok (hd.region, Spec.Bitmap.new 10 1 false))))
+  f := f + (← expect "unknown MMR missing EOFB"
+    (checkMmrSegment (whiteFile [0x80]) (.error (Error.truncated .mmr 42))))
+  f := f + (← expect "unknown MMR short EOFB excludes delimiter bytes"
+    (checkMmrSegment (whiteFile [0x80, 8]) (.error (Error.truncated .mmr 42))))
+  f := f + (← expect "unknown MMR incorrect EOFB"
+    (checkMmrSegment (whiteFile [0x80, 8, 1, 0x80]) (.error (Error.malformed .mmr 42 (a := 6)))))
   return f
 
 /-- Unknown-length immediate generic regions (7.2.7). -/
