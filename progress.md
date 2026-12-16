@@ -23,13 +23,14 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
+* Wave 11 (2026-12-16): 2.8a (new), 2.8b (new), 2.9 (wt), 3.1 (new)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
 |---|---|---|---|---|
 | 0 | `phase-0-infra` | `origin/main` | [#1](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/1) | ready (2026-12-16) |
 | 1 | `phase-1-segments` | `phase-0-infra` | [#2](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/2) | ready (2026-12-16) |
-| 2 | `phase-2-arith` | `phase-1-segments` | — | none |
+| 2 | `phase-2-arith` | `phase-1-segments` | — | draft |
 | 3 | `phase-3-generic` | `phase-2-arith` | — | none |
 | 4 | `phase-4-refine-huffman` | `phase-3-generic` | — | none |
 | 5 | `phase-5-symbols-text` | `phase-4-refine-huffman` | — | none |
@@ -86,16 +87,18 @@ Plan.md §7 row 2, §5.2 "Arithmetic coder and integers", §10 "The MQ coder is 
 | 2.5 | C2: port of `Spec/MQEquiv.lean` and `Spec/MQTable.lean` — fast decoder = `JBIG2Spec.MQ` on every input, any context count | 2.3 | `JBIG2Spec/MQEquiv.lean`, `JBIG2Spec/MQTable.lean` | new | done (2026-12-16) |
 | 2.6 | Integer coding, spec and encoder (Annex A): the `IAx` procedure with its 9-bit running context and range tree, out-of-band, the value bounds; `IAID` at a given code length; the mirror encoders | 2.1, 2.2 | `JBIG2Spec/IntCode.lean`, `JBIG2Encode/IntCode.lean` | new | done (2026-12-16) |
 | 2.7 | Fast integer and symbol-ID decoders on the fast MQ decoder; results in fixed width with the bound proved | 2.3, 2.6 | `JBIG2/IntDecode.lean` | new | done (2026-12-16) |
-| 2.8 | C3: integer and symbol-ID decoding inverts the encoders (on top of C1); fast = spec (on top of C2) | 2.4, 2.5, 2.7 | `JBIG2Spec/IntCodeRoundTrip.lean`, `JBIG2Spec/IntCodeEquiv.lean` | new | todo |
-| 2.9 | Tests (Annex H.2 test sequence; 10⁶ random round trips behind an environment variable with a small default; fast vs spec in lockstep; integers at every range boundary and out-of-band) and a throughput benchmark  Also: move the encoder-backed `#guard`s out of `JBIG2/IntDecode.lean` into `Tests/IntCode.lean` and drop its `JBIG2Encode` import (Decisions).| 2.2, 2.3, 2.7 | `Tests/MQ.lean`, `Tests/IntCode.lean`, `Bench/MQ.lean` | new | todo |
-| 2.10 | M2 check | 2.1–2.9 | — | solo | todo |
+| 2.8 | C3: integer and symbol-ID decoding inverts the encoders (on top of C1); fast = spec (on top of C2) | 2.4, 2.5, 2.7 | `JBIG2Spec/IntCodeRoundTrip.lean`, `JBIG2Spec/IntCodeEquiv.lean` | new | split (into 2.8a, 2.8b) |
+| 2.8a | C3, inversion: `IAx` decoding inverts the reference encoder for every value with |v| ≤ maxMagnitude and for OOB, and `IAID` at every code length; the pure decision-level lemmas (`follow (iaxBits v)`, IAID) + C1 (`roundTripFresh`), for single values and for sequences on one context list | 2.4, 2.6 | `JBIG2Spec/IntCodeRoundTrip.lean` | new | doing (2026-12-16) |
+| 2.8b | C3, fast = spec: `JBIG2.IntDecode.decodeIAx`/`decodeIAID` (offset slices of one context array) equal `JBIG2.Spec.IntCode.decodeIAx`/`decodeIAID` on every input (len ≤ 63), via a slice relation on C2's `CxRel`, including interleaved procedures (frame lemma) | 2.5, 2.7 | `JBIG2Spec/IntCodeEquiv.lean` | new | doing (2026-12-16) |
+| 2.9 | Tests (Annex H.2 test sequence; 10⁶ random round trips behind an environment variable with a small default; fast vs spec in lockstep; integers at every range boundary and out-of-band) and a throughput benchmark  Also: move the encoder-backed `#guard`s out of `JBIG2/IntDecode.lean` into `Tests/IntCode.lean` and drop its `JBIG2Encode` import (Decisions).| 2.2, 2.3, 2.7 | `Tests/MQ.lean`, `Tests/IntCode.lean`, `Bench/MQ.lean`, `JBIG2/IntDecode.lean` (guards only), `lakefile.lean` (bench exe) | wt | doing (2026-12-16) |
+| 2.10 | M2 check | 2.1–2.7, 2.8a, 2.8b, 2.9 | — | solo | todo |
 Exit criterion checked: [ ]
 
 ## Phase 3 — Bitmaps, pages and generic regions
 Plan.md §7 row 3, §5.2 "Generic regions", "MMR", §6; T.88 6.2, 7.4.6, 7.4.8, clause 8. Exit: **M3**: C5, C6 and C7 proved; every corpus stream that uses only generic regions decodes to pages bit-identical to jbig2dec.
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 3.1 | Bitmaps: packed `Bitmap` (width, height, row stride, `ByteArray` with a size proof; allocation checked against `Limits`; `get` reading 0 outside; `set` with proof), the spec bitmap (pixel by pixel) and the abstraction function between them; the five combination operators per pixel (8.2) | 0.2 | `JBIG2/Bitmap.lean`, `JBIG2Spec/Bitmap.lean`, `Tests/Bitmap.lean` | new | todo |
+| 3.1 | Bitmaps: packed `Bitmap` (width, height, row stride, `ByteArray` with a size proof; allocation checked against `Limits`; `get` reading 0 outside; `set` with proof), the spec bitmap (pixel by pixel) and the abstraction function between them; the five combination operators per pixel (8.2) | 0.2 | `JBIG2/Bitmap.lean`, `JBIG2Spec/Bitmap.lean`, `Tests/Bitmap.lean` | new | doing (2026-12-16) |
 | 3.2 | Word-level combination of a source bitmap into a destination at any signed offset, clipped; C5: equals the per-pixel definition and changes nothing outside the destination | 3.1 | `JBIG2/Combine.lean`, `JBIG2Spec/CombineEquiv.lean`, `Tests/Combine.lean` | new | todo |
 | 3.3 | Spec generic region decoder (6.2.5): the four templates as offset lists (the figures of 6.2.5.3), the four adaptive pixels or the twelve of the extended template, with their admissible window, the context for each pixel, typical prediction (6.2.5.7), the skip mask | 3.1, 2.1 | `JBIG2Spec/Generic.lean` | new | todo |
 | 3.4 | Fast generic region decoder: context register slid from the rows above, a fast path for the nominal adaptive positions and a general path (which also serves the extended template), typical prediction as a row copy; tests fast = spec on random data bytes (any bytes decode to some bitmap) | 3.3, 2.3 | `JBIG2/Generic.lean`, `Tests/Generic.lean` | new | todo |
@@ -133,8 +136,8 @@ Plan.md §7 row 5, §5.2 "Symbol dictionaries and text regions"; T.88 6.4, 6.5, 
 | 5.4 | Fast symbol dictionary decoder: symbols shared by reference, no copies on import or export; tests fast = spec on random data | 5.2, 5.3, 3.4, 3.8 | `JBIG2/SymbolDict.lean`, `Tests/SymbolDict.lean` | new | todo |
 | 5.5 | Reference encoders for symbol dictionaries and text regions: arithmetic and Huffman, with refinement and aggregation variants, every corner, transposition and operator | 5.2, 3.5, 4.3, 4.6 | `JBIG2Encode/Text.lean`, `JBIG2Encode/SymbolDict.lean` | new | todo |
 | 5.6 | Segment wiring: the variable parts of 7.4.2 and 7.4.3 (Huffman table selection incl. referred user tables in order, the symbol-ID code-length table of 7.4.3.1.7), symbol counts summed over referred dictionaries in `Nat` and checked against `Limits`, the symbol code length, context retention between dictionaries; symbol dictionary and text region segments in the control procedure | 5.3, 5.4, 4.7 | `JBIG2/SymbolSegment.lean`, `JBIG2/TextSegment.lean`, `JBIG2/Decode.lean`, `Tests/Decode.lean` | wt | todo |
-| 5.7 | C9 for text regions, arithmetic without refinement: fast = spec on every input, errors included | 5.3, 2.8, 3.2 | `JBIG2Spec/TextEquiv.lean` | new | todo |
-| 5.8 | C9 for symbol dictionaries, arithmetic without refinement or aggregation | 5.4, 3.6, 2.8 | `JBIG2Spec/SymbolDictEquiv.lean` | new | todo |
+| 5.7 | C9 for text regions, arithmetic without refinement: fast = spec on every input, errors included | 5.3, 2.8a, 2.8b, 3.2 | `JBIG2Spec/TextEquiv.lean` | new | todo |
+| 5.8 | C9 for symbol dictionaries, arithmetic without refinement or aggregation | 5.4, 3.6, 2.8a, 2.8b | `JBIG2Spec/SymbolDictEquiv.lean` | new | todo |
 | 5.9 | Generated streams: reference-encoder files covering every mode of 5.5, decoded by spec, implementation and jbig2dec; `scripts/gen-jbig2enc.py` producing generic, symbol and refinement streams from rendered pages when `jbig2` (jbig2enc) is installed, added to the differential set | 5.5, 5.6, 4.8 | `Tests/GeneratedText.lean`, `scripts/gen-jbig2enc.py` | new | todo |
 | 5.10 | M5 check | 5.1–5.9 | — | solo | todo |
 Exit criterion checked: [ ]
