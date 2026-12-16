@@ -29,8 +29,8 @@ to the checkout. The bundled software has a separate ICT Link notice.
 
 The archive and Adobe download are cached in `.lake/references/`. The 26 Annex K
 files (10 streams and 16 bitmaps) passed ZIP integrity checks and are extracted
-in `.lake/references/annex-k/` with a SHA-256 inventory. Integration with the
-automated corpus remains pending. The PDF Association returned HTTP 403 for
+in `corpus/files/t88-annex-k/` by `scripts/fetch-corpus.py`. The manifest pins both
+archives and each extracted file. The PDF Association returned HTTP 403 for
 ISO 32000-2 and the candidate Adobe PDF 2.0 URL returned HTTP 404.
 
 ### 1.2 Secondary sources actually read (all via GitHub, 2026-12-16)

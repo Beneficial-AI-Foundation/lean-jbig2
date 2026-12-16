@@ -1363,3 +1363,13 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.Diagnostic.Collective.mmrCollective_sim
 #print axioms JBIG2.Spec.Diagnostic.Collective.huffCollective_sim
 #print axioms JBIG2.Spec.Diagnostic.Collective.collective_sim
+
+-- Wave 45
+#print axioms JBIG2.Spec.Diagnostic.DictHuff.source_sim
+#print axioms JBIG2.Spec.Diagnostic.DictHuff.decode_sim
+#print axioms JBIG2.Spec.Diagnostic.DictHuff.run_eq
+#print axioms JBIG2.Spec.Diagnostic.DictHuff.decodeHuffman_eq
+#print axioms JBIG2.toSpec_orderPages
+#print axioms JBIG2.c11_structure_of_payloads
+#print axioms JBIG2.c11_file_of_payloads
+#print axioms JBIG2.c11_embedded_of_payloads

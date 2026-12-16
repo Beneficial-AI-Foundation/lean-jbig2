@@ -1,3 +1,5 @@
+import JBIG2Spec.Decode.Pipeline
+import JBIG2Spec.Diagnostic.DictHuff
 import JBIG2Spec.Decode.Text
 import JBIG2Spec.Diagnostic.DictArith
 import JBIG2Spec.Diagnostic.Collective
