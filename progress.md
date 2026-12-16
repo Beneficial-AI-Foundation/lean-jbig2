@@ -32,7 +32,7 @@ Design document: Plan.md
 | 2 | `phase-2-arith` | `phase-1-segments` | [#3](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/3) | ready (2026-12-16) |
 | 3 | `phase-3-generic` | `phase-2-arith` | [#4](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/4) | ready (2026-12-16) |
 | 4 | `phase-4-refine-huffman` | `phase-3-generic` | [#5](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/5) | ready (2026-12-16) |
-| 5 | `phase-5-symbols-text` | `phase-4-refine-huffman` | [#6](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/6) | draft |
+| 5 | `phase-5-symbols-text` | `phase-4-refine-huffman` | [#6](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/6) | ready (2026-12-16) |
 | 6 | `phase-6-halftone` | `phase-5-symbols-text` | — | none |
 | 7 | `phase-7-api` | `phase-6-halftone` | — | none |
 | 8 | `phase-8-equivalence` | `phase-7-api` | — | none |
@@ -149,8 +149,8 @@ Plan.md §7 row 5, §5.2 "Symbol dictionaries and text regions"; T.88 6.4, 6.5, 
 | 5.7 | C9 for text regions, arithmetic without refinement: fast = spec on every input, errors included | 5.3, 2.8a, 2.8b, 3.2 | `JBIG2Spec/TextEquiv.lean` | new | done (2026-12-16) |
 | 5.8 | C9 for symbol dictionaries, arithmetic without refinement or aggregation | 5.4, 3.6, 2.8a, 2.8b | `JBIG2Spec/SymbolDictEquiv.lean` | new | done (2026-12-16) |
 | 5.9 | Generated streams: reference-encoder files covering every mode of 5.5, decoded by spec, implementation and jbig2dec; `scripts/gen-jbig2enc.py` producing generic, symbol and refinement streams from rendered pages when `jbig2` (jbig2enc) is installed, added to the differential set | 5.5a, 5.5b, 5.6, 4.8 | `Tests/GeneratedText.lean`, `scripts/gen-jbig2enc.py` | new | done (2026-12-16) |
-| 5.10 | M5 check | 5.1–5.4, 5.5a, 5.5b, 5.6, 5.6b, 5.7–5.9 | — | solo | todo |
-Exit criterion checked: [ ]
+| 5.10 | M5 check | 5.1–5.4, 5.5a, 5.5b, 5.6, 5.6b, 5.7–5.9 | — | solo | done (2026-12-16) |
+Exit criterion checked: [x] (2026-12-16: C9 for the arithmetic path without refinement — text regions `JBIG2.Spec.TextEquiv.c9_text_fast_rel`/`_eq`/`_error_iff`/`_complete`, `c9_decodeRegion(_complete)`; symbol dictionaries (no refinement/aggregation) `JBIG2.Spec.SymbolDictEquiv.c9_symbolDict_fast_rel`/`_eq`/`_complete(_limits)`, `c9_symbolDict_decodeRegion(_complete)`; axioms ⊆ {propext, Classical.choice, Quot.sound}. The rest tested against the spec: suites `text`, `symboldict` (fast = spec incl. refinement, aggregation, Huffman), `generated-text` (~1450 random files: spec = fast = plan, pages = composition); encoder round trips `text_roundTrip` (incl. refinement), `symbolDict_roundTrip`. Corpus without halftones (`diff-pages.py`, all non-halftone types): 277 streams — 184 identical to jbig2dec, 8 both fail, 0 unexplained, 85 recorded deviations (jbig2dec 0.20 gaps checked through equivalent streams; hayro lenient/malformed streams rejected by strict rules — 7.4). CI green at ea63215)
 
 ## Phase 6 — Halftones
 Plan.md §7 row 6, §5.2 "Halftones"; T.88 6.6, 6.7, 7.4.4, 7.4.5, Annex C. Exit: **M6**: C10 proved; every conformance stream and the Annex H.1 example decode bit-identically to jbig2dec and to the published reference bitmaps and checksums.
@@ -411,3 +411,5 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 22 (phase 5, PR #6): 5.4, 5.5a (5.5 split; text round trip incl. refinement), 5.7 (C9 text, arithmetic, no refinement), 6.1 (from phase 6); none returned; commit "wave 22: 5.4, 5.5a, 5.7, 6.1 — fast symbol dictionary, text encoder, C9 text, halftone specs"
 * 2026-12-16 — wave 23 (phase 5, PR #6): 5.5b, 5.8 (C9 symbol dictionaries), 6.2 (from phase 6), 5.6 (wt, merged; diff-pages 277 streams: 183 identical, 8 both fail, 86 known, 0 unexplained); new task 5.6b (collective-bitmap limit bug); commits "wave 23 (part): …" ×2, "wave 23: 5.6 — symbol dictionary and text region segments"
 * 2026-12-16 — wave 24 (phase 5, PR #6): 6.3, 6.4 (C10), 5.6b (wt, merged; diff-pages 184 identical, 85 known, 0 unexplained), 5.9 (generated text/symbol streams; jbig2enc script); none returned; commits "wave 24 (part): 6.3, 6.4 …", "wave 24: 5.6b, 5.9 …"
+* 2026-12-16 — wave 25 (phase 5, PR #6): 5.10 (solo, M5 check); commit "wave 25: 5.10 — M5 reached"
+* 2026-12-16 — phase 5 milestone: PR #6 marked ready for review
