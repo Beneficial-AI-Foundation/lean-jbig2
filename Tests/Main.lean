@@ -32,6 +32,8 @@ import Tests.EmbeddedOrder
 import Tests.GeneratedHalftone
 import Tests.Pdf
 import Tests.Padding
+import Tests.GraphPolicy
+import Tests.Selectors
 import Tests.Control
 
 /-!
@@ -85,6 +87,8 @@ def suites : List Suite :=
     { name := "pdf", run := JBIG2.Tests.Pdf.run },
     { name := "encode", run := JBIG2.Tests.Encode.run },
     { name := "padding", run := JBIG2.Tests.Padding.run },
+    { name := "graphpolicy", run := JBIG2.Tests.GraphPolicy.run },
+    { name := "selectors", run := JBIG2.Tests.Selectors.run },
     { name := "control", run := JBIG2.Tests.Control.run } ]
 
 end JBIG2.Tests
