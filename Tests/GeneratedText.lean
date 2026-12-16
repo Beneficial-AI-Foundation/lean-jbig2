@@ -58,9 +58,12 @@ default pixel and operator, "operator overridden" one time in two, striped one t
 * **Huffman tables.** Each selector takes a standard table or (one time in three for a
   dictionary, one in six for a text region) a random user table (`Tests.Generated.genUserTable`,
   with HTOOB where the value set needs OOB: SBHUFFDS, SDHUFFDW), written as a code table
-  segment (53) and referred in selector order; text region refinement selectors are drawn even
-  without SBREFINE. When a plan's values do not fit the drawn tables, another draw is tried,
-  then standard tables only, then wide user tables that code every integer.
+  segment (53) and referred in selector order. Stress cases draw AGGINST and refinement
+  selectors even without SDREFAGG or SBREFINE. The parallel selector checks use the same
+  draws but replace inactive choices by selector zero before writing tables and references
+  (7.4.2.1.1, 7.4.3.1.2). Only stress cases go to the optional directory and external tool.
+  When a plan's values do not fit the drawn tables, another draw is tried, then standard
+  tables only, then wide user tables covering the signed 32-bit domain.
 * **Symbol ID table** (7.4.3.1.7): code lengths from a random full binary tree (a degenerate
   one time in eight; lengths ≤ 31), unused symbols sometimes length 0 (no code); coded with
   RUNCODE0–31 literals and, at random when they apply, RUNCODE32 (repeat the previous length
@@ -158,7 +161,7 @@ def stdCoded : Nat → Spec.Huffman.CodedTable
 def userCoded (u : UserTable) : Spec.Huffman.CodedTable :=
   (Spec.Huffman.assignCodes u.toTable).getD []
 
-/-- A user table that codes every integer (and OOB when `oob`): lines `−32…−1`, `0…31`
+/-- A user table that codes every signed 32-bit integer (and OOB when `oob`): lines `−32…−1`, `0…31`
 (2-bit prefixes), lower and upper lines; Kraft sum 1. -/
 def wideTable (oob : Bool) : UserTable :=
   { header := { oob, prefixSize := 3, rangeSize := 3, low := -32, high := 32 },
@@ -320,18 +323,20 @@ def genSym (p : Spec.SymbolDict.Params) (w h : Nat) (prior : List Spec.Bitmap) (
 
 /-- The tables of a Huffman dictionary (selection order DH, DW, BMSIZE, AGGINST):
 `(SDHUFFDH, SDHUFFDW, SDHUFFBMSIZE, SDHUFFAGGINST, user tables, coded tables)`. -/
-def genDictTables (mode : Nat) :
+def genDictTables (mode : Nat) (allowAgg : Bool := true) :
     Gen (Nat × Nat × Bool × Bool × List UserTable × Spec.SymbolDict.HuffTables) := do
   let (dh, cdh) ← sel mode 3 [(0, 4), (1, 5)] 3 false
   let (dw, cdw) ← sel mode 3 [(0, 2), (1, 3)] 3 true
   let (bm, cbm) ← sel mode 3 [(0, 1)] 1 false
   let (ag, cag) ← sel mode 3 [(0, 1)] 1 false
+  let (ag, cag) := if allowAgg then (ag, cag) else (0, Choice.std 1)
   return (dh, dw, bm == 1, ag == 1, [cdh, cdw, cbm, cag].filterMap Choice.user?,
     { dh := cdh.coded, dw := cdw.coded, bmSize := cbm.coded, aggInst := cag.coded })
 
 /-- A random dictionary over the input symbols `inputs` (module doc); `none` when it cannot
 be coded. SDREFAGG = 1 needs input symbols. -/
-def genDict (inputs : List Spec.Bitmap) (huff refAgg : Bool) : Gen (Option DictGen) := do
+def genDict (inputs : List Spec.Bitmap) (huff refAgg : Bool)
+    (activeOnly : Bool := false) : Gen (Option DictGen) := do
   let t ← if huff then pure 0 else below 4
   let ats ← if huff then pure [] else genGenericATs (templateOf t).nominalAT
   let rt ← if refAgg then below 2 else pure 0
@@ -375,7 +380,7 @@ def genDict (inputs : List Spec.Bitmap) (huff refAgg : Bool) : Gen (Option DictG
                   aggregates := aggs, aggRefined }
   let mmr ← coin 1 2
   for mode in [0, 0, 0, 1, 2] do
-    let (dh, dw, bm, ag, users, tb) ← genDictTables mode
+    let (dh, dw, bm, ag, users, tb) ← genDictTables mode (!activeOnly || refAgg)
     match Encode.SymbolDict.encodeHuffmanBytes p tb plan mmr with
     | some coded =>
       return some { hd := hd dh dw bm ag, p, plan, users, tb := some tb, coded, refined,
@@ -476,7 +481,8 @@ def symIdBits (lens : List Nat) : Gen (Option (List Bool) × List Nat) := do
 /-- The tables of a Huffman text region (selection order FS, DS, DT, RDW, RDH, RDX, RDY,
 RSIZE) with the symbol codes `symCodes`: the Huffman flags, the user tables, the coded
 tables. -/
-def genTextTables (mode : Nat) (symCodes : Spec.Huffman.CodedTable) :
+def genTextTables (mode : Nat) (symCodes : Spec.Huffman.CodedTable)
+    (allowRefine : Bool := true) :
     Gen (TextHuffFlags × List UserTable × Spec.Text.HuffTables) := do
   let rd := [(0, 14), (1, 15)]
   let (fs, cfs) ← sel mode 6 [(0, 6), (1, 7)] 3 false
@@ -487,6 +493,10 @@ def genTextTables (mode : Nat) (symCodes : Spec.Huffman.CodedTable) :
   let (rdx, cx) ← sel mode 6 rd 3 false
   let (rdy, cy) ← sel mode 6 rd 3 false
   let (rsize, crs) ← sel mode 6 [(0, 1)] 1 false
+  if !allowRefine then
+    return (⟨fs, ds, dt, 0, 0, 0, 0, 0⟩, [cfs, cds, cdt].filterMap Choice.user?,
+      { fs := cfs.coded, ds := cds.coded, dt := cdt.coded, rdw := stdCoded 14, rdh := stdCoded 14,
+        rdx := stdCoded 14, rdy := stdCoded 14, rsize := stdCoded 1, symCodes })
   return ({ fs, ds, dt, rdw, rdh, rdx, rdy, rsize },
     [cfs, cds, cdt, cw, ch, cx, cy, crs].filterMap Choice.user?,
     { fs := cfs.coded, ds := cds.coded, dt := cdt.coded, rdw := cw.coded, rdh := ch.coded,
@@ -494,8 +504,8 @@ def genTextTables (mode : Nat) (symCodes : Spec.Huffman.CodedTable) :
 
 /-- A random text region placing `symbols` on a `pw × ph` page with operator `op` (module
 doc); `none` when it cannot be coded. -/
-def genText (symbols : List Spec.Bitmap) (pw ph : Nat) (op : CombOp) (huff : Bool) :
-    Gen (Option TextGen) := do
+def genText (symbols : List Spec.Bitmap) (pw ph : Nat) (op : CombOp) (huff : Bool)
+    (activeOnly : Bool := false) : Gen (Option TextGen) := do
   let n := symbols.length
   let w := (← irange 1 48).toNat
   let h := (← irange 1 32).toNat
@@ -526,7 +536,7 @@ def genText (symbols : List Spec.Bitmap) (pw ph : Nat) (op : CombOp) (huff : Boo
   let some idBits := idBits | return none
   let symCodes := (Spec.Huffman.assignCodes (TextSegment.indexLines lens)).getD []
   for mode in [0, 0, 0, 1, 2] do
-    let (hf, users, tb) ← genTextTables mode symCodes
+    let (hf, users, tb) ← genTextTables mode symCodes (!activeOnly || refine)
     match Encode.Text.encodeHuffman p tb plan with
     | some bits =>
       return some { hd := { hd0 with huffFlags := some hf }, p, plan, users, tb := some tb,
@@ -629,12 +639,12 @@ def St.addWithRefs (s : St) (ty : SegmentType) (pno : Nat) (data : List UInt8)
 
 /-- Generates and writes a dictionary over the dictionary `input` (if any) on page `pno`;
 returns its number and exports. -/
-def genDictSeg (s : St) (pno : Nat) (input : Option (Nat × List Spec.Bitmap)) :
-    Gen (St × Option (Nat × List Spec.Bitmap)) := do
+def genDictSeg (s : St) (pno : Nat) (input : Option (Nat × List Spec.Bitmap))
+    (activeOnly : Bool := false) : Gen (St × Option (Nat × List Spec.Bitmap)) := do
   let huff ← coin 1 2
   let inputs := (input.map (·.2)).getD []
   let refAgg ← if inputs.isEmpty then pure false else coin 2 3
-  match ← genDict inputs huff refAgg with
+  match ← genDict inputs huff refAgg activeOnly with
   | none => return ({ s with dropped := s.dropped + 1 }, none)
   | some g =>
     let (no, s, refs) ← s.addWithRefs .symbolDict pno g.data g.users input.toList true
@@ -645,7 +655,7 @@ def genDictSeg (s : St) (pno : Nat) (input : Option (Nat × List Spec.Bitmap)) :
 
 /-- Generates one page (number `pno`): its segments go into the state; returns the expected
 page. -/
-def genPage (s : St) (pno : Nat) : Gen (St × Spec.Bitmap) := do
+def genPage (s : St) (pno : Nat) (activeOnly : Bool := false) : Gen (St × Spec.Bitmap) := do
   let pw := (← irange 1 64).toNat
   let ph := (← irange 1 48).toNat
   let defPix ← coin 1 4
@@ -664,7 +674,7 @@ def genPage (s : St) (pno : Nat) : Gen (St × Spec.Bitmap) := do
   let mut dicts : List (Nat × List Spec.Bitmap) := s.globals
   -- dictionary A (no inputs), global one time in four on page 1
   let global := pno == 1 && (← coin 1 4)
-  let (s', a) ← genDictSeg s (if global then 0 else pno) none
+  let (s', a) ← genDictSeg s (if global then 0 else pno) none activeOnly
   s := s'
   if let some d := a then
     dicts := dicts ++ [d]
@@ -672,7 +682,7 @@ def genPage (s : St) (pno : Nat) : Gen (St × Spec.Bitmap) := do
   -- dictionary B over an earlier dictionary
   if !dicts.isEmpty && (← coin 1 2) then
     let input ← pick dicts
-    let (s', bd) ← genDictSeg s pno (some input)
+    let (s', bd) ← genDictSeg s pno (some input) activeOnly
     s := s'
     if let some d := bd then dicts := dicts ++ [d]
   -- text regions
@@ -687,7 +697,7 @@ def genPage (s : St) (pno : Nat) : Gen (St × Spec.Bitmap) := do
     let symbols := chosen.flatMap (·.2)
     let op ← if override then pick [CombOp.or, .and, .xor, .xnor, .replace] else pure defOp
     let huff ← coin 1 2
-    match ← genText symbols pw ph op huff with
+    match ← genText symbols pw ph op huff activeOnly with
     | none => s := { s with dropped := s.dropped + 1 }
     | some g =>
       let ty ← pick [SegmentType.immediateText, .immediateLosslessText]
@@ -705,18 +715,21 @@ def genPage (s : St) (pno : Nat) : Gen (St × Spec.Bitmap) := do
   return ({ s with b }, page)
 
 /-- Generates one file (module doc). -/
-def genCase : Gen Case := do
+def genCaseWith (activeOnly : Bool) : Gen Case := do
   let nPages := if ← coin 1 4 then 2 else 1
   let mut s : St := {}
   let mut pages : Array Spec.Bitmap := #[]
   for i in [0:nPages] do
-    let (s', p) ← genPage s (i + 1)
+    let (s', p) ← genPage s (i + 1) activeOnly
     s := s'
     pages := pages.push p
   let (_, b) := s.b.add .endOfFile 0 []
   let random ← coin 1 4
   return { file := b.file nPages random, pages := pages.toList, items := s.items.toList,
            skip := s.skip, dropped := s.dropped }
+
+/-- Original stress generator, including inactive nonzero selectors. -/
+def genCase : Gen Case := genCaseWith false
 
 /-! ## Checks -/
 
@@ -795,6 +808,59 @@ def checkFile (c : Case) : Except String (Array Page) :=
     else if (pages.toList.zip c.pages).all (fun (p, e) => p.bitmap.toSpec == e) then .ok pages
     else .error "a page differs from the composed reference page"
 
+/-- Check 7.4.2.1.6 and 7.4.3.1.6 against the actual referred list. Only slot 1
+(DW or DS) requires OOB. The header and assigned codes must agree. -/
+private def tableRefsOk (custom : List Bool) (refs : List RefSpec) : Bool :=
+  let slots := custom.zipIdx.filterMap fun (used, i) => if used then some i else none
+  let users := refs.filterMap fun
+    | .table u => some u
+    | .dict _ => none
+  slots.length == users.length && (slots.zip users).all fun (i, u) =>
+    u.fieldsOk && u.chainOk && u.exactHigh && (Spec.Huffman.assignCodes u.toTable).isSome &&
+      u.header.oob == (i == 1) && (Encode.Huffman.encode (userCoded u) none).isSome == (i == 1)
+
+/-- Independent selector masks for the active-only branch. -/
+private def selectorsOk : Item → Bool
+  | .dict g refs =>
+    let f := g.hd.flags
+    (f.huff || f.encode &&& 0xfc == 0) && (f.refAgg || !f.huffAggInst) &&
+      tableRefsOk [f.huffDH == 3, f.huffDW == 3, f.huffBMSize, f.huffAggInst] refs
+  | .text g refs =>
+    match g.hd.huffFlags with
+    | none => !g.hd.flags.huff && tableRefsOk [] refs
+    | some f =>
+      g.hd.flags.huff && (g.hd.flags.refine || f.encode < 64) &&
+        tableRefsOk [f.fs == 3, f.ds == 3, f.dt == 3, f.rdw == 3, f.rdh == 3,
+          f.rdx == 3, f.rdy == 3, f.rsize == 1] refs
+
+/-- The two witnesses in docs/audit/huff.md, with the same plans and coded payloads.
+Also force the all-custom fallback to exercise all five inactive text selectors. -/
+private def selectorSeeds : Bool := Id.run do
+  let some d := (genDict [] true false).run' 0 | return false
+  let some d' := (genDict [] true false true).run' 0 | return false
+  let symbols := [Spec.Bitmap.new 1 1 true]
+  let some t := (genText symbols 32 32 .or true).run' 1 | return false
+  let some t' := (genText symbols 32 32 .or true true).run' 1 | return false
+  let dict := fun (g : DictGen) => Item.dict g (g.users.map RefSpec.table)
+  let text := fun (g : TextGen) => Item.text g (.dict symbols :: g.users.map RefSpec.table)
+  let (hf, users, _) := (genTextTables 2 [] false).run' 1
+  return d.hd.flags.huffAggInst && d.users.length == 4 && d'.users.length == 3 &&
+    !t.hd.flags.refine && t.hd.huffFlags.map (·.rdw) == some 3 && t.users.length == 1 &&
+    t'.users.isEmpty && d.coded == d'.coded && t.coded == t'.coded && t.idTable == t'.idTable &&
+    hf.encode == 63 && users.length == 3 && !selectorsOk (dict d) && !selectorsOk (text t) &&
+    selectorsOk (dict d') && selectorsOk (text t') &&
+    [dict d, dict d', text t, text t'].all (fun it => (checkItem it).isNone)
+
+/-- Run the selector-conforming twin without advancing the stress generator. -/
+private def checkSelectors (seed finalSeed : UInt64) (stress : Case) : Bool := Id.run do
+  let (c, nextSeed) := (genCaseWith true).run seed
+  unless finalSeed == nextSeed && c.pages == stress.pages && c.dropped == stress.dropped &&
+      c.items.length == stress.items.length do return false
+  unless c.items.all (fun it => selectorsOk it && (checkItem it).isNone) do return false
+  unless (checkFile c).isOk do return false
+  let .ok pages := Spec.decodeFile Limits.default c.file | return false
+  return pages.toList.map (·.bitmap) == c.pages
+
 /-- A file name `gentext-NNNN.jb2`. -/
 def fileName (i : Nat) : String :=
   let s := toString i
@@ -845,7 +911,7 @@ def run : IO Nat := do
   let tool ← haveJbig2dec
   let mut st : UInt64 := UInt64.ofNat ((seed + 1) * 0x9E3779B97F4A7C15 % 2 ^ 64)
   if st == 0 then st := 1
-  let mut f := 0
+  let mut f ← expect "generated text selector seeds 0 and 1" selectorSeeds
   let mut stats : Stats := {}
   let mut dropped := 0
   let mut nSame := 0
@@ -853,6 +919,8 @@ def run : IO Nat := do
   let mut manifest := ""
   for i in [0:count] do
     let (c, st') := genCase.run st
+    unless checkSelectors st st' c do
+      f := f + (← expect s!"generated text case {i} (seed {seed}): active selectors" false)
     st := st'
     dropped := dropped + c.dropped
     for it in c.items do
