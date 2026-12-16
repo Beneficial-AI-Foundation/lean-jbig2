@@ -23,13 +23,12 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
-* Wave 5 (2026-12-16): 1.1 (new), 2.1 (new)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
 |---|---|---|---|---|
 | 0 | `phase-0-infra` | `origin/main` | [#1](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/1) | ready (2026-12-16) |
-| 1 | `phase-1-segments` | `phase-0-infra` | — | none |
+| 1 | `phase-1-segments` | `phase-0-infra` | [#2](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/2) | draft |
 | 2 | `phase-2-arith` | `phase-1-segments` | — | none |
 | 3 | `phase-3-generic` | `phase-2-arith` | — | none |
 | 4 | `phase-4-refine-huffman` | `phase-3-generic` | — | none |
@@ -61,7 +60,7 @@ Exit criterion checked: [x] (2026-12-16: CI run 49686235790 green on ubuntu-late
 Plan.md §7 row 1, §3, §5.2 "Segments and pages"; T.88 7.2–7.4, Annex D. Exit: **M1**: every corpus stream parses to a segment list identical to an independent walker's; parse ∘ serialise round trip proved for segment headers and the fixed-layout data headers.
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 1.1 | Byte reader (big-endian `u8`/`u16`/`u32`, signed 32-bit, sub-ranges, bounds proved, progress lemmas) and an MSB-first bit reader for Huffman and MMR data (peek, skip, byte alignment), generic enough that decoders can be stated over a bit list (Plan §5.1) | 0.2 | `JBIG2/Bytes.lean`, `Tests/Bytes.lean` | new | doing (2026-12-16) |
+| 1.1 | Byte reader (big-endian `u8`/`u16`/`u32`, signed 32-bit, sub-ranges, bounds proved, progress lemmas) and an MSB-first bit reader for Huffman and MMR data (peek, skip, byte alignment), generic enough that decoders can be stated over a bit list (Plan §5.1) | 0.2 | `JBIG2/Bytes.lean`, `Tests/Bytes.lean` | new | done (2026-12-16) |
 | 1.2 | Segment header parser (7.2): segment number, flags, type (7.3 as an enumeration with reserved values kept), referred-to count in short and long form with retention bits, referred-to numbers of 1, 2 or 4 bytes by segment number, page association of 1 or 4 bytes, data length incl. the unknown-length value | 1.1 | `JBIG2/Segment.lean`, `Tests/Segment.lean` | new | todo |
 | 1.3 | Organisations (Annex D): file header (D.4: ID string, flags incl. the 2018 bits for extended templates and colour, page count), sequential and random-access layout, embedded organisation with an optional globals stream placed first; the end of an unknown-length immediate generic region (7.2.7); result: segments with header and a data byte range | 1.2 | `JBIG2/File.lean`, `Tests/File.lean` | new | todo |
 | 1.4 | Region segment information field (7.4.1), page information (7.4.8), end of stripe (7.4.10), end of page and end of file, profiles (7.4.12, parsed and kept), extension (7.4.14: skipped unless marked necessary, then `unsupported`) as typed records | 1.1 | `JBIG2/Region.lean`, `JBIG2/PageInfo.lean`, `Tests/Region.lean` | new | todo |
@@ -76,7 +75,7 @@ Exit criterion checked: [ ]
 Plan.md §7 row 2, §5.2 "Arithmetic coder and integers", §10 "The MQ coder is ported"; T.88 Annex E, G, A. Exit: **M2**: C1, C2 and C3 proved; the arithmetic test sequence of Annex H.2 decodes; 10⁶ random round trips; decoder throughput measured.
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 2.1 | `JBIG2Spec.MQ`: port of jpeg2000-lean@e8114f5 `Spec/MQ.lean` (Qe table, `INITDEC`/`DECODE`/`RENORMD`/`BYTEIN` over `Nat`/`List UInt8`), re-read line by line against T.88 Annex E and G; contexts indexed by any `Nat` below a given count (no fixed 19); the Annex H.2 test sequence as a `#guard`; record in the module doc what differs from T.800 Annex C, if anything | 0.2 | `JBIG2Spec/MQ.lean` | new | doing (2026-12-16) |
+| 2.1 | `JBIG2Spec.MQ`: port of jpeg2000-lean@e8114f5 `Spec/MQ.lean` (Qe table, `INITDEC`/`DECODE`/`RENORMD`/`BYTEIN` over `Nat`/`List UInt8`), re-read line by line against T.88 Annex E and G; contexts indexed by any `Nat` below a given count (no fixed 19); the Annex H.2 test sequence as a `#guard`; record in the module doc what differs from T.800 Annex C, if anything | 0.2 | `JBIG2Spec/MQ.lean` | new | done (2026-12-16) |
 | 2.2 | Reference MQ encoder: port of `Encode/MQ.lean` with the T.88 flush and end marker | 2.1 | `JBIG2Encode/MQ.lean` | new | todo |
 | 2.3 | Fast MQ decoder: port of `JPEG2000/MQ.lean` in its post-speed-phase form (`Dec.step`, packed 256-entry table indexed by the context byte, context bytes in a `ByteArray` of any size up to 2¹⁶ and beyond, no GMP, bounded reads); no Tier-1 specifics | 2.1 | `JBIG2/MQ.lean` | new | todo |
 | 2.4 | C1: port of `Spec/MQRoundTrip.lean` — `mqDecode (mqEncode s) = s` | 2.1, 2.2 | `JBIG2Spec/MQRoundTrip.lean` | new | todo |
@@ -263,6 +262,11 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * Unknown-length generic regions: scan for the end marker after the AT bytes (0 with MMR, 8 for template 0, 24 extended, else 2) — hayro's `generic_unknown_length_custom_at` has `FF AC` inside the AT bytes; jbig2dec gets that file wrong (hayro expects `truchet`).
 * PDF corpus (0.8): 153 PDFs and 160 extracted streams (11 globals) in group `pdf_jbig2` (12 sources in its `sources` map). Extracted files are verified by `python3 -I scripts/extract-pdf-jbig2.py --manifest [--check]`, not by `fetch-corpus.py`; benchmark entries with `embedded: true` exist only after extraction. 123 streams wrap file-format streams already in the corpus and decode identically (pdf.js `bitmap-*.pdf` = SerenityOS streams). jbig2dec errors on 22 streams; their recorded hashes are not expected results. Known bad: `jbig2_file_header` (stream starts with a file header), `bug_674771` (3562×851 vs a 400×400 dictionary), `bug_867501` (wrong `/Length`). qpdf `--json=2` needs `--json-key=qpdf`.
 
+* Bytes (1.1): `JBIG2.Reader` (invariant `pos ≤ stop ≤ data.size`, field `stage`, default `.segment`, `withStage`); reads return `Nat` built with `*`/`+`; truncation = `Error.truncated stage pos (a := wanted) (b := left)`, absolute offsets in sub-readers. Round-trip kit for 1.7: `Rd r l` ("reader has exactly bytes `l` left"), `rd_u8`/`rd_u16`/`rd_u32`/`rd_i32`/`rd_skip`/`rd_take`/`rd_ofByteArray`, `pack`, `be16`/`be32`/`beI32`, `fromSigned32` (top-level in `JBIG2` — do not redefine). Bits: `JBIG2.BitReader` (absolute bit position), `peekBitsPad` (zero-padded lookahead for Huffman tables), class `BitSource` with instances `BitReader` and `BitList`; `bitsOf`/`bitsOfList` (MSB first), `remBits_ofReader`, `readBits_ok`, `Sim.readBits` (byte-backed = list-backed). No bit-packing encoder yet (`List Bool → bytes`): the Huffman/MMR encoder tasks need it. `readBits` is bit by bit.
+* Scratch-root recipe with project module names: symlink `.lake/build/lib/lean/JBIG2/{Error,Limits}.{olean,ilean}` into `$S/JBIG2/` first, or `lean --root=$S` stops with "object file … does not exist". `simp [bitsOf, …, e]` with `e : d.size = d.data.size` loops — `rw [bitsOf, length_bitsOfList, Array.length_toList]; rfl`. `refine ⟨_, ?_, h, rfl, …⟩` fails when a later component depends on the `_` witness — give it explicitly.
+* MQ spec (2.1): namespace `JBIG2.Spec.MQ`, same `State` and names as jpeg2000-lean's `Spec.MQ` (2.2–2.5 port mechanically by renaming the prefix). Contexts are a `List CxState` of any length; out-of-range get = start state, put = no-op (`Contexts.get_of_length_le`, `put_of_length_le`); `freshContexts n`, `decodeFresh`. Checked against jbig2dec/SerenityOS/hayro (Annex G "software conventions", complemented C) by a private `#guard` on H.2 and 16 random streams — no T.88 text. T.88 numbers MPS/LPS_EXCHANGE as E.16/E.17 (T.800: C.17/C.16). At end of data jbig2dec feeds one `0x00` then a synthetic `FF 90`; SerenityOS, hayro and the spec feed 1-bits — matters only for differential tests on data without a terminating marker. For 2.2: SerenityOS reports T.88 Figure E.8 (RENORME) draws the shifts outside the loop and Figure E.9 (BYTEOUT) masks with `0x7FFFFF` where T.800's `0xFFFFF` is right. Annex G BYTEIN `0xFE00 − (B<<9)` goes negative on `Nat` — add `2^32` first.
+* The Lean MCP tools were again missing for subagents (wave 5). The hygiene guard's `--no-axioms` output lists unlisted theorems exactly — the orchestrator generates the `axioms.lean` lines from it (`sed -E 's/.*theorem ([^ ]+) is.*/#print axioms \1/'`).
+
 ## Decisions and deviations from the design document
 
 * 2026-12-15 — Plan.md and this ledger were committed directly to `main` at the human's request (the skill's Appendix A would commit wave 0 on the first phase branch). Phase 0 still branches from `origin/main` and every later change goes through a phase PR.
@@ -286,3 +290,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 3 (phase 0, PR #1): 0.4, 0.7, 0.8 (wt, merged); none returned; orchestrator wired embedded benchmark entries into `bench-jbig2dec.sh` and the extraction check into CI; commit "wave 3: 0.4, 0.7, 0.8 — CI, oracles and baseline, PDF corpus"
 * 2026-12-16 — wave 4 (phase 0, PR #1): 0.9 (solo, M0 check: CI green, corpus verified, baselines recorded); commit "wave 4: 0.9 — M0 reached"
 * 2026-12-16 — phase 0 milestone: PR #1 marked ready for review
+* 2026-12-16 — wave 5 (phase 1, PR #2): 1.1, 2.1 (from phase 2); none returned; commit "wave 5: 1.1, 2.1 — byte and bit readers, MQ decoder spec"

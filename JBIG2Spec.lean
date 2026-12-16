@@ -1,3 +1,5 @@
+import JBIG2Spec.MQ
+
 /-!
 # JBIG2Spec — executable specifications and theorems (umbrella module)
 

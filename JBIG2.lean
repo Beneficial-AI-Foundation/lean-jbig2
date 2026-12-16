@@ -1,5 +1,6 @@
 import JBIG2.Error
 import JBIG2.Limits
+import JBIG2.Bytes
 
 /-!
 # JBIG2 — the decoder (umbrella module)
