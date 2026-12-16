@@ -2,8 +2,9 @@
 
 **Result.** The five combination operators, all seven template layouts,
 their nominal adaptive pixels and all seven typical-prediction contexts
-match the 2018 text and diagrams. The generic header parser rejects
-some unused EXTTEMPLATE bits. Page refinement now supplies the correct
+match the 2018 text and diagrams. Generic regions preserve unused
+EXTTEMPLATE bits and enforce zero GBTEMPLATE for MMR (8.6m3).
+Page refinement supplies the correct
 default pixel on striped pages of unknown height (8.6r1).
 
 Originally reviewed 2026-12-16 at `df67c59e71f21af97c1489b75831c9d323174257`.
@@ -69,24 +70,54 @@ uses the fixed pattern even for moved or duplicate pixels.
   Table 27 directly derives A1 as (−HDPW, 0), potentially outside
   Figure 7 for widths above 128. This is a derived coordinate, so the
   implementation uses the specified difference without signed-byte wrap.
-* **Unused bit rejected.** Section 6.1 p. 13 allows unused parameters
-  to be unspecified. Table 2 note e p. 15 uses EXTTEMPLATE only when
-  MMR = 0 and GBTEMPLATE = 0. Section 7.4.6.2 p. 73 requires GBTEMPLATE
-  zero with MMR and reserves bits 5–7. It states no must-be-zero rule
-  for bit 4 when unused. Section 7.4.6.3 still gives no AT bytes for MMR
-  and two for templates 1–3. Both modes reject hex `11 19` for MMR
-  and `12 14 16 1A 1C 1E` for arithmetic coding in `decodeGenericFlags`
-  (detail 5). Ignore the unused bit in these cases. Update `GenericFlags.WF`,
-  template selection (`Template.ofFlags` currently rejects true with
-  templates 1–3), proofs and the rejection tests together. Separately,
-  `03` is accepted despite its nonzero GBTEMPLATE with MMR. Keep this
-  invalid-input question distinct from the unused bit.
+* **Unused bit preserved (`085ccbd`).** Section 6.1 p. 13 permits unused
+  parameters to be unspecified. Table 2 note e p. 15 uses EXTTEMPLATE
+  only for arithmetic coding with GBTEMPLATE zero. Section 7.4.6.2 p. 73
+  reserves bits 5–7 and requires GBTEMPLATE zero for MMR. It imposes no
+  zero requirement on unused bit 4. [GenericFlags](../../JBIG2/SegmentData.lean)
+  stores the transmitted bit in `ext`. Its `effectiveExt` selects twelve
+  AT pairs exactly for bytes `10` and `18` hex. The arithmetic bytes
+  `12 14 16 1A 1C 1E` keep their single AT pair. With MMR, `11 19`
+  have no AT pairs and both TPGDON and EXTTEMPLATE are ignored.
+* **MMR restriction (`c6ebac3`).** There are 32 representable generic flag
+  bytes. The raw parser and serializer preserve all 32. Both segment
+  decoders call `GenericFlags.checkMMR` after the complete header and
+  before reading the body or splitting an unknown-length row count.
+  They admit 16 arithmetic and four MMR forms (`01 09 11 19`). Each
+  of the other twelve MMR forms, including `03`, gives `malformed` at
+  the flags byte, with its raw value in `a` and 7 in `b`. Reserved bits
+  still fail earlier with detail 1.
 * **File declaration.** D.4.2 p. 106 requires header bit 2 when any
   generic region uses twelve ATs. `parseFileHeader` records
   `FileHeader.extTemplates`. Neither mode enforces the implication
   across the file. A set bit does not require such a region. D.3 embedded
-  streams have no such header. Profile F.8 p. 126 imposes additional
+  streams have no such header. Only active use matters for this check
+  (separate review 8.6r2). Profile F.8 p. 126 imposes additional
   restrictions on the extended template for that profile only.
+
+### Generic flag verification
+
+`decodeGenericFlags_encode`, `decodeGenericFlags_ok` and
+[`parseGenericRegionHeader_ser`](../../JBIG2Spec/SegmentDataRoundTrip.lean)
+establish inversion for the raw header. `decodeGenericFlags_effective`
+relates both bits to the original byte. For arithmetic headers,
+[`Generic.Params.ofHeader_template`](../../JBIG2/Generic.lean) proves
+the selected template exists with exactly the parsed AT count. The
+[specification](../../JBIG2Spec/Decode/Regions.lean) and
+[writer](../../JBIG2Encode/File.lean) use the same effective bit.
+`decodeGenericSegment_eq` includes exact errors for both lengths.
+The [C12 segment proof](../../JBIG2Spec/RoundTrip/GenericSegment.lean)
+discharges the new guard for its arithmetic writer.
+
+[Tests/SegmentData](../../Tests/SegmentData.lean) checks all 256 bytes
+against independent AT lengths, `unknownAtBytes` and raw reserialization.
+`genericFlagDispatch` uses a mixed 9 × 3 bitmap with both segment
+lengths. It checks that changing unused bit 4 changes only the flags
+byte and preserves all pixels on valid inputs. `embeddedMMR` checks
+all 16 MMR forms in the fast and specification APIs with both presets.
+A shifted reader with flags `1F` and no body verifies the original
+stage and absolute offset even when no row count is available.
+See the [corpus recheck](mmr.md#flag-and-corpus-recheck) for coverage.
 
 ## Generic refinement
 
@@ -195,8 +226,8 @@ check(r,'t1',[(-1,0,'X'),(0,-1,'XXX'),(1,0,'XX'),(-1,-1,'XXX'),(0,-1,'X')],
 PY
 ```
 
-All seven checks passed. This was a source comparison. I inspected the
-named Lean proofs and tests without rerunning the suite. The colour
+All seven source comparisons passed again at `b9de296` (8.6m3d).
+The colour
 extension (6.2.7, pp. 20–21) is excluded. `decodeRegionFlags` rejects
 colour with REPLACE as unsupported and other colour combinations as
 malformed. Profile conformance, striping beyond reference selection and
