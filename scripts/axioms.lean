@@ -1105,3 +1105,10 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.HalftoneEquiv.c10_halftone_decodeRegion
 #print axioms JBIG2.Spec.HalftoneEquiv.c10_halftone_decodeRegion_complete
 #print axioms JBIG2.Spec.HalftoneEquiv.c10_decodeRegions
+
+-- Phase 7, task 7.1: the consumer API (JBIG2/Image.lean, JBIG2/Decode.lean)
+#print axioms JBIG2.Bitmap.width_invert
+#print axioms JBIG2.Bitmap.height_invert
+#print axioms JBIG2.Page.checkDims_ok_iff
+#print axioms JBIG2.decodeEmbedded
+#print axioms JBIG2.decodeFile

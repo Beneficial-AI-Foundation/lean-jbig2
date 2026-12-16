@@ -24,6 +24,7 @@ import Tests.Halftone
 import Tests.GeneratedText
 import Tests.MQ
 import Tests.IntCode
+import Tests.Api
 
 /-!
 # Test runner
@@ -67,7 +68,8 @@ def suites : List Suite :=
     { name := "text", run := JBIG2.Tests.Text.run },
     { name := "symboldict", run := JBIG2.Tests.SymbolDict.run },
     { name := "halftone", run := JBIG2.Tests.Halftone.run },
-    { name := "generated-text", run := JBIG2.Tests.GeneratedText.run } ]
+    { name := "generated-text", run := JBIG2.Tests.GeneratedText.run },
+    { name := "api", run := JBIG2.Tests.Api.run } ]
 
 end JBIG2.Tests
 

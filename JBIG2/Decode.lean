@@ -7,24 +7,63 @@ import JBIG2.TextSegment
 import JBIG2.HalftoneSegment
 
 /-!
-# The control procedure: stream → pages (Plan.md §3, §5.2 "Segments and pages", §9; T.88 7.1, clause 8; tasks 3.10, 4.7, 5.6, 6.5)
+# The control procedure: stream → pages (Plan.md §1, §3, §5.2 "Segments and pages", §9; T.88 7.1, clause 8, Annex D; tasks 3.10, 4.7, 5.6, 6.5, 7.1)
 
 `JBIG2.decodeFile L bytes` decodes a JBIG2 file (sequential or random-access organisation,
-T.88 Annex D.1, D.2) into its pages:
+T.88 Annex D.1, D.2) into its pages, `JBIG2.decodeEmbedded L globals data` an embedded
+stream (D.3, as PDF stores it) into its one page:
 
-1. `parseFile` (task 1.3) — the segments and their data ranges;
+1. `parseFile` (task 1.3; `parseEmbedded` for an embedded stream) — the segments and their
+   data ranges;
 2. `validate` (task 1.6) — the segment graph, checked **once, before any decoding**
    (Plan.md §5.2): references point backwards to allowed types, every region has an earlier
    page information segment of its page, pages end properly;
 3. `decodeStructure` — the control procedure of T.88 7.1 over the validated `Structure`:
    one structurally recursive pass over the nodes in stream order.
 
-`decodeStructure L opt inp s` is the **internal control procedure** the later entry points
-reuse: task 7.1 adds `decodeEmbedded L globals bytes` (`parseEmbedded` on
-`{ main, globals }`, then the same `validate` and `decodeStructure`), and task 4.7 / 7.2
-extend its `State` (intermediate region store with retention, dictionaries, tables) and its
-dispatch. It reads every segment's data through `Input.dataReader`, so it works for both
-buffers of the embedded organisation.
+`decodeStructure L opt inp s` is the **internal control procedure** both entry points
+use: `decodeEmbedded L globals data` (task 7.1; below) runs `parseEmbedded` on
+`{ main := data, globals }`, then the same `validate` and `decodeStructure`. It reads every
+segment's data through `Input.dataReader`, so it works for both buffers of the embedded
+organisation. The consumer API (`Page` accessors, the PDF sample convention) is
+`JBIG2/Image.lean`; `docs/api.md` documents it.
+
+## Options (`DecodeOptions`)
+
+The defaults (`{}`, `DecodeOptions.strict`) are the strict decoder (with `graph.eofPage`
+on, task 1.6). `DecodeOptions.lenient` turns on every tolerance that exists:
+`graph.deadRefs`, `graph.eofPage`, `lenientOp`, `lenientRefine` and `firstPage`. Task 7.4
+decides, from the PDF corpus, whether any of them becomes a default.
+
+## Page selection (`DecodeOptions.pages`)
+
+`.all` (the default) decodes every page; `.only n` decodes page `n` only and is checked
+against the stream's pages first (`checkSelection`: missing → `malformed`, stage `decode`,
+`a = n`, `b = 3`). Segments of the other pages are **skipped** by `walk` — not parsed, not
+decoded, not counted against `maxDecodedBytes` — but their retention bits still release what
+they refer to, so the store holds what a full decode would hold. A segment may refer only to
+segments of its own page or global ones (7.3.2, `validate`), so the selected page is the
+page a full decode gives, unless a skipped page would have failed (an error in another page
+does not stop the selected one).
+
+## The embedded organisation (`decodeEmbedded`; T.88 D.3, ISO 32000-1 §7.4.7)
+
+PDF stores a JBIG2 image as an embedded stream: no file header, no end-of-page or
+end-of-file segments (the last page is finished at the end of the input, as in the pass
+below), the global segments (page 0) in a separate `/JBIG2Globals` stream that several images
+may share and that is read first. The PDF clause says the stream holds **one page**, whose
+page association "should be" 1 (`docs/standard.md` §6). The decoder:
+
+* accepts any page number (the "should" is not enforced; `Page.number` reports it);
+* a stream with no page information segment: `malformed`, stage `decode`, `a = 0`, `b = 1`;
+* a stream with several pages: strict `malformed`, stage `decode`, `a` = the number of
+  pages, `b = 2`; with `firstPage` (lenient) the first page in stream order, the others
+  skipped (page selection above);
+* `pages := .only n` selects page `n` (missing: `b = 3`).
+
+Error offsets are positions in the buffer the failing segment came from (`Segment.source`:
+the globals stream or the image stream); the consumer cannot tell which from the error
+alone.
 
 ## The pass (one step per node, `step`)
 
@@ -173,9 +212,28 @@ structure Page where
   /-- The page's default pixel value (`info.flags.defaultPixel`). -/
   defaultPixel : Bool
 
-/-- Options of the control procedure. The defaults are the strict decoder. -/
+/-- Which pages a decode produces (`DecodeOptions.pages`; module doc, "Page selection"). -/
+inductive PageSelection where
+  /-- Every page, in the order the pages end. -/
+  | all
+  /-- Only the page with this page number (page association, 7.2.6). -/
+  | only (n : Nat)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- Whether a segment associated with page `q` (0 = global) is processed under the
+selection: global segments always, page segments when their page is selected. -/
+def PageSelection.decodes : PageSelection → Nat → Bool
+  | .all, _ => true
+  | .only p, q => q == 0 || q == p
+
+/-- Options of the control procedure and of the entry points `decodeFile` and
+`decodeEmbedded`. The defaults (`{}` = `DecodeOptions.strict`) are the strict decoder,
+except `graph.eofPage` (on by default since task 1.6); `DecodeOptions.lenient` turns on every
+tolerance that exists. -/
 structure DecodeOptions where
-  /-- Options of the structure check (`validate`, task 1.6). -/
+  /-- Options of the structure check (`validate`, task 1.6): `eofPage` (an end-of-file
+  segment with a page association; on by default) and `deadRefs` (references to segments
+  whose retention ended, 7.2.4; off by default). -/
   graph : Options := {}
   /-- Combine a region with its own operator even when the page does not allow overriding
   (jbig2dec; `PageState.placeRegion`). -/
@@ -184,6 +242,23 @@ structure DecodeOptions where
   refinement of the page area must use REPLACE; a refinement of a region must have its
   size, location and operator; jbig2dec checks neither; `decodeRefineSegment`). -/
   lenientRefine : Bool := false
+  /-- The pages to decode (module doc, "Page selection"): all (the default) or the one page
+  with a given number. Segments of other pages are skipped, not decoded. -/
+  pages : PageSelection := .all
+  /-- `decodeEmbedded` only: an embedded stream with several pages (PDF allows one) gives its
+  first page instead of failing (`malformed`, stage `decode`, `b = 2`). -/
+  firstPage : Bool := false
+
+/-- The strict decoder: the defaults. -/
+def DecodeOptions.strict : DecodeOptions := {}
+
+/-- The lenient decoder: every tolerance that exists turned on — `graph.eofPage`,
+`graph.deadRefs`, `lenientOp`, `lenientRefine`, `firstPage` (each documented at its field);
+all pages. On a stream that the strict decoder decodes, the lenient one gives the same
+pages (each tolerance only replaces an error; not proved). -/
+def DecodeOptions.lenient : DecodeOptions :=
+  { graph := { eofPage := true, deadRefs := true }, lenientOp := true,
+    lenientRefine := true, firstPage := true }
 
 namespace Control
 
@@ -433,15 +508,18 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
 
 /-- The pass over the nodes in stream order, `i` the index of the first (structural
 recursion on the list). After each node its referred segments are released as their
-retention bits say (`releaseReferred`). -/
+retention bits say (`releaseReferred`). A node of a page that `opt.pages` does not select
+is skipped (not decoded), but its retention bits still release what it refers to. -/
 def walk (L : Limits) (opt : DecodeOptions) (inp : Input) : List Node → Nat → State →
     Except Error State
   | [], _, st => .ok st
   | n :: rest, i, st =>
-    match step L opt inp st i n with
-    | .error e => .error e
-    | .ok (.stop st') => .ok st'
-    | .ok (.cont st') => walk L opt inp rest (i + 1) (releaseReferred opt st' n)
+    if opt.pages.decodes (pageOf n) then
+      match step L opt inp st i n with
+      | .error e => .error e
+      | .ok (.stop st') => .ok st'
+      | .ok (.cont st') => walk L opt inp rest (i + 1) (releaseReferred opt st' n)
+    else walk L opt inp rest (i + 1) (releaseReferred opt st n)
 
 end Control
 
@@ -454,13 +532,57 @@ def decodeStructure (L : Limits) (opt : DecodeOptions) (inp : Input) (s : Struct
   let st ← Control.emit L st 0
   pure st.pages
 
+/-- The page numbers of a validated structure, in the order of their page information
+segments (`Structure.pages`). -/
+def pageNumbers (s : Structure) : List Nat :=
+  s.pages.toList.map fun i => (s.nodes[i]?.map Control.pageOf).getD 0
+
+/-- Checks a page selection against the pages of a structure: `.only n` for a page `n` that
+the stream does not have is `malformed`, stage `decode`, `a = n`, `b = 3`. -/
+def checkSelection (s : Structure) : PageSelection → Except Error Unit
+  | .all => .ok ()
+  | .only n => if (pageNumbers s).contains n then .ok () else .error (Error.malformed .decode 0 n 3)
+
 /-- Decodes a JBIG2 file (sequential or random-access organisation, T.88 Annex D.1, D.2):
 `parseFile`, `validate`, then the control procedure `decodeStructure` (module doc). Returns
-the pages in stream order. The colour palette segment (54) is `unsupported` (module doc). -/
+the pages in stream order — all of them, or with `opt.pages = .only n` exactly page `n`
+(missing: `malformed`, stage `decode`, `a = n`, `b = 3`). The colour palette segment (54)
+is `unsupported` (module doc). -/
 def decodeFile (L : Limits) (bytes : ByteArray) (opt : DecodeOptions := {}) :
     Except Error (Array Page) := do
   let pf ← parseFile L bytes
   let s ← validate L pf opt.graph
+  checkSelection s opt.pages
   decodeStructure L opt { main := bytes } s
+
+/-- The page an embedded stream decodes to (module doc, "The embedded organisation"):
+the selected page if `opt.pages = .only n` (missing: `b = 3`); else its only page; no page
+is `malformed`, stage `decode`, `a = 0`, `b = 1`; several pages are `malformed`, stage
+`decode`, `a` = their count, `b = 2`, unless `opt.firstPage` (then the first). -/
+def embeddedPage (opt : DecodeOptions) (s : Structure) : Except Error Nat :=
+  let nums := pageNumbers s
+  match opt.pages, nums with
+  | .only n, _ => if nums.contains n then .ok n else .error (Error.malformed .decode 0 n 3)
+  | .all, [] => .error (Error.malformed .decode 0 0 1)
+  | .all, [n] => .ok n
+  | .all, n :: _ =>
+    if opt.firstPage then .ok n else .error (Error.malformed .decode 0 nums.length 2)
+
+/-- Decodes an embedded JBIG2 stream as PDF stores it (T.88 Annex D.3; ISO 32000-1 §7.4.7;
+module doc, "The embedded organisation"): `globals` is the `/JBIG2Globals` stream (`none`
+when the image dictionary has none; it may be shared by several images), `data` the image
+stream after the filters in front of `/JBIG2Decode`. `parseEmbedded` (globals first), then
+`validate`, then `decodeStructure` restricted to the stream's one page (`embeddedPage`).
+Errors carry offsets into the buffer of the segment that failed (globals or `data`). -/
+def decodeEmbedded (L : Limits) (globals : Option ByteArray) (data : ByteArray)
+    (opt : DecodeOptions := {}) : Except Error Page := do
+  let inp : Input := { main := data, globals := globals.getD ByteArray.empty }
+  let pf ← parseEmbedded L inp
+  let s ← validate L pf opt.graph
+  let n ← embeddedPage opt s
+  let pages ← decodeStructure L { opt with pages := .only n } inp s
+  match pages.toList with
+  | p :: _ => pure p
+  | [] => throw (Error.malformed .decode 0 0 1)
 
 end JBIG2
