@@ -2,8 +2,10 @@
 
 **Resolved pixel defect (8.6r1).** At revision `c98e577` the two-pixel
 example from the [bitmap audit](bitmap.md#page-reference-before-allocation)
-produces the expected `01` for both heights in both modes. The remaining
-findings concern invalid input or the interpretation of the first stripe size.
+produces the expected `01` for both heights in both modes. The 8.6p1
+recheck at `9fa586c` reproduced all twelve samples below. No additional
+conforming pixel defect was found. The [policy decisions](#page-policy-and-regressions-86p1)
+apply to both public file decoders.
 
 Original review at revision `2ce7bdfd5980a5c6d87cec740ba35b7c3e543f6a` on 2026-12-16.
 All references use the printed pages of [T.88 (08/2018)](../standard.md).
@@ -24,7 +26,7 @@ on page break-up is informative. The review covers bi-level output only.
 | 6.4.5 pp. 29–30, 7.4.3.1.1 p. 60 | [decodeTextFlags](../../JBIG2/SegmentData.lean) takes SBCOMBOP from bits 7–8 (codes 0–3) and SBDEFPIXEL from bit 9. [Text.initLoop and place](../../JBIG2Spec/Text.lean) fill the region and draw clipped instances using these fields. | Matches for bi-level text. `decodeTextFlags_ok` and [text audit](text.md). REPLACE in Table 9 belongs to colour only. |
 | 6.6.5.2 p. 44, 7.4.5.1.1 pp. 70–71 | `decodeHalftoneFlags` takes HCOMBOP from bits 4–6 (codes 0–4) and HDEFPIXEL from bit 7. [Halftone.decode and renderRow](../../JBIG2Spec/Halftone.lean) fill the region and draw clipped patterns. | Matches. `decodeHalftoneFlags_ok` and [pattern audit](pattern.md). Neither internal operator replaces the external operator at page placement. Generic GBCOMBOP in Table 2 p. 15 is unused for bi-level data. |
 | 7.4.8.1–6 pp. 77–79, Figs 55–57 | [parsePageInfo](../../JBIG2/PageInfo.lean) reads exactly 19 bytes, preserving width, height, X/Y pixels per metre (0 unknown), flags and striping. Height `FFFFFFFF` requires striping. | Matches. `parsePageInfo_spec`, `checkPageSize` and `expectEnd`. The width is checked even for an unknown height. Growth is checked against page limits. |
-| 7.4.8.5 p. 78 | `decodePageFlags` reads eventual losslessness (0), refinement permission (1), default pixel (2), default operator (3–4, codes 0–3), auxiliary-buffer permission (5), override permission (6), colour (7). | Layout matches. Bit 0 is metadata. Bit 7 returns unsupported, excluding transparent backgrounds. **Gaps** in enforcing bits 1, 5 and 6 are reproduced below. |
+| 7.4.8.5 p. 78 | `decodePageFlags` reads eventual losslessness (0), refinement permission (1), default pixel (2), default operator (3–4, codes 0–3), auxiliary-buffer permission (5), override permission (6), colour (7). | Layout matches. Bit 0 is metadata. Bit 7 returns unsupported, excluding transparent backgrounds. Permissions 1, 5 and 6 have separate dispositions below. |
 
 ## Page lifecycle and placement
 
@@ -33,14 +35,14 @@ are connected by `toSpec_new`, `toSpec_ensureRows`, `toSpec_placeRegion`,
 `toSpec_endOfStripe` and `toSpec_finish`. The control proofs
 [step_sim and walk_sim](../../JBIG2Spec/Decode/Control.lean) preserve agreement
 including errors. These proofs transfer any shared interpretation of the rules.
-The named [page tests](../../Tests/Page.lean) are existing coverage reviewed here.
-The complete-file experiments below were run separately in Lean.
+The [page tests](../../Tests/Page.lean) now include the complete-file
+experiments below as well as the original direct checks.
 
 | Clause and printed page | Check | Disposition |
 |---|---|---|
-| 7.3.2 p. 54, 7.4.8 p. 77, 7.4.9 p. 79 | [checkPage and validateV](../../JBIG2/Structure.lean) require earlier page information for regions, end of stripe and end of page, reject duplicate information and segments after page end. `checkEnded` requires closure of declared pages in file organizations. | Partial. `SegmentType.needsPageInfo` leaves other page-associated types unchecked before page information. See sample 9 and the separate syntax review. Embedded streams can finish without an explicit end of page. The default EOF page-association tolerance is independent of page placement. |
+| 7.3.2 p. 54, 7.4.8 p. 77, 7.4.9 p. 79 | [checkPage and validateV](../../JBIG2/Structure.lean) require earlier page information for regions, end of stripe and end of page, reject duplicate information and segments after page end. `checkEnded` requires closure of declared pages in file organizations. | Both presets tolerate early page-local resources outside `SegmentType.needsPageInfo`. See sample 9 and the [graph policy](syntax.md#graph-policy-replays). Embedded streams can finish without an explicit end of page. The default EOF page-association tolerance is independent of page placement. |
 | 8.1 p. 82, 8.2 steps 1–5a pp. 83–84 | [Control.step](../../JBIG2/Decode.lean) follows segment order separately per page. `new` and `ensureRows` fill untouched rows with bit 2. `placeRegion` translates the decoded bitmap to X/Y, growing unknown-height pages before drawing. The destination bounds clip writes. | Matches ordinary placement. `defaultPixelChecks`, `outsideChecks`, `operatorChecks`. With unknown-length generic data the actual row count determines the decoded height. Section 8.2 describes the final page contents without specifying a rejection for overhang. |
-| 7.3 p. 53, 7.4.8.5 p. 78, 8.2 steps 5a–b p. 83 | All direct regions, including intermediate ones, must use the default operator unless bit 6 permits overrides. `PageState.regionOp` checks at placement. | `overrideChecks` and sample 8. Strict rejects an unauthorized immediate operator, lenient uses the supplied operator. **Gap** for intermediate direct regions stored without placement. |
+| 7.3 p. 53, 7.4.8.5 p. 78, 8.2 steps 5a–b p. 83 | All direct regions, including intermediate ones, must use the default operator unless bit 6 permits overrides. `PageState.regionOp` checks at placement. | `overrideChecks` and sample 8. Strict rejects an unauthorized immediate operator, lenient uses the supplied operator. Both store intermediate direct regions without a placement check. See the consumed and unused cases below. |
 | 7.3.1 pp. 53–54, 7.4.7.4–5 pp. 76–77, Table 38, 8.2 steps 5b,d,e and 6 pp. 83–84 | An intermediate result carries location and operator in the store. A single refinement consumes it, replaces it under a new association or draws it and releases it. [regionMismatch and decodeRefineSegment](../../JBIG2/RefineSegment.lean) compare width, height, X, Y and operator. | Matches valid chains. Strict requires equality and zero displacement. `lenientRefine` permits differences, using referred minus current position and drawing at the new location. The graph still checks the single non-extension consumer rule. Unused auxiliaries can be discarded without diagnosing step 6's recommendation. |
 | 7.4.7.4–5 pp. 76–77, 8.2 step 5c p. 83 and Example 4 p. 85 | A refinement without references reads the current page area in order and replaces it. `Control.refineReference` supplies the page, `pageArea` crops it. The operator check exempts this case from the page default. | Strict requires REPLACE. Lenient accepts other operators and uses the given one. Unallocated rows now supply the page default within the page width. See the replay below. |
 
@@ -54,7 +56,11 @@ The complete-file experiments below were run separately in Lean.
   rows. With maximum 1 and first end row 1, sample 1 returns two rows.
   The buffering example in 8.2 step 2 p. 83 suggests initial capacity equal
   to the maximum, which would be one row short at that boundary. The current
-  implementation grows to `r + 1` safely. Keep this distinction in any fix.
+  implementation grows to `r + 1` safely. Retain the explicit distance
+  test in both modes. Step 2 offers alternative buffering strategies,
+  while 7.4.8.6 defines the field. In particular the first end row may
+  equal the maximum. An encoder targeting a fixed buffer of M rows can
+  choose an initial end row below M.
   [pageFits and finishPage](../../JBIG2Encode/Encode.lean) also use
   `height - 1` for a single stripe. [paintedPage_endOfStripe and finalPage_finish](../../JBIG2Spec/RoundTrip/Page.lean)
   cover those writers. `stripedChecks` exercises the first and subsequent bounds.
@@ -70,9 +76,12 @@ The complete-file experiments below were run separately in Lean.
   last stripe of an unknown-height page and changes across stripe boundaries.
   The state tracks the latest end row but does not check earlier writes below
   it or later writes on or above it. Samples 2–4 demonstrate actual changes.
-  Any stricter policy should account for clipping, intermediate results and
-  the distinction between touching and modifying pixels. Section 6.1 p. 13
-  leaves decoder behavior on invalid input unspecified.
+  In both modes keep the full-buffer result in decoding order. A region
+  bounding box alone cannot tell whether a pixel changed. For example,
+  7.4.10 Note 3 describes text crossing a boundary with each appearance
+  clipped to its stripe. Intermediate regions also need not write to
+  the page on arrival. The decoder retains the size and row-order
+  checks above without inferring a violation from geometry alone.
 
 ## Complete-file replay
 
@@ -178,6 +187,58 @@ decoders, first default options and then lenient. A slash separates rows.
 | 11 | Overrides permitted, auxiliary AND but refining segment OR | Strict `malformed .refine` offset 85, `a = 4`, `b = 3`. Lenient `00` |
 | 12 | Retained auxiliary then refinement, page bits 1 and 5 set | `00` |
 
-Samples 2–7 and 9 need a strict-validation policy decision. Samples 8, 10
-and 11 show the deliberate lenient tolerances. Sample 12 is the control
-for the bit 5 check in sample 6.
+## Page policy and regressions (8.6p1)
+
+Clause 6.1 p. 13 leaves recovery from a violated stream restriction
+unspecified. The decisions below keep the existing bounded decoding
+behavior. A successful strict decode does not certify all producer
+restrictions. Run `lake build tests && lake exe tests` and check the
+`page` suite. `policyChecks` checks the exact error or every output pixel
+for 26 single-page files and one page-order file in both presets and
+both decoders (108 comparisons). `policyCases` starts with samples 1–12
+in table order. Further controls isolate each permission and boundary.
+
+* **Flags 1 and 5.** A producer must set bit 1 for refinement region
+  segments and bit 5 for regions requiring auxiliary buffers (7.3,
+  7.4.8.5, 8.2 step 5). Both presets follow the actual segment type
+  and references even if a permission is missing. The page-reference
+  path still uses the current page pixels (sample 5). The auxiliary
+  path still stores, consumes and releases the intermediate bitmap
+  (6 and 12). Ordinary retention, resource and reference checks apply.
+  Internal symbol refinements do not themselves constitute refinement
+  region segments.
+* **Flag 6 and refinement operators.** Keep the operator check at
+  placement. For a direct region, bit 6 clear requires the page operator
+  even when the region is intermediate. An unused mismatched auxiliary
+  has no page effect (7). If a matching AND refinement consumes it on
+  an OR page (flags 38 decimal), strict fails at the **refining**
+  payload, `malformed .page` offset 85, `a = 1, b = 1`. Lenient draws
+  `00`. With bit 6 set (102 decimal) both draw `00`. An immediate direct
+  AND likewise succeeds when permitted (68 decimal, compare sample 8).
+  Samples 10 and 11 fail earlier in strict mode on the refinement rules
+  themselves. `lenientRefine` controls those checks and `lenientOp`
+  controls the page default check. Page refinement without a reference
+  requires REPLACE even when the page default is OR.
+* **Stripe controls.** With maximum zero, first end row zero returns
+  one row. With maximum one, declaring row zero, clearing row one,
+  then declaring row one returns `11/00`. Compare samples 2–4 for
+  illegal writes. Known height permits striping without a marker.
+  For unknown height both presets reject a clear striped bit at byte
+  41 (detail 1) and a missing marker at page end at byte 54 (detail 6).
+  An unstriped marker, repeated row and row past known height give
+  details 2, 3 and 4. Excess distance gives detail 5 on either the
+  first or second marker (offset 54 or 69).
+* **Page order.** Require information before regions and page trailers.
+  A region at header offset 13 before page information fails at
+  `segmentGraph` with `a = 0, b = 1` in both modes. Keep accepting
+  early local metadata such as sample 9, consistent with the
+  [27 observed files](syntax.md#reproduce-the-corpus-observations).
+  Global resources may precede any page. Section 7.2.6 p. 51 requires
+  page number 1 first. Both presets also preserve a lone page numbered
+  2 as a compatibility case (`GraphPolicy.association`). Segment
+  precedence follows 7.1, including the [embedded sort](file.md#embedded-order-and-pdf-contract).
+  The file API uses `pageNumbers` and `orderPages` to return pages by
+  information-segment order. In `orderedPages`, information for 1, 3, 2
+  is followed by page ends 2, 3, 1. Both presets return 1, 3, 2 with
+  the respective widths. This API choice is separate from the order of
+  drawing operations within each page.
