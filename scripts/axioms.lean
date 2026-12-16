@@ -1176,3 +1176,27 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.TextEquiv.c9_text_huffman_some
 #print axioms JBIG2.Spec.TextEquiv.c9_text_huffman_checked
 #print axioms JBIG2.Spec.TextEquiv.c9_decodeRegionHuffman
+
+-- Wave 37
+#print axioms JBIG2.PatternDictionary.toSpec_bytes
+#print axioms JBIG2.Spec.decodePatternDictSegment_eq
+#print axioms JBIG2.Spec.decodeHalftoneSegment_eq
+#print axioms JBIG2.Spec.SymbolDictEquiv.Columns.bitAt_bitsAt
+#print axioms JBIG2.Spec.SymbolDictEquiv.Columns.columns_toSpec
+#print axioms JBIG2.Spec.SymbolDictEquiv.Columns.sumWidths_eq
+#print axioms JBIG2.Spec.SymbolDictEquiv.Columns.splitColumns_toSpec
+#print axioms JBIG2.Spec.SymbolDictEquiv.Columns.splitColumns_all
+#print axioms JBIG2.Spec.SymbolDictEquiv.Columns.checkCollective_ok_iff
+#print axioms JBIG2.Spec.SymbolDictEquiv.Columns.finishClass_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Columns.finishClass_unlimited
+#print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.checkInstances_ok_iff
+#print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.checked_none
+#print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.nested_eq
+#print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.arithSource_none
+#print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.huffSource_none
+#print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.aggParams_toSpec
+#print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.SourceSim.checked_base
+#print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.refineOne_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.refineOne_checked
+#print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.symbolBitmap_sim
+#print axioms JBIG2.Spec.SymbolDictEquiv.Symbol.symbolBitmap_noLimits

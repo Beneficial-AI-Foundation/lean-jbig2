@@ -1,3 +1,6 @@
+import JBIG2Spec.Decode.Halftone
+import JBIG2Spec.SymbolDictEquiv.Symbol
+import JBIG2Spec.SymbolDictEquiv.Columns
 import JBIG2Spec.Decode.Page
 import JBIG2Spec.Decode.Regions
 import JBIG2Spec.TextEquiv.HuffRefine

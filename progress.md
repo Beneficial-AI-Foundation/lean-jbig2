@@ -189,7 +189,7 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.1b | Compose the independent specification stages and page make-up into the skeleton and instantiate conditional C11. Split adapters by stage as needed. | 8.1a | JBIG2Spec/Decode.lean, JBIG2Spec/Decode/ | new | split (into 8.1b1–8.1b6) |
 | 8.1b1 | Implement a clause 8 page specification over Spec.Bitmap for PageState operations and prove simulation at toSpec with precise errors, using C5. Cover growth, crop, placement, stripes and finish. If too large, prioritise growth/crop proofs and record remaining work. | 8.1a | JBIG2Spec/Decode/Page.lean | new | done (2026-12-16) |
 | 8.1b2 | Independent generic (MQ and MMR) and refinement segment specifications returning Except Error (RegionInfo × Spec.Bitmap). Prove map-toSpec agreement via C6–C8 for every input including malformed ones. Share the structural header parser and enforce the same limits. Never use fast results to define the specification. | 8.1a | JBIG2Spec/Decode/Regions.lean | new | done (2026-12-16) |
-| 8.1b3 | Pattern dictionary and halftone segment specs and observational equivalence via C10. | 8.1a | JBIG2Spec/Decode/Halftone.lean | new | todo |
+| 8.1b3 | Pattern dictionary and halftone segment specs and observational equivalence via C10. | 8.1a | JBIG2Spec/Decode/Halftone.lean | new | done (2026-12-16) |
 | 8.1b4 | Symbol dictionary and text segment specs with precise errors and observational equivalence via C9. Split before selection. | 8.2e | JBIG2Spec/Decode/Symbols.lean, JBIG2Spec/Decode/Text.lean | new | todo |
 | 8.1b5 | Build the independent control state on Spec bitmaps and prove conditional walk and emission simulation with errors, ignoring only unobservable padding. | 8.1b1 | JBIG2Spec/Decode/Control.lean | new | todo |
 | 8.1b6 | Instantiate both spec entry points from the preceding stages. Derive conditional C11 on page metadata, pixels and error kind. | 8.1b1–8.1b5 | JBIG2Spec/Decode.lean | new | todo |
@@ -199,7 +199,14 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.2c | Prove Huffman text source simulation including refinement and custom tables. | 8.2a | JBIG2Spec/TextEquiv/Huffman.lean | new | done (2026-12-16 via 8.2c1 and 8.2c2) |
 | 8.2c1 | C9 Huffman text source: prove integer, raw bit and ID simulation for arbitrary well-coded tables with the right bit position and GR context relation, including failures. Provide a usable no-refinement decoder equivalence and prepare the source relation for huffRefine. | 8.2a | JBIG2Spec/TextEquiv/Huffman.lean | new | done (2026-12-16) |
 | 8.2c2 | C9 Huffman huffRefine simulation (alignment, BMSIZE and C8), instantiate full refined text simulation and prove Huffman text decoder equivalence. | 8.2c1 | JBIG2Spec/TextEquiv/HuffRefine.lean | new | done (2026-12-16) |
-| 8.2d | Complete C9 for symbol dictionaries with refinement and aggregation, both coding paths. Split before selection. | 8.2b, 8.2c, 5.8 | JBIG2Spec/SymbolDictEquiv/ | new | todo |
+| 8.2d | Complete C9 for symbol dictionaries with refinement and aggregation, both coding paths. Split before selection. | 8.2b, 8.2c, 5.8 | JBIG2Spec/SymbolDictEquiv/ | new | split (into 8.2d1–8.2d7) |
+| 8.2d1 | C9 dictionary symbol refinement and aggregate simulation. Define a source simulation extending SymbolDictEquiv.SourceSim, including symbolId, refine and aggregate, with room for differing aggregate contexts and limits. Prove refineOne and symbolBitmap equivalence to checked and unlimited specs, using independent guards for checkInstances and a checked aggregate back end for nested text refinement. Design for reusable loop proofs. | 8.2b, 8.2c, 5.8 | JBIG2Spec/SymbolDictEquiv/Symbol.lean | new | done (2026-12-16) |
+| 8.2d2 | Prove the C9 collective bitmap splitting lemmas for columns, splitColumns and sumWidths via toSpec, then finishClass equivalence including an independent checkCollective size guard and a collective source simulation hypothesis. Include arbitrary failure. | 8.2c, 5.8 | JBIG2Spec/SymbolDictEquiv/Columns.lean | new | done (2026-12-16) |
+| 8.2d3 | Lift checked class handling to classLoop, heightLoop and decode for all modes with exact symbol and work guards. Relate the unlimited version to the original spec. | 8.2d1, 8.2d2 | JBIG2Spec/SymbolDictEquiv/Loop.lean | new | todo |
+| 8.2d4 | Discharge concrete arithmetic dictionary source simulation with refinement, aggregation, C3, C8 and text refinement contexts. | 8.2d1 | JBIG2Spec/SymbolDictEquiv/Arithmetic.lean | new | todo |
+| 8.2d5 | Prove Huffman collective bitmap source simulation, both raw and MMR, with exact reader position. | 8.2c | JBIG2Spec/SymbolDictEquiv/Collective.lean | new | todo |
+| 8.2d6 | Prove Huffman dictionary source simulation including one-instance and aggregate refinement and table well-formedness. | 8.2d1, 8.2d5 | JBIG2Spec/SymbolDictEquiv/Huffman.lean | new | todo |
+| 8.2d7 | Apply loop theorems to derive full dictionary decoder and region equivalence in both modes. | 8.2d3, 8.2d4, 8.2d6 | JBIG2Spec/SymbolDictEquiv/Region.lean | new | todo |
 | 8.2e | Assemble C9 for all text and dictionary paths on every input including errors and limits. | 8.2d | JBIG2Spec/C9.lean | new | todo |
 | 8.3 | C11 with no hypotheses: the segment-data, structure and page make-up equivalences; 8.1's stage hypotheses discharged from C2–C10 | 8.1, 8.2, 6.4 | `JBIG2Spec/C11.lean`, `JBIG2Spec/C11/` | new | todo |
 | 8.4 | Reference encoder end to end: a page as one generic region; a page as a symbol dictionary and a text region; sequential file and embedded output | 5.5a, 5.5b, 4.8 | `JBIG2Encode/Encode.lean`, `Tests/Encode.lean` | new | done (2026-12-16 via 8.4a and 8.4b) |
@@ -398,6 +405,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 36: PageState.toSpec_* simulates page operations with exact errors. RefineReference.toSpec and decodeGenericSegment_eq/decodeRefineSegment_eq lift C6–C8. Huffman refinement requires WellCoded for RSIZE as well as the eight HuffTablesOK fields.
 
+* Wave 37: PatternDictionary.toSpec_bytes preserves retention. MMR plane offsets are stop minus remaining bits divided by eight. Symbol.checked adds the aggregate count guard to Symbol.arithSource or Symbol.huffSource which guard nested refinement. Columns.CollectiveSim needs sufficient columns, with no prior bitmaps on collective finishClass.
+
 ## Decisions and deviations from the design document
 
 * 2026-12-16 — 7.4: accept the 38 strict matches to published BMPs, allow issue17871_top_right and issue17871_bottom_right only with deadRefs, reject jbig2_file_header, bug_867501 and both legacy variants in both modes, and require the consumer to reject bug_674771 on dimension mismatch. See docs/deviations-from-spec.md §2 for all 45 individual results. No decoder defect identified.
@@ -474,3 +483,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 35 (phase 8, PR #9): 8.2b 8.2c1 8.4b done. Both encoder paths tested, 30 suites passed and 1005 theorem checks passed. None returned. Commit "wave 35: concrete text source proofs and the symbol page encoder".
 * 2026-12-16 — phase 7 milestone: PR #8 marked ready for review after both jobs of run 49830959890 passed at eb4a344.
 * 2026-12-16 — wave 36 (phase 8, PR #9): 8.1b1 8.1b2 8.2c2 done. All 30 suites and 1025 axiom checks passed. None returned. Commit "wave 36: page make-up, generic and refinement segments, Huffman refinement".
+* 2026-12-16 — wave 37 (phase 8, PR #9): 8.1b3 8.2d1 8.2d2 done. 30 suites, 1047 axiom checks passed. None returned. Commit "wave 37: halftone segment equality and symbol dictionary simulations".
