@@ -19,9 +19,10 @@ and compare.  Outcomes per stream: same hash; both fail; a known deviation (KNOW
 with its reason; when it names a stream coding the same image, our hash must equal
 jbig2dec's hash of that stream); otherwise an unexplained difference.
 
-The supported set defaults to the types this phase decodes: {38, 39, 48, 49, 50, 51, 52,
-62} (immediate generic regions, page information, end of page / stripe / file, profiles,
-extension).  `--types 36,40,42,43,53` widens it as later phases add segment types.
+The supported set defaults to the types decoded so far: {36, 38, 39, 40, 42, 43, 48, 49,
+50, 51, 52, 53, 62} (generic regions, intermediate included; refinement regions; page
+information, end of page / stripe / file, profiles, code tables, extension; task 4.7).
+`--types N,...` widens it as later phases add segment types.
 Embedded (PDF) streams are not compared yet: `page-dump` reads files only until task 7.1.
 
 Usage (from the repository root, stdlib only; needs `lake build page-dump` first):
@@ -45,12 +46,52 @@ FILES = os.path.join(ROOT, "corpus", "files")
 WALKER = [sys.executable, "-I", os.path.join(ROOT, "scripts", "walk-segments.py")]
 DECODE_REF = [sys.executable, "-I", os.path.join(ROOT, "scripts", "decode-ref.py")]
 FILE_GROUPS = ["jbig2dec", "artifex-tests", "serenity", "hayro-jbig2"]
-DEFAULT_TYPES = {38, 39, 48, 49, 50, 51, 52, 62}
+DEFAULT_TYPES = {36, 38, 39, 40, 42, 43, 48, 49, 50, 51, 52, 53, 62}
 HASH_RE = re.compile(r"^[0-9a-f]{40}$")
 
 # File name -> (reason, stream of the same directory coding the same image or None).
-# Seeded with the findings of task 3.9 (progress.md Gotchas, "Pages (3.9)").
+# Seeded with the findings of task 3.9 (progress.md Gotchas, "Pages (3.9)"); refinement and
+# intermediate regions added by task 4.7.
+NYI36 = "jbig2dec 0.20 does not implement the intermediate generic region (36, NYI)"
+PAGE_REF = ("jbig2dec refines against the whole page with DX = DY = 0 instead of the page "
+            "area under the region (7.4.7.4)")
 KNOWN = {
+    # hayro-jbig2: every refine_* stream codes `truchet`, = jbig2dec's generic_template0
+    "composite_and_xnor_refine.jbig2": (NYI36, "composite_and_xnor.jbig2"),
+    "composite_or_xor_replace_refine.jbig2": (NYI36, "composite_or_xor_replace.jbig2"),
+    "memory_intermediate_regions.jbig2":
+        (NYI36 + "; the regions are never placed (blank page, retain bits 0: not stored)",
+         None),
+    "refine_lossless.jbig2": (NYI36, "generic_template0.jbig2"),
+    "refine_refined_region.jbig2": (NYI36, "generic_template0.jbig2"),
+    "refine_template0.jbig2": (NYI36, "generic_template0.jbig2"),
+    "refine_template0_custom_at.jbig2": (NYI36, "generic_template0.jbig2"),
+    "refine_template0_custom_at_tpgron.jbig2": (NYI36, "generic_template0.jbig2"),
+    "refine_template0_tpgron.jbig2": (NYI36, "generic_template0.jbig2"),
+    "refine_template1.jbig2": (NYI36, "generic_template0.jbig2"),
+    "refine_template1_tpgron.jbig2": (NYI36, "generic_template0.jbig2"),
+    "refine_trailing_7fff_stripped_many.jbig2": (NYI36, "generic_template0.jbig2"),
+    "refine_page_part.jbig2": (PAGE_REF, "generic_template0.jbig2"),
+    "lenient_intermediate_page_refinement.jbig2":
+        ("hayro lenient: an intermediate refinement (40) with no reference breaks 7.3.1 "
+         "(refCount, segmentGraph); 7.4 decides", None),
+    "lenient_refinement_of_immediate_region.jbig2":
+        ("hayro lenient: a refinement refers to an immediate region, 7.3.1 (refType, "
+         "segmentGraph); 7.4 decides", None),
+    # SerenityOS: the bitmap-refine* streams code the image of bitmap.jbig2
+    "bitmap-composite-and-xnor-refine.jbig2": (NYI36, "bitmap-composite-and-xnor.jbig2"),
+    "bitmap-composite-or-xor-replace-refine.jbig2":
+        (NYI36, "bitmap-composite-or-xor-replace.jbig2"),
+    "bitmap-refine-customat-tpgron.jbig2": (NYI36, "bitmap.jbig2"),
+    "bitmap-refine-customat.jbig2": (NYI36, "bitmap.jbig2"),
+    "bitmap-refine-lossless.jbig2": (NYI36, "bitmap.jbig2"),
+    "bitmap-refine-refine.jbig2": (NYI36, "bitmap.jbig2"),
+    "bitmap-refine-template1-tpgron.jbig2": (NYI36, "bitmap.jbig2"),
+    "bitmap-refine-template1.jbig2": (NYI36, "bitmap.jbig2"),
+    "bitmap-refine-tpgron.jbig2": (NYI36, "bitmap.jbig2"),
+    "bitmap-refine.jbig2": (NYI36, "bitmap.jbig2"),
+    "bitmap-trailing-7fff-stripped-harder-refine.jbig2": (NYI36, "bitmap.jbig2"),
+    "bitmap-refine-page-subrect.jbig2": (PAGE_REF, "bitmap.jbig2"),
     "generic_template0_ext.jbig2":
         ("extended template: jbig2dec refuses it (no oracle)", "generic_template0.jbig2"),
     "generic_template0_ext_custom_at.jbig2":

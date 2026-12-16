@@ -1,6 +1,8 @@
 import JBIG2.Structure
 import JBIG2.Page
 import JBIG2.GenericSegment
+import JBIG2.RefineSegment
+import JBIG2.Huffman
 
 /-!
 # The control procedure: stream → pages (Plan.md §3, §5.2 "Segments and pages", §9; T.88 7.1, clause 8; task 3.10)
@@ -32,6 +34,28 @@ buffers of the embedded organisation.
   `decodeGenericSegment` (6.2, 7.4.6; unknown data length when the header declared
   `0xFFFFFFFF`, 7.2.7), then `PageState.placeRegion` (8.2 step 5a; the combination operator
   rule of `JBIG2/Page.lean`, strict unless `DecodeOptions.lenientOp`).
+* **Intermediate generic region** (36, 8.2 step 5b): `decodeGenericSegment` (its data length
+  is always known, 1.2), the result is **stored** (below), not placed (jbig2dec 0.20 does not
+  implement type 36: it stops with "unhandled segment type"; SerenityOS
+  `handle_intermediate_direct_region`, hayro `store_region` keep it).
+* **Generic refinement region** (40 intermediate, 42 immediate, 43 immediate lossless;
+  7.4.7, `decodeRefineSegment` in `JBIG2/RefineSegment.lean`). The reference (7.4.7.4): the
+  stored result of the referred intermediate region when the segment refers to one
+  (`validate` allows at most one reference, of an intermediate region type, exactly one for
+  type 40), else the part of the open page's buffer under the region. A referred result
+  that is not stored (released by retention under `Options.deadRefs`, or never stored) is
+  `malformed`, stage `segment`, offset = the header start, `a` = the segment's number, `b` =
+  the referred number. The referred intermediate result is **consumed**: an intermediate
+  region may be referred to by only one non-extension segment (7.3.1, `validate`), so it is
+  released at once (as jbig2dec does). Immediate results (42, 43; 8.2 step 5d) are placed
+  with `PageState.placeRegion` and the region's operator; a refinement that refers to no
+  region was required to use REPLACE (7.4.7.5) and is exempt from the page's "operator not
+  overridden" rule (7.4.8.5 NOTE 1, `lenientOp := true` for that call). Intermediate results
+  (40; 5e) are stored. `DecodeOptions.lenientRefine` skips the 7.4.7.5 operator and
+  geometry rules.
+* **Code table** (53, 7.4.13, B.2): `Huffman.parseCodeTable` (header, lines, B.3 code
+  assignment, lookup table); the table is **stored** for later text regions and symbol
+  dictionaries (phase 5, `State.table?`).
 * **End of stripe** (50, 7.4.10): `parseEndOfStripe`, `PageState.endOfStripe`.
 * **End of page** (49, 7.4.9): `parseEndOfPage`; the page is finished (`PageState.finish`,
   final height of a striped page of unknown height) and emitted.
@@ -41,17 +65,39 @@ buffers of the embedded organisation.
   (`parseProfiles`, `parseExtension`: exact lengths; a necessary unknown extension is
   `unsupported`) and otherwise ignored.
 * **Every other type** — symbol dictionary (0), text regions (4, 6, 7), pattern dictionary
-  (16), halftone regions (20, 22, 23), the **intermediate** generic region (36; task 4.7
-  adds the store of intermediate regions), refinement regions (40, 42, 43), tables (53),
-  colour palette (54): `Error.unsupported`, stage `segment`, offset = the segment's header
-  start, `a` = the type code, `b` = the segment number. **These are phase gaps** (the
-  ledger's tasks 4.7, 5.x, 6.x add them), not decisions: Plan.md §3 rule 5 (the fast decoder
+  (16), halftone regions (20, 22, 23), colour palette (54): `Error.unsupported`, stage
+  `segment`, offset = the segment's header start, `a` = the type code, `b` = the segment
+  number. **These are phase gaps** (the ledger's tasks 5.x, 6.x add them), not decisions: Plan.md §3 rule 5 (the fast decoder
   accepts exactly what the specification accepts) is about the fast and the spec decoder
   of one stage, and the spec control procedure (8.1) will have the same coverage as this
   one at each phase. (A reserved type cannot reach the pass: `validate` rejects it; it
   takes the same branch.)
 * After the last node, a page still open is finished and emitted (an embedded stream has
   no end of page segment; in a file organisation `validate` requires one).
+
+## The store of retained results (7.2.4, 8.2; `State.store`)
+
+Results that later segments may refer to — intermediate region results (36, 40; later 4,
+20) and code tables (53; later dictionaries) — are kept in a map from **node index** to the
+result and its page number (0 for a global segment), `State.store`:
+
+* A result is stored only when its segment's own retention bit is 1 (7.2.4: "If the retain
+  bit for this segment value is 0, then no segment may refer to this segment"), or when
+  `Options.deadRefs` tolerates references to released segments.
+* After a segment has been decoded, every referred-to segment whose retention bit in this
+  segment's header is 0 is **released** (7.2.4: no later segment may refer to it), unless
+  `Options.deadRefs`. An intermediate region is released as soon as a refinement consumes
+  it (above).
+* When a page ends (end of page, a new page information segment, the end of the input) the
+  results of that page are released: a segment may refer only to segments of its own page
+  or global ones (7.3.2, `validate`'s `refPage`). Global results stay until retention
+  releases them.
+* **Retained memory** (Plan.md §3 rule 3): the packed bytes of the stored bitmaps are
+  summed (`State.retained`); before a bitmap is stored, the sum with it **and the open
+  page's buffer** is checked against `Limits.maxRetainedBytes` (`limitExceeded
+  .retainedBytes`, stage `page`, offset = the segment's data start). Code tables are not
+  counted: each is bounded by `Limits.maxHuffmanLines` (its lookup table by 2¹² entries) and
+  their number by `Limits.maxSegments`.
 
 **One page at a time.** Segments of a page are applied to the page opened by its page
 information segment. T.88 does not forbid interleaving the segments of two pages, but no
@@ -109,11 +155,29 @@ structure DecodeOptions where
   /-- Combine a region with its own operator even when the page does not allow overriding
   (jbig2dec; `PageState.placeRegion`). -/
   lenientOp : Bool := false
+  /-- Skip the operator and geometry rules of 7.4.7.5 for refinement region segments (a
+  refinement of the page area must use REPLACE; a refinement of a region must have its
+  size, location and operator; jbig2dec checks neither; `decodeRefineSegment`). -/
+  lenientRefine : Bool := false
 
 namespace Control
 
+/-- A result kept for later segments (module doc, "The store"). -/
+inductive Stored where
+  /-- An intermediate region result (36, 40): its region information and bitmap. -/
+  | region (ri : RegionInfo) (b : Bitmap)
+  /-- A code table (53): the table (B.2) and its lookup table. -/
+  | table (t : Spec.Huffman.Table) (ft : Huffman.FastTable)
+
+/-- The packed bytes a stored result counts towards `Limits.maxRetainedBytes` (bitmaps only;
+module doc). -/
+def Stored.bytes : Stored → Nat
+  | .region _ b => b.data.size
+  | .table _ _ => 0
+
 /-- The state of the control procedure between two segments: the page currently open (its
-number and page state), the pages emitted so far and the packed bytes of those pages. -/
+number and page state), the pages emitted so far, the packed bytes of those pages, and the
+store of retained results with its size. -/
 structure State where
   /-- The page currently open: its number and state. -/
   cur : Option (Nat × PageState) := none
@@ -121,12 +185,54 @@ structure State where
   pages : Array Page := #[]
   /-- The packed bytes of the emitted pages (`strideOf width × height` each). -/
   decoded : Nat := 0
+  /-- The retained results: node index ↦ (page number, 0 for global; result). -/
+  store : Std.HashMap Nat (Nat × Stored) := ∅
+  /-- The sum of `Stored.bytes` over `store`. -/
+  retained : Nat := 0
 
 /-- The packed size of a `w × h` bitmap in bytes. -/
 def packedBytes (w h : Nat) : Nat := Bitmap.strideOf w * h
 
+namespace State
+
+/-- The stored result of node `j`, if any. -/
+def stored? (st : State) (j : Nat) : Option Stored := (st.store.get? j).map (·.2)
+
+/-- The stored code table of node `j`, if any (for text regions and symbol dictionaries,
+phase 5). -/
+def table? (st : State) (j : Nat) : Option (Spec.Huffman.Table × Huffman.FastTable) :=
+  match st.stored? j with
+  | some (.table t ft) => some (t, ft)
+  | _ => none
+
+/-- Releases the stored result of node `j` (no-op when none is stored). -/
+def release (st : State) (j : Nat) : State :=
+  match st.store.get? j with
+  | some (_, s) => { st with store := st.store.erase j, retained := st.retained - s.bytes }
+  | none => st
+
+/-- Releases every stored result of page `p`. -/
+def releasePage (st : State) (p : Nat) : State :=
+  let gone := st.store.fold (fun acc _ (q, s) => if q == p then acc + s.bytes else acc) 0
+  { st with store := st.store.filter (fun _ (q, _) => q != p), retained := st.retained - gone }
+
+/-- Stores the result `s` of node `i` of page `p` when `keep` (module doc): the retained
+bytes with it and the open page's buffer are checked against `Limits.maxRetainedBytes`
+first (`limitExceeded .retainedBytes`, stage `page`, at `offset`). -/
+def put (L : Limits) (st : State) (i p : Nat) (s : Stored) (keep : Bool) (offset : Nat) :
+    Except Error State := do
+  if !keep then return st
+  let pageBytes := match st.cur with
+    | some (_, ps) => ps.bitmap.data.size
+    | none => 0
+  L.check .retainedBytes (st.retained + s.bytes + pageBytes) .page offset
+  let st := st.release i
+  pure { st with store := st.store.insert i (p, s), retained := st.retained + s.bytes }
+
+end State
+
 /-- Finishes the open page, if any (`PageState.finish`, errors at `offset`), checks the
-decoded-bytes total and emits it. -/
+decoded-bytes total, emits it and releases its stored results. -/
 def emit (L : Limits) (st : State) (offset : Nat) : Except Error State :=
   match st.cur with
   | none => .ok st
@@ -134,9 +240,10 @@ def emit (L : Limits) (st : State) (offset : Nat) : Except Error State :=
     let b ← ps.finish offset
     let total := st.decoded + packedBytes b.width b.height
     L.check .decodedBytes total .page offset
-    pure { cur := none, decoded := total,
-           pages := st.pages.push
-             { number := n, info := ps.info, bitmap := b, defaultPixel := ps.defaultPixel } }
+    let page : Page :=
+      { number := n, info := ps.info, bitmap := b, defaultPixel := ps.defaultPixel }
+    let st' : State := { st with cur := none, decoded := total, pages := st.pages.push page }
+    pure (st'.releasePage n)
 
 /-- The page number of a node (0 for a global node; `validate` gives every region, end of
 stripe and end of page segment a page). -/
@@ -154,6 +261,30 @@ def openPage (st : State) (n : Node) : Except Error PageState :=
     else .error (Error.unsupported .page n.seg.headerStart (pageOf n) p)
   | none => .error (Error.unsupported .page n.seg.headerStart (pageOf n) 0)
 
+/-- Whether node `n`'s own result must be stored (its retention bit, or `deadRefs`). -/
+def keeps (opt : DecodeOptions) (n : Node) : Bool :=
+  n.seg.header.retainSelf || opt.graph.deadRefs
+
+/-- The reference of a refinement node (7.4.7.4; module doc): the stored region of its one
+referred node (`malformed`, stage `segment`, `a` = its number, `b` = the referred number,
+when none is stored), or the page buffer `page` when it refers to nothing. -/
+def refineReference (st : State) (n : Node) (page : Bitmap) : Except Error RefineReference :=
+  match n.refs with
+  | [] => .ok (.page page)
+  | j :: _ =>
+    match st.stored? j with
+    | some (.region ri b) => .ok (.region ri b)
+    | _ => .error (Error.malformed .segment n.seg.headerStart n.number
+        (n.seg.header.referred.headD 0))
+
+/-- Releases the referred segments of `n` whose retention bit in `n`'s header is 0 (7.2.4),
+unless `deadRefs` (module doc). -/
+def releaseReferred (opt : DecodeOptions) (st : State) (n : Node) : State :=
+  if opt.graph.deadRefs then st
+  else
+    (n.refs.zipIdx).foldl
+      (fun st (j, k) => if n.seg.header.retainsReferred k then st else st.release j) st
+
 /-- The result of one step: go on with the new state, or stop (end of file). -/
 inductive Next where
   /-- Continue with this state. -/
@@ -161,8 +292,9 @@ inductive Next where
   /-- Stop after an end-of-file segment, with this state. -/
   | stop (st : State)
 
-/-- One step of the control procedure (module doc): applies node `n` to the state. -/
-def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (n : Node) :
+/-- One step of the control procedure (module doc): applies node `n`, at index `i`, to the
+state. -/
+def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat) (n : Node) :
     Except Error Next := do
   let r ← inp.dataReader n.seg
   let off := n.seg.dataStart
@@ -179,6 +311,26 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (n : Node
     let (ri, b) ← decodeGenericSegment L r n.seg.header.dataLength.isNone
     let ps ← ps.placeRegion ri b off opt.lenientOp
     pure (.cont { st with cur := some (pageOf n, ps) })
+  | .intermediateGeneric =>
+    let _ ← openPage st n
+    let (ri, b) ← decodeGenericSegment L r n.seg.header.dataLength.isNone
+    pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
+  | .intermediateRefine | .immediateRefine | .immediateLosslessRefine =>
+    let ps ← openPage st n
+    let ref ← refineReference st n ps.bitmap
+    let (ri, b) ← decodeRefineSegment L r ref opt.lenientRefine
+    -- the referred intermediate region is consumed (7.3.1: referred to only once)
+    let st := match n.refs with
+      | j :: _ => st.release j
+      | [] => st
+    if n.type == .intermediateRefine then
+      pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
+    else
+      let ps ← ps.placeRegion ri b off (opt.lenientOp || n.refs.isEmpty)
+      pure (.cont { st with cur := some (pageOf n, ps) })
+  | .tables =>
+    let (t, ft, _) ← Huffman.parseCodeTable L r
+    pure (.cont (← st.put L i (pageOf n) (.table t ft) (keeps opt n) off))
   | .endOfStripe =>
     let ps ← openPage st n
     let (e, _) ← parseEndOfStripe (r.withStage .page)
@@ -199,15 +351,17 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (n : Node
     pure (.cont st)
   | t => throw (Error.unsupported .segment n.seg.headerStart t.toCode n.number)
 
-/-- The pass over the nodes in stream order (structural recursion on the list). -/
-def walk (L : Limits) (opt : DecodeOptions) (inp : Input) : List Node → State →
+/-- The pass over the nodes in stream order, `i` the index of the first (structural
+recursion on the list). After each node its referred segments are released as their
+retention bits say (`releaseReferred`). -/
+def walk (L : Limits) (opt : DecodeOptions) (inp : Input) : List Node → Nat → State →
     Except Error State
-  | [], st => .ok st
-  | n :: rest, st =>
-    match step L opt inp st n with
+  | [], _, st => .ok st
+  | n :: rest, i, st =>
+    match step L opt inp st i n with
     | .error e => .error e
     | .ok (.stop st') => .ok st'
-    | .ok (.cont st') => walk L opt inp rest st'
+    | .ok (.cont st') => walk L opt inp rest (i + 1) (releaseReferred opt st' n)
 
 end Control
 
@@ -216,7 +370,7 @@ the buffers `inp` (module doc): walks the nodes in stream order and returns the 
 the order they end. Reused by the embedded entry point (task 7.1). -/
 def decodeStructure (L : Limits) (opt : DecodeOptions) (inp : Input) (s : Structure) :
     Except Error (Array Page) := do
-  let st ← Control.walk L opt inp s.nodes.toList {}
+  let st ← Control.walk L opt inp s.nodes.toList 0 {}
   let st ← Control.emit L st 0
   pure st.pages
 
