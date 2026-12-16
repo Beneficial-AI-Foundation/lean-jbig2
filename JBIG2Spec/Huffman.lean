@@ -43,9 +43,15 @@ number `CODES[i]`, most significant bit first.
 supply valid lengths). `assignCodes` returns `none` exactly when some line with
 `PREFLEN ≥ 1` has
 
-* `PREFLEN > 32` (`maxPrefLen`) — a project choice from the task brief: SerenityOS asserts
-  every length is below 32 and jbig2dec's lookup table cannot hold codes longer than its
-  maximum table size, while hayro-jbig2 accepts lengths up to 255; or
+* `PREFLEN > 255` (`maxPrefLen`). In a user table (B.2) `PREFLEN` is read with `HTPS` bits,
+  `HTPS = ((flags >> 1) & 7) + 1 ≤ 8`, so `PREFLEN ≤ 255` always and this bound never rejects
+  a parsed table; the standard tables (B.5) have codes of at most 9 bits. The bound only
+  keeps `assignCodes` meaningful on arbitrary `Table`s and fixes the fast decoder's slow-path
+  window (`JBIG2/Huffman.lean`, `peekBitsPad maxPrefLen`). This is hayro-jbig2's behaviour
+  (`u8` prefix lengths, codes as bit vectors, "Prefix lengths go up to 255"); SerenityOS
+  asserts every length is below 32 and jbig2dec's lookup table cannot hold codes longer than
+  its maximum table size — both stricter than B.2 (task 4.5b raised the earlier cap of 32,
+  plan §3 rule 5: do not reject what the standard allows); or
 * `CODES[i] ≥ 2^PREFLEN`, i.e. the code does not fit its length (the lengths are
   over-subscribed). This is hayro-jbig2's rule (`HuffmanError::InvalidCode` when the running
   code overflows its length) and jbig2dec's ("ran off the end of the entries table");
@@ -142,8 +148,9 @@ def codeBits : Nat → Nat → List Bool
   | 0, _ => []
   | p + 1, c => (c / 2 ^ p % 2 == 1) :: codeBits p c
 
-/-- The longest prefix length accepted (see the module doc, "Rejection rule"). -/
-def maxPrefLen : Nat := 32
+/-- The longest prefix length accepted: 255, the largest `PREFLEN` an 8-bit `HTPS` field can
+hold (B.2), as hayro-jbig2 (see the module doc, "Rejection rule"). -/
+def maxPrefLen : Nat := 255
 
 /-- Turns numeric codes into bit codes, dropping lines without a code, and rejects a code
 longer than `maxPrefLen` or not fitting its length. -/

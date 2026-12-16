@@ -20,9 +20,10 @@ Checks `JBIG2/Huffman.lean` against the bit-by-bit specification `Spec.Huffman.d
   `bitmap-symbol-symhuffcustom-texthuffcustom.jbig2` (lines checked against its JSON
   description for the first), hayro-jbig2 `huffman_custom_table_htlow_min` (HTLOW = −2³¹)
   and `lenient_table_past_hthigh` (the last normal line passes HTHIGH; accepted, as B.2 reads
-  it — hayro's strict mode rejects it). **Known deviation**: hayro-jbig2
-  `huffman_custom_table_long_prefixes` has prefix lengths up to 255, which B.3's cap of 32
-  (`Spec.Huffman.maxPrefLen`, task 4.5) rejects; the test pins the rejection.
+  it — hayro's strict mode rejects it), and `huffman_custom_table_long_prefixes` (HTPS = 8,
+  prefix lengths 1–255, a complete code; accepted as hayro accepts it since task 4.5b raised
+  `Spec.Huffman.maxPrefLen` to 255: lines and codes checked, fast = spec on random streams,
+  the slow path with its 255-bit window).
 
 `JBIG2_HUFFMAN_CASES` sets the random streams per table (default 40).
 -/
@@ -258,10 +259,52 @@ def run : IO Nat := do
   fails := fails + (← expect "serenity table 1 lines" ((tableOf Limits.default (serenityTables.getD 0 default)) ==
     some [⟨2, 0, 1, .normal⟩, ⟨1, 0, 2, .normal⟩, ⟨4, 3, 3, .normal⟩, ⟨3, 0, 11, .normal⟩,
       ⟨5, 6, 12, .normal⟩, ⟨0, 32, 0, .lower⟩, ⟨5, 32, 76, .upper⟩]))
-  -- Known deviation: prefix lengths up to 255 (hayro accepts); B.3's cap of 32 (task 4.5,
-  -- `Spec.Huffman.maxPrefLen`) rejects the table: malformed (a = 53, b = 7).
-  fails := fails + (← expect "long prefixes (lengths up to 255) rejected by the 32-bit cap"
-    ((errOf Limits.default hayroLongPrefixes).map (fun e => (e.kind, e.a, e.b)) == some (.malformed, 53, 7)))
+  -- Prefix lengths up to 255 (HTPS = 8), accepted as hayro accepts them (task 4.5b). The
+  -- table: HTLOW = 0, HTHIGH = 274, HTRS = 3; normal lines (2, 4, 0), (1, 2, 16), (3, 1, 20),
+  -- (255, 0, 22), then (PREFLEN k, 0, k + 19) for k = 4 … 254; lower line PREFLEN 255,
+  -- upper line PREFLEN 0 (no code).
+  let longExpected : Table :=
+    [⟨2, 4, 0, .normal⟩, ⟨1, 2, 16, .normal⟩, ⟨3, 1, 20, .normal⟩, ⟨255, 0, 22, .normal⟩] ++
+    (List.range 251).map (fun i => ⟨i + 4, 0, (i + 23 : Nat), .normal⟩) ++
+    [⟨255, 32, -1, .lower⟩, ⟨0, 32, 274, .upper⟩]
+  fails := fails + (← expect "long prefixes: lines"
+    (tableOf Limits.default hayroLongPrefixes == some longExpected))
+  -- B.3 codes: 0, 10, 110, then 1^(k−1)0 for length k = 4 … 254, then 1^254 0 (line
+  -- RANGELOW 22) and 1^255 (the lower line).
+  let ones (n : Nat) : List Bool := List.replicate n true
+  let longCodes : List (Int × List Bool) :=
+    [((16 : Int), [false]), ((0 : Int), [true, false]), ((20 : Int), [true, true, false])] ++
+    (List.range 251).map (fun i => (((i + 23 : Nat) : Int), ones (i + 3) ++ [false])) ++
+    [((22 : Int), ones 254 ++ [false]), ((-1 : Int), ones 255)]
+  match parseWith Limits.default hayroLongPrefixes with
+  | .ok (_, ft, r) =>
+    fails := fails + (← expect "long prefixes: all data consumed" (r.pos == r.stop))
+    fails := fails + (← expect "long prefixes: 256 codes, B.3 order and bits"
+      ((ft.codes.map (fun (e : Line × List Bool) => (e.1.rangeLow, e.2))).mergeSort
+          (fun a b => a.2.length < b.2.length || (a.2.length == b.2.length && decide (a.1 ≤ b.1))) ==
+        longCodes.mergeSort
+          (fun a b => a.2.length < b.2.length || (a.2.length == b.2.length && decide (a.1 ≤ b.1)))))
+    fails := fails + (← expect "long prefixes: prefix code" (decide (PrefixFree ft.codes)))
+    fails := fails + (← expect "long prefixes: width 12, longest code 255"
+      (ft.width == 12 && ft.codes.all (fun e => e.2.length ≤ 255) &&
+        ft.codes.any (fun e => e.2.length == 255)))
+    fails := fails + (← checkTable "long prefixes" ft (4 * cases) 204)
+    -- Explicit slow-path decodes: 1^254 0 → 22 (no range bits); 1^255 then 32 range bits 5
+    -- → −1 − 5 = −6; 1^30 0 (length 31, RANGELOW 50) → 50.
+    let dec (bits : List Bool) : Option (Option Int) :=
+      match ft.decode (BitReader.ofByteArray (bytesOf bits)) with
+      | .ok (v, _) => some v
+      | .error _ => none
+    let r32 (n : Nat) : List Bool := (List.range 32).reverse.map (fun j => n / 2 ^ j % 2 == 1)
+    fails := fails + (← expect "long prefixes: 255-bit code → 22"
+      (dec (ones 254 ++ [false]) == some (some 22)))
+    fails := fails + (← expect "long prefixes: lower line → -6"
+      (dec (ones 255 ++ r32 5) == some (some (-6))))
+    fails := fails + (← expect "long prefixes: 31-bit code → 50"
+      (dec (ones 30 ++ [false]) == some (some 50)))
+    fails := fails + (← expect "long prefixes: lower line, range bits cut → error"
+      (dec (ones 255 ++ (r32 5).take 8) == none))
+  | .error e => fails := fails + (← expect s!"long prefixes parse {repr e}" false)
   -- Codes of 13–20 bits (beyond the 12-bit lookup): the slow path. Complete code, HTPS 5.
   let dLong := tableData false 5 1 0 22 ((List.range 20).map (fun k => (k + 1, 0)) ++ [(20, 1)]) 0 0 0
   match parseWith Limits.default dLong with

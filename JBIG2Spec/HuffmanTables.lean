@@ -780,8 +780,11 @@ def decodeSeq : List CodedTable → List Bool → Option (List (Option Int))
 
 -- Over-subscribed lengths (three codes of length 1) are rejected.
 #guard assignCodes [⟨1, 0, 0, .normal⟩, ⟨1, 0, 1, .normal⟩, ⟨1, 0, 2, .normal⟩] == none
--- A prefix length above 32 is rejected.
-#guard assignCodes [⟨1, 0, 0, .normal⟩, ⟨33, 0, 1, .normal⟩] == none
+-- A prefix length above 255 (`maxPrefLen`, the largest 8-bit PREFLEN) is rejected; 33 and
+-- 255 are accepted (task 4.5b).
+#guard assignCodes [⟨1, 0, 0, .normal⟩, ⟨256, 0, 1, .normal⟩] == none
+#guard (assignCodes [⟨1, 0, 0, .normal⟩, ⟨33, 0, 1, .normal⟩]).map (·.map (·.2.length)) == some [1, 33]
+#guard (assignCodes [⟨1, 0, 0, .normal⟩, ⟨255, 0, 1, .normal⟩]).map (·.map (·.2.length)) == some [1, 255]
 -- Lines with `PREFLEN = 0` get no code.
 #guard (assignCodes [⟨0, 32, -1, .lower⟩, ⟨1, 0, 0, .normal⟩, ⟨1, 0, 1, .upper⟩]).map (·.length) == some 2
 -- An incomplete code: an unused code is read to the end and fails.
