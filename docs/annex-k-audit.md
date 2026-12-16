@@ -33,7 +33,11 @@ follow. TT6 uses codeStreamTest2 (37×8), the others codeStreamTest1 (64×56).
 | 6 | 6×6, 6×6 | malformed symbolDict at 85 | 83 | 83 |
 | 7 | Same as TT3 | malformed symbolDict at 91 | 1797 | 1027 |
 
-Lean diagnostics come from the initial strict Table K.1 run (task 8.6k1).
+The 8.6x5 recheck at `953e7df` reproduced the initial strict diagnostics
+(8.6k1) with both `decodeFile` and `Spec.decodeFile`, in strict and
+lenient modes. The [Annex K suite](../Tests/AnnexK.lean) checks the exact
+strict errors in `lake exe tests`. The independent script also reproduced
+the IAEX traces and both reference comparisons.
 The other columns compare page rasters with row padding removed. jbig2dec
 0.20 returned zero even on fatal errors (TT2 MMR, TT5 unknown refinement
 symbol, TT6 refinement OOB). It warned about excessive exports on TT3–TT7.
@@ -72,22 +76,34 @@ marker and supplies ones, as Lean does at end of input. It decodes height and
 width deltas with Annex A, renders the symbol pixels in context order using
 Figure 3(a), and reads IAEX after the final width OOB.
 
-| TT | Required flags | IAEX until first nonzero | Lean run budget |
-|---|---:|---|---:|
-| 3, 4, 7 | 3 | 11 zeros, then −5 | 8 |
-| 5 | 2 | 7 zeros, then −76 | 6 |
-| 6 | 2 | 11 zeros, then −5 | 6 |
+| TT | Required flags | IAEX until first nonzero | Failing run | Current run limit |
+|---|---:|---|---:|---:|
+| 3, 4, 7 | 3 | 11 zeros, then −5 | 12 | 1032 |
+| 5 | 2 | 7 zeros, then −76 | 8 | 1030 |
+| 6 | 2 | 11 zeros, then −5 | 12 | 1030 |
 
-The exact integers depend on treatment of the missing marker. Independently
-of that convention, §6.5.10 starts with flag zero and index zero. A zero
-run toggles the flag without advancing. Even two zeros are allowed, but
-decoding must continue until the flags cover the symbol set. A negative
-length cannot define the required run. Lean's `SymbolDict.exportLoop`
-reports `a=0, b=9` **before** reaching that negative value. It exhausts
-the budget of twice the symbol count plus two at index zero. The implementation sets this
-budget. Section 6.5.10 gives no such bound. Otherwise valid streams with
-many empty runs merit separate review.
-Increasing it would still leave these six test cases invalid.
+**The negative run now causes each rejection.** Section 6.5.10 starts
+at EXINDEX zero. Every zero toggles the flag and leaves the index
+unchanged. All five streams still need flags when the negative length
+arrives. The exact integers depend on the missing-marker convention.
+With Lean's implicit fill, the original run limits of 8 or 6 stopped the
+decoder among the zeros. The [current limits](audit/symbol.md#resource-policy)
+allow the entire trace. `SymbolDict.exportLoop` rejects the negative value
+as `malformed` with `a = 0` (EXINDEX) and `b = 9` (invalid run). The MQ
+reader points to the final FF byte in both cases, one byte before the
+exclusive stop. The offset and numeric details alone cannot distinguish
+these causes.
+
+To cross-check the Python trace in Lean, take segment 1 from `parseFile`,
+use `Input.dataReader` and `parseSymbolDictHeader`, then follow
+[`SymbolSegment.decodeArith`](../JBIG2/SymbolSegment.lean) with empty
+inputs and fresh contexts. Run [`SymbolDict.heightLoop`](../JBIG2/SymbolDict.lean)
+with the same initial state and budgets as `SymbolDict.decode`. From
+the returned state, repeatedly call `(arithSource p).value .iaex`,
+keeping its new state each time, up to the first nonzero value. This
+gave the runs above and final `d.pos` values 91, 91, 86, 85, 91 for
+TT3 through TT7 respectively. The [dictionary limit tests](../Tests/DictionaryLimits.lean)
+also distinguish a negative last permitted run from budget exhaustion.
 
 ## Independent structural defects
 

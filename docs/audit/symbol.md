@@ -2,16 +2,16 @@
 
 **Keep both legacy refusals.** The one-instance rule is explicit in
 6.5.8.2 step 3. The independent stream traces below reach both recorded
-failure offsets. Valid inputs can also hit two implementation bounds
-absent from the procedure, on redundant export runs and empty height
-classes. See 8.6x before sign-off.
+failure offsets. The decoder accepts redundant export runs and empty
+height classes within the explicit work limits described in 8.6x below.
 
-All rows audit revision `1203f9703bae79d0f80fd31bb73611d8aeb774d9`
-against [T.88 (08/2018)](../standard.md#11-verified-downloads). Pages are
+The original audit compared revision `1203f9703bae79d0f80fd31bb73611d8aeb774d9`
+with [T.88 (08/2018)](../standard.md#11-verified-downloads). Pages are
 printed numbers. Add 12 for PDF pages. I read the primary text and checked
 Figures 23–25, 32–36, H.12 and the p. 36 formula in the PDF. The scripts
-below ran independently of Lean. Tests and proofs are source references,
-not new test runs. Section 6.1 p. 13 leaves behavior outside the stream
+below ran independently of Lean. The 8.6x5 recheck at `953e7df` also ran
+the default Lean suites and checked the selected corpus dictionaries.
+Section 6.1 p. 13 leaves behavior outside the stream
 restrictions undefined. Distinguish possible rejection of a valid stream
 from acceptance of malformed input under project policy.
 
@@ -71,8 +71,9 @@ prefix length. See [Huffman findings](huff.md).
 
 A signed-byte check alone permits (0,0). For example, change the sole
 AT in an otherwise empty arithmetic template 1 dictionary to (0,0).
-`04 00 00 00` followed by eight zero count bytes parses, and no direct
-symbol reaches `Generic.validate`. An analogous unused RA1 can escape
+`04 00 00 00` followed by eight zero count bytes parses. Append
+`9F FF AC` for the required zero run. No direct symbol reaches
+`Generic.validate`. An analogous unused RA1 can escape
 `Refine.validate`. Decide strict header validation even when no bitmap
 uses a field. Preserve the different rule for RA2.
 
@@ -113,31 +114,78 @@ a lookahead pointer with a validated byte count.
 
 ## Empty classes and export runs (8.6x)
 
-The first DW can be OOB in 6.5.5 step 4c(i). No minimum class population
-or count of empty classes is given. An empty direct Huffman class still
-reaches 4d with total width zero. Both `decode` implementations allow
-at most SDNUMNEWSYMS empty classes across the dictionary, then reject
-(detail 7). Section 6.5.10 step 3 explicitly permits zero, with no bound
-on redundant runs. Both implementations allow only 2·total + 2 runs
-(detail 9). Treat excess work as a declared resource limit. Preserve a
-finite bound for MQ streams capable of returning more zeros at physical
-end. The [Annex K negative runs](../annex-k-audit.md) remain invalid
-even if their preceding zero runs are allowed.
+### Resource policy
 
-For **total zero** the loop exits before reading anything, and
-[Encode.SymbolDict.exportRuns](../../JBIG2Encode/SymbolDict.lean) emits
-nothing. A literal reading of steps 2–5 executes one run before testing,
-so it would require a zero. Both give empty output for that run, with
-different consumption. Exports are last and IAEX is never retained.
-Decide the writer and strict empty-payload policy explicitly. Having
-zero exports with a positive total still requires covering the whole total.
+Step 4c(i) of 6.5.5 permits OOB as the first DW. Such a class updates
+HCHEIGHT without advancing the symbol count. Direct Huffman still
+decodes the collective field in step 4d, with total width zero. In
+6.5.10 step 3 a zero-length run writes no flags. Step 4 still toggles
+CUREXFLAG. Neither procedure sets a maximum count for these repetitions.
+
+The following per-dictionary work limits apply in both presets and both
+coding modes, independently of the symbol pixel budget. Let `n` be
+SDNUMNEWSYMS and `t` be SDNUMINSYMS + SDNUMNEWSYMS.
+
+| Guard | Bound | Point of enforcement |
+|---|---|---|
+| `emptyClassLimit n` (`a0f4afc`) | `n + 1024` | After completing an empty class, including its collective data if applicable. |
+| `exportRunLimit t` (`2374092`) | `2 * t + 2 + 1024` | Before requesting another B.1 or IAEX value. Every run counts, including a zero. |
+
+Each completed class either adds a symbol or uses an empty-class credit.
+`heightClassFuel n` covers `n + emptyClassLimit n + 1` steps including
+the completion check. The export bound covers canonical runs and leaves
+extra room for redundant toggles. A finite bound matters even after the
+last physical arithmetic byte because MQ can supply further decisions.
+A conforming stream can exceed these implementation limits. The result is
+`limitExceeded .work` at stage `symbolDict`, with `a` the requested count
+and `b` the applicable bound. A negative or overshooting run within the
+budget remains `malformed` (EXINDEX, detail 9). A wrong export count
+gives the actual count and detail 10. The [Annex K audit](../annex-k-audit.md)
+confirms that TT3–TT7 reach negative IAEX values.
+
+### Zero total
+
+Step 2 of 6.5.10 precedes the first completion test in step 5. Since
+`ca3150e`, `exportLoop` consumes one zero even for `t = 0`. The
+[writer](../../JBIG2Encode/SymbolDict.lean) emits `exportRuns [] = [0]`.
+No symbols are selected. With `t > 0` and SDNUMEXSYMS zero, the runs
+must still cover all `t` symbols. Integer contexts are fresh per
+dictionary, including when bitmap contexts are retained.
+
+| Coding | Writer bytes for zero total | Empty payload, both presets |
+|---|---|---|
+| Huffman | `00` (five zero bits from B.1, three padding bits) | `truncated` at the missing code |
+| Arithmetic | `9F FF AC` (IAEX zero, MQ flush) | Implicit fill gives IAEX −2400, hence `malformed` detail 9 |
+
+[Tests/Decode](../../Tests/Decode.lean) `zeroTotalChecks` exercises both
+writers and the fast and specification embedded decoders under both
+presets. In the separate consumption check, decoding B.1 zero from
+`07` leaves three trailing one bits. The old
+context-reuse fixture's four zero bytes decode to IAEX 4159965976. It
+remains a negative test alongside the corrected retaining dictionary.
+Reproduce the arithmetic values with `IntDecode.decodeIntsFresh` on
+`pack []` or `pack [0,0,0,0]` and count 1. [Round-trip proof](../../JBIG2Spec/SymbolDictRoundTrip.lean)
+`decode_items` consumes the zero item before returning the source state
+related to the remaining items. The ordinary and
+[diagnostic](../../JBIG2Spec/Diagnostic/Height.lean) `exportLoop_sim`
+proofs cover the new termination order.
+
+### Threshold evidence
+
+Run `lake exe tests` and check `dictionary-limits`, `decode` and `annexk`.
+[DictionaryLimits](../../Tests/DictionaryLimits.lean) compares both
+segment decoders for arithmetic and Huffman coding with `n = t = 1`.
+Empty class 1025 succeeds and 1026 exceeds the bound. Run 1028 can
+complete the output. An overshoot or negative IAEX on that run still
+fails with detail 9. Needing run 1029 fails with a work limit.
+An even number of zero runs followed by 1 can validly export nothing.
 
 Reproduce the positive boundary cases with header
 `00 01 00 00 00 01 00 00 00 01` (direct Huffman, no inputs, one
 new, one export). B.4 height delta 1, B.2 width delta 1 or OOB,
 B.1 size zero, raw one-bit black rows and B.1 export runs yield these
-payloads. The script constructs bytes independently, with expected
-Lean paths derived from `heightLoop` and `exportLoop`.
+payloads. The script constructs bytes independently. The suite verifies
+both formerly rejected examples against the expected black bitmap.
 
 ```python
 def pack(bits):
@@ -150,11 +198,71 @@ for skips, zeros in [(0,1), (0,5), (2,1)]:
     print(payload.hex())
 ```
 
-| Observed payload hex | Interpretation and expected behavior at this revision |
+| Payload hex | Decoded result |
 |---|---|
 | `5f80800040` | One black 1 × 1, runs 0,1. Within bounds. |
-| `5f808000000004` | Same bitmap, five zeros then 1. Four-run budget expires before the fifth zero. |
-| `7e007e005f808080800040` | Two empty classes then one black 1 × 3. Second empty class exhausts the one-class allowance before the symbol. |
+| `5f808000000004` | Same bitmap, five zeros then 1. |
+| `7e007e005f808080800040` | Two empty classes then one black 1 × 3. |
+
+### Zero-total corpus evidence
+
+At `953e7df`, the [independent walker](../../scripts/walk-segments.py)
+framed 543 standalone and embedded streams. Six more failed framing
+and were excluded. Of 347 dictionary occurrences, four had zero total.
+All were segment 1 without references, with zero new and exported counts.
+
+| Corpus input | Data start | Arithmetic payload | Fast and specification result |
+|---|---:|---|---|
+| hayro `symbol_empty.jbig2` | 54 | `9F FF AC` | Empty dictionary, file accepted |
+| Serenity `bitmap-symbol-empty.jbig2` | 54 | `9F FF AC` | Empty dictionary, file accepted |
+| pdf.js `bitmap-symbol-empty/obj5.jb2e` | 41 | `9F FF AC` | Empty dictionary, embedded image accepted |
+| hayro `malformed_reused_contexts_of_another_template.jbig2` | 54 | absent | `malformed symbolDict 66 0 9` |
+
+The first three share the same 18-byte template 0 header. The last has
+a 12-byte retaining template 2 header. Its first failure now occurs
+before the later context mismatch. For each input, both
+`decodeSymbolSegment` functions ran on segment 1's `Input.dataReader`
+with default limits and no references. Both public file or embedded
+decoders gave the listed outcomes under both presets.
+
+To repeat the structural scan, run the following with `python3 -I` at the
+repository root after fetching the corpus. It uses declared export counts
+of earlier referenced dictionaries to identify candidates. The counts
+include globals each time their stream is used.
+
+```python
+from pathlib import Path
+import json, runpy
+w = runpy.run_path("scripts/walk-segments.py")
+files = failed = dictionaries = 0
+for p in Path("corpus/files").rglob("*"):
+    if p.suffix not in (".jb2", ".jbig2", ".jb2e"):
+        continue
+    embedded = p.suffix == ".jb2e"
+    g = json.loads(p.with_suffix(".json").read_text()).get("globals") if embedded else None
+    buf = {"main": p.read_bytes(), "globals": p.with_name(g["file"]).read_bytes() if g else None}
+    try:
+        _, segs, _ = w["walk"](buf["main"], buf["globals"], embedded)
+    except w["ParseError"]:
+        failed += 1
+        continue
+    files += 1
+    exports = {}
+    for s in sorted(segs, key=lambda x: x["num"]):
+        if s["type"] != 0:
+            continue
+        dictionaries += 1
+        b = buf[s["src"]][s["data"]:s["data"] + s["len"]]
+        f = int.from_bytes(b[:2], "big")
+        k = 2 + (0 if f & 1 else 2 if f & 0xc00 else 8)
+        k += 4 if f & 2 and not f & 0x1000 else 0
+        assert len(b) >= k + 8
+        exports[s["num"]] = int.from_bytes(b[k:k+4], "big")
+        n = int.from_bytes(b[k+4:k+8], "big") + sum(exports.get(i, 0) for i in s["refs"])
+        if n == 0:
+            print(p, s["num"], s["data"], b.hex(), s["refs"])
+print(files, failed, dictionaries)
+```
 
 ## Single-instance evidence
 
