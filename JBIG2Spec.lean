@@ -1,3 +1,6 @@
+import JBIG2Spec.RoundTrip.Framing
+import JBIG2Spec.RoundTrip.Page
+import JBIG2Spec.RoundTrip.PageInfo
 import JBIG2Spec.RoundTrip.Payload
 import JBIG2Spec.RoundTrip.GenericSegment
 import JBIG2Spec.RoundTrip.TextSegment
