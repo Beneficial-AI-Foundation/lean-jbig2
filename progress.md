@@ -444,7 +444,7 @@ Plan.md §7 row 9, §9. Exit: **M9**: safe-pdf renders every JBIG2 image of its 
 | 9.3a | Route JBIG2 image, stencil, soft and explicit mask streams, charge all live budgets, preserve inline rejection. | 9.2 | safe-pdf Core/Raster/Image.lean | wt | done (2026-12-16) |
 | 9.3b | Add routing tests per Plan §9.3 for XObjects, stencils, explicit and soft masks, indirect parameters, byte filter chain, quota propagation, invalid cases and inline exclusion. | 9.2 | safe-pdf SRC/LEAN/TEST/Tests/JBIG2Routing.lean | new | done (2026-12-16) |
 | 9.3c | Check worker build and integration, update documentation and change records. | 9.3a, 9.3b | safe-pdf README.md, SRC/DOC/api.md, progress.md | wt | done (2026-12-16) |
-| 9.4 | safe-pdf side: a source-PDF gate from pinned JBIG2-bearing PDFs — every placement against the page reference at a fixed view and tolerance, reference versions recorded | 9.3, 0.8 | (safe-pdf) corpus and worker render comparisons | wt | split (into 9.4a, 9.4b, 9.4c) |
+| 9.4 | safe-pdf side: a source-PDF gate from pinned JBIG2-bearing PDFs — every placement against the page reference at a fixed view and tolerance, reference versions recorded | 9.3, 0.8 | (safe-pdf) corpus and worker render comparisons | wt | done (2026-12-16) |
 | 9.4a | Independently enumerate pinned source PDF occurrences, page placements, masks, negative cases and any nonpainted objects, including host corpus. Verify SHA256 and page mapping. | 9.1, 0.8 | safe-pdf SRC/TEST/differential/jbig2/inventory.py and inventory.json | new | done (2026-12-16) |
 | 9.4b | Run actual worker on source PDFs with per-placement reference comparisons, validate tolerances and reject placeholders. Split first. | 9.3, 9.4a | safe-pdf JBIG2 differential gate | new | done (2026-12-16) |
 | 9.4b1 | Implement worker source placement comparison gate with fixed views, negative and placeholder checks and strict metrics. | 9.3a, 9.3b, 9.4a | safe-pdf SRC/TEST/differential/jbig2/pages.py and test_pages.py | new | done (2026-12-16) |
@@ -465,7 +465,10 @@ Plan.md §7 row 9, §9. Exit: **M9**: safe-pdf renders every JBIG2 image of its 
 | 9.4b3e3d1 | Generate and verify independent synthetic user-password AESV2 fixture and permanent positive and negative API tests, input limits, boundary lengths and controls. | 9.4b3e3a | safe-pdf Tests/Crypt.lean, adversarial/encrypted | wt | done (2026-12-16) |
 | 9.4b3e3d2 | Test authenticated worker wire and failure isolation against independent synthetic fixture. | 9.4b3e3b | safe-pdf Tests/Worker.lean | wt | done (2026-12-16) |
 | 9.4b3e3d3 | Publish reproducible full 161-page comparison report and independently verify coverage, exclusions, versions, results and tolerance against inventory. | 9.4b3e3c | safe-pdf differential/jbig2/report.json and verify_report.py | new | done (2026-12-16) |
-| 9.4c | Reconcile results for every placement, reproduce and document on both sides. | 9.4b | safe-pdf SRC/DOC/jbig2-pages.md and consumer ledger | wt | todo |
+| 9.4c | Reconcile results for every placement, reproduce and document on both sides. | 9.4b | safe-pdf SRC/DOC/jbig2-pages.md and consumer ledger | wt | done (2026-12-16) |
+| 9.4c1 | Document reproducible original-source worker comparisons, versions, tolerances, counts, exclusions, and support limits. | 9.4b | safe-pdf SRC/DOC/jbig2-pages.md | new | done (2026-12-16) |
+| 9.4c2 | Integrate offline coverage checker, comparator tests and encryption fixture regeneration into consumer CI. | 9.4b | safe-pdf .github/workflows/ci.yml | wt | done (2026-12-16) |
+| 9.4c3 | Audit integration and release documents for stale claims after sampling and explicit authentication, link reproducible results. | 9.4b | safe-pdf README.md, SRC/DOC/api.md, SRC/DOC/deviations-from-spec.md, differential/jbig2/encrypted.md | wt | done (2026-12-16) |
 | 9.5 | M9 check: consumer tests and worker comparisons run, every JBIG2 occurrence checked, the result recorded in both ledgers. Stop after M9 with green CI and both PRs ready for review. Do not start Phase 10. | 9.4 | — | solo | todo |
 Exit criterion checked: [ ]
 
@@ -786,6 +789,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 106: At safe-pdf 36592e5, report SHA-256 045a917877e40774e799839e41a8de913962da404eafe2c6d6e634deccfc8cf5. Node warning process IDs normalized. Text-view checks refusals explicitly for all three new encrypted fixtures.
 
+* Wave 107: Consumer [PR #60](https://github.com/Beneficial-AI-Foundation/safe-pdf/pull/60) at 798aae5 records [results](https://github.com/Beneficial-AI-Foundation/safe-pdf/blob/798aae58f38a7a36e7036e2ae7785af241c42880/SRC/DOC/jbig2-pages.md) for pin 4466c7ed6c5733e8acb8e3923ba396736793ca6c. The untraceable malformed document additionally failed the original-file probe at byte 226 for missing /Length, without rejection credit.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -944,3 +949,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 104 (phase 9, PR #10): 9.4b3d 9.4b3e1 9.4b3e2 done. Worker 156 within, 5 rejected, one open failure. 57 consumer suites, 37 decoder suites, hygiene and corpus passed. Commit "wave 104: verify 42 corrected downscales and document encrypted input".
 * 2026-12-16 — wave 105 (phase 9, PR #10): 9.4b3e3a 9.4b3e3b 9.4b3e3c done. All 157 placements and five negatives passed at 72 dpi, with 129 MuPDF and 27 PDF.js reference pages. 57 safe-pdf suites, 13 gate tests, 37 library suites, both hygiene gates and corpus passed. Commit "wave 105: verify original encrypted source through strict authenticated open".
 * 2026-12-16 — wave 106 (phase 9, PR #10): 9.4b3e3d1 9.4b3e3d2 9.4b3e3d3 done. Two matching worker runs. 57 consumer suites, 13 gate tests, 18 regenerated encryption fixtures, 37 decoder suites, both hygiene gates and corpus passed. Commit "wave 106: publish byte-reproducible worker report and authentication controls".
+* 2026-12-16 — wave 107 (phase 9, PR #10): 9.4c1 9.4c2 9.4c3 done. Reverified 153 plus 81 PDF inventory, offline report, 13 comparator tests, 18 fixture regenerations, 57 consumer suites, 37 library suites, both hygiene gates and corpus. Hosted consumer CI remains pending access. Commit "wave 107: document original PDF coverage and add offline CI checks".

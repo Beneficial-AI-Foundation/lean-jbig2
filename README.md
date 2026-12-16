@@ -7,6 +7,16 @@ for a Lean example, page selection, sample conversion and error handling.
 
 For a Lake dependency, use the [tested revision and `libraryOnly` configuration](docs/api.md#decoder-api-for-pdf-consumers) and import `JBIG2.Image`.
 
+## PDF integration
+
+The [safe-pdf integration](https://github.com/Beneficial-AI-Foundation/safe-pdf/pull/60)
+uses the pinned decoder inside its confined render worker. See the
+[reproduction steps](https://github.com/Beneficial-AI-Foundation/safe-pdf/blob/798aae58f38a7a36e7036e2ae7785af241c42880/SRC/DOC/jbig2-pages.md). The
+[source PDF comparisons](https://github.com/Beneficial-AI-Foundation/safe-pdf/blob/36592e522dc5fc21fae377f566d9e9ce0422c141/SRC/TEST/differential/jbig2/report.json)
+cover 157 valid placements and five required refusals at 72 dpi. The
+[inventory](https://github.com/Beneficial-AI-Foundation/safe-pdf/blob/36592e522dc5fc21fae377f566d9e9ce0422c141/SRC/TEST/differential/jbig2/inventory.json)
+also records an unused image and an unsupported filter chain in a malformed document.
+
 ## Verification
 
 For any input bytes, options and limits, Lean proves that the production
