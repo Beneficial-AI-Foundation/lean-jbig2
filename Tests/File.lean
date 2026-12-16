@@ -1,4 +1,6 @@
 import JBIG2.File
+import JBIG2.GenericSegment
+import JBIG2Encode.File
 
 /-!
 # Unit and corpus tests: file organisations (Plan.md §5.2 "Segments and pages"; T.88 Annex D, 7.2.7; task 1.3)
@@ -195,6 +197,29 @@ def runOrganisations : IO Nat := do
 /-- A 17-byte region information field (contents irrelevant). -/
 def regionInfo : List UInt8 := List.replicate 17 0
 
+/-- Without EOFB the black run ends in a zero byte, overlapping the 7.2.7 delimiter.
+Check that the parser finds the next segment and the region decoder sees the whole row. -/
+def runMmrDelimiter : IO Nat := do
+  let mut f := 0
+  let row := Spec.Bitmap.new 10 1 true
+  let hd : GenericRegionHeader := ⟨⟨10, 1, 0, 0, .or⟩, ⟨true, 0, false, false⟩, []⟩
+  let known := Encode.File.genericData hd row
+  let data := Encode.File.genericData hd row true
+  f := f + (← expect "known MMR omits EOFB" (known.drop 18 == [0x26, 0xA1, 0x00]))
+  f := f + (← expect "unknown MMR includes EOFB, delimiter and row count"
+    (data.drop 18 == [0x26, 0xA1, 0x00, 0x04, 0x00, 0x40, 0, 0] ++ be32 1))
+  let file := fhdr 0x01 ++ hdr 0 38 1 0xFFFFFFFF ++ data ++ seg 1 51 0 []
+  let parsed := pf file
+  f := f + (← expect "unknown MMR length and following EOF"
+    (sums parsed == some [(0, 38, .main, 24, 30), (1, 51, .main, 65, 0)]))
+  let decoded := do
+    let s ← (← parsed.toOption).segments[0]?
+    let r ← (({ main := pack file } : Input).dataReader s).toOption
+    (decodeGenericSegment Limits.default r s.header.dataLength.isNone).toOption
+  f := f + (← expect "unknown MMR actual height and all ten black pixels"
+    (decoded.map (fun (ri, bm) => (ri, bm.toSpec)) == some (hd.region, row)))
+  return f
+
 /-- Unknown-length immediate generic regions (7.2.7). -/
 def runUnknownLength : IO Nat := do
   let mut f := 0
@@ -304,6 +329,7 @@ def run : IO Nat := do
   f := f + (← runHeader)
   f := f + (← runOrganisations)
   f := f + (← runUnknownLength)
+  f := f + (← runMmrDelimiter)
   f := f + (← runCorpus)
   return f
 

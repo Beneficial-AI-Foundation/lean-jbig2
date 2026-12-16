@@ -1,12 +1,13 @@
 # MMR coding and framing audit
 
-**Open findings.** The mode and run tables match T.6. Every MMR block in
+**Writer corrected, decoder findings open.** The mode and run tables match T.6. Every MMR block in
 the printed H.1 example ends at the expected offset. The reference file
-writer omits mandatory EOFB for unknown-length MMR and can produce a stream
-whose segment length is misread. Both decoder modes also accept some
-nonconforming inputs. These findings need disposition before M8 sign-off.
+writer now includes mandatory EOFB for unknown-length MMR (8.6m1).
+Both decoder modes still accept some nonconforming inputs. These findings
+need disposition before M8 sign-off.
 
-Checked 2026-12-16 at `118fd4ee7f015b49d922284619216ebc555ac477` throughout.
+Initial audit on 2026-12-16 at `118fd4ee7f015b49d922284619216ebc555ac477`.
+Writer regression rechecked with the 8.6m1 fix on base `d30e239`.
 Sources are the [verified PDFs](../standard.md#11-verified-downloads) of
 T.88 (08/2018) and its normative reference T.6 (1988). Page numbers are
 printed pages. Add 12 and 2 respectively for one-based PDF pages. I used
@@ -37,7 +38,7 @@ must require EOFB.
 | Clause and pages | Required framing and checked path | Evidence and disposition |
 |---|---|---|
 | 6.2.6, p. 20 and 7.4.6, pp. 73–75 | Known-length generic region. No AT bytes. EOFB optional. [decodeGenericSegment](../../JBIG2/GenericSegment.lean) dispatches the segment remainder to `Mmr.decode`. | Matches. [decodeGenericSegment_eq](../../JBIG2Spec/Decode/Regions.lean), H.1 at 00D0. [File.genericCoded](../../JBIG2Encode/File.lean) omits EOFB as allowed. |
-| 6.2.6, p. 20, 7.2.7, p. 51 and 7.4.6.4, p. 75 | Unknown-length immediate generic region. EOFB mandatory, then byte alignment, 00 00 and a four-byte row count ≤ declared height. [unknownLength](../../JBIG2/File.lean) scans from byte 19. `splitRowCount` excludes the count, leaving 00 00 inside the reader. | Delimiter scan and row limit match. Both decoders permit missing EOFB. The writer omits it. See finding 1. |
+| 6.2.6, p. 20, 7.2.7, p. 51 and 7.4.6.4, p. 75 | Unknown-length immediate generic region. EOFB mandatory, then byte alignment, 00 00 and a four-byte row count ≤ declared height. [unknownLength](../../JBIG2/File.lean) scans from byte 19. `splitRowCount` excludes the count, leaving 00 00 inside the reader. | Delimiter scan and row limit match. Both decoders permit missing EOFB. The writer emits it (8.6m1). See finding 1. |
 | 6.5.5, pp. 34–36 and 6.5.9, pp. 39–40, Table 19 | Huffman direct symbols. Read SDHUFFBMSIZE, align, decode TOTWIDTH × HCHEIGHT and cut columns left to right. Positive BMSIZE bounds the entire MMR slice, EOFB optional. Zero selects raw rows of ceil(TOTWIDTH / 8) bytes each. | [SymbolDict.huffCollective, mmrCollective and uncompressed](../../JBIG2/SymbolDict.lean) match sizes. `checkCollective` checks area. [huffCollective_sim](../../JBIG2Spec/Diagnostic/Collective.lean) and [splitColumns_toSpec](../../JBIG2Spec/SymbolDictEquiv/Columns.lean). [collBits](../../JBIG2Encode/SymbolDict.lean) aligns, omits optional EOFB and zero-pads raw rows. See finding 4. |
 | 6.7.5, pp. 45–46, Table 27 and 7.4.4, pp. 69–70 | Pattern dictionary. Remaining segment bytes bound a single collective bitmap of width (GRAYMAX + 1) × HDPW and height HDPH. EOFB optional. Cut HDPW columns per pattern. | Matches [PatternDict.collective and cut](../../JBIG2/PatternDict.lean). [cut_toSpec](../../JBIG2Spec/HalftoneEquiv.lean), [patternDict_roundTrip](../../JBIG2Spec/HalftoneRoundTrip.lean). [encodePatternDict](../../JBIG2Encode/Halftone.lean) includes EOFB. Printed HPH in step 4(a) read as HDPH per Table 27. |
 | 6.6.5, pp. 41–44, Table 23, 7.4.5, pp. 70–72 and C.5, pp. 103–104, Table C.4 | Each gray-scale plane has grid dimensions, runs MSB first and needs EOFB, even the last. Align before the next plane. Reconstruct by cumulative XOR. | [GrayScale.mmrPlanes and ungray](../../JBIG2/Halftone.lean), [specification](../../JBIG2Spec/GrayScale.lean), [decodeHalftoneSegment_eq](../../JBIG2Spec/Decode/Halftone.lean). `encodeGrayScale` includes each EOFB. `mmrPlanes_encode` and H.1 confirm valid framing. See finding 2. |
@@ -50,21 +51,20 @@ With a one-byte slice, `80 2A` returned a white 1×1 bitmap at bit 8 and
 `00 80` failed. With four bytes, `80 08 00 80 2A` returned at bit 32.
 The following byte was outside each slice.
 
-## Open findings and malformed inputs
+## Findings and malformed inputs
 
-1. **Unknown length.** `Encode.File.genericData hd b true` uses the
-   known-length MMR code and appends 00 00 and the count. The separate
-   delimiter cannot replace EOFB. For a black 10×1 row this shortens the
-   measured segment by one byte, as reproduced below. With EOFB the scan
-   is unambiguous for ordinary T.6 rows. Across all legal mode and run
-   words the longest leading and trailing zero runs are seven and three.
-   EOFB starts with eleven zeros and ends in one, so at most fourteen zeros
-   meet at its start. Zero padding to the next byte leaves a nonzero final
-   byte. The earlier warning in `JBIG2Encode/File.lean` about internal 00 00
-   applies to the writer's unterminated output. Correct the writer and add
-   a regression. This helper is separate from C12's arithmetic page writers.
-   Both `Spec.decodeGenericSegment` and the fast version currently accept
-   the missing EOFB when enough row bits remain.
+1. **Unknown length.** The writer issue was fixed in 8.6m1.
+   `Encode.File.genericData hd b true` now requests EOFB before byte
+   alignment, the separate 00 00 delimiter and the count. Across all legal
+   mode and run words the longest leading and trailing zero runs are seven
+   and three. EOFB starts with eleven zeros and ends in one, so at most
+   fourteen zeros meet at its start. Padding to the next byte leaves a
+   nonzero final byte. [runMmrDelimiter](../../Tests/File.lean) checks the
+   10×1 case below, including the following EOF, actual row count and all
+   pixels. Known-length output stays unchanged. This helper is separate
+   from C12's arithmetic page writers. **Decoder issue open.** Both
+   `Spec.decodeGenericSegment` and the fast version still accept a missing
+   EOFB when enough row bits remain.
 2. **Gray-scale termination.** Each plane uses the unconditional optional
    `skipEofb`. Two 1×1 white planes encoded as `80 80` succeed and advance
    two bytes. Two properly terminated planes consume eight. Alternating
@@ -151,15 +151,15 @@ open JBIG2
 
 def black := Spec.Bitmap.new 10 1 true
 def hdr : GenericRegionHeader := ⟨⟨10, 1, 0, 0, .or⟩, ⟨true, 0, false, false⟩, []⟩
-def raw := Encode.File.genericData hdr black true
-def terminated := raw.take 18 ++ Encode.Mmr.encodeBytes black true ++ [0,0] ++ be32 1
+def terminated := Encode.File.genericData hdr black true
+def raw := terminated.take 18 ++ Encode.Mmr.encodeBytes black false ++ [0,0] ++ be32 1
 #eval [raw, terminated].map fun bs =>
   (bs.length, (unknownLength (Reader.ofByteArray (pack bs))).toOption)
 ```
 
-The writer emits `26 A1 00` followed by the delimiter and row count.
-The terminated version emits `26 A1 00 04 00 40` before those fields.
+The old framing, reconstructed as `raw`, ends the bitmap with `26 A1 00`.
+The fixed writer emits `26 A1 00 04 00 40` before the delimiter and row count.
 Observed length pairs were `[(27, some 26), (30, some 30)]`. Decoding the
 terminated version recovered all ten black pixels. For a white 1×1 row
-the original writer produces just `80` before the delimiter. That version
+the old framing puts just `80` before the delimiter. That version
 measures 25 bytes and decodes successfully despite the missing EOFB.
