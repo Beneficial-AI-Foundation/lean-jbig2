@@ -24,6 +24,8 @@ import JBIG2Spec.SegmentRoundTrip
 import JBIG2Spec.SegmentDataRoundTrip
 import JBIG2Spec.Text
 import JBIG2Spec.Text.Checks
+import JBIG2Spec.SymbolDict
+import JBIG2Spec.SymbolDict.Checks
 
 /-!
 # JBIG2Spec — executable specifications and theorems (umbrella module)

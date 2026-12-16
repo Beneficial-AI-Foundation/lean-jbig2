@@ -17,6 +17,7 @@ import JBIG2.Huffman
 import JBIG2.Mmr
 import JBIG2.Page
 import JBIG2.Decode
+import JBIG2.Text
 import JBIG2.Refine
 import JBIG2.RefineSegment
 

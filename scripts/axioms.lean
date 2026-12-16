@@ -834,3 +834,34 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.Text.decode_dims
 #print axioms JBIG2.Spec.Text.decodeArith_dims
 #print axioms JBIG2.Spec.Text.decodeHuffman_dims
+
+-- wave 20: JBIG2Spec/SymbolDict.lean
+#print axioms JBIG2.Spec.SymbolDict.le_two_pow_ceilLog2
+#print axioms JBIG2.Spec.SymbolDict.decode_exported_length
+#print axioms JBIG2.Spec.SymbolDict.symbolBitmap_dims
+#print axioms JBIG2.Spec.SymbolDict.classLoop_spec
+#print axioms JBIG2.Spec.SymbolDict.splitColumns_dims
+#print axioms JBIG2.Spec.SymbolDict.finishClass_dims
+#print axioms JBIG2.Spec.SymbolDict.heightLoop_spec
+#print axioms JBIG2.Spec.SymbolDict.decode_newSymbols
+#print axioms JBIG2.Spec.SymbolDict.arithSource_sized
+#print axioms JBIG2.Spec.SymbolDict.mmr_decode_height
+#print axioms JBIG2.Spec.SymbolDict.huffCollective_height
+#print axioms JBIG2.Spec.SymbolDict.huffSource_sized
+#print axioms JBIG2.Spec.SymbolDict.decodeArith_exported_length
+#print axioms JBIG2.Spec.SymbolDict.decodeArith_newSymbols
+#print axioms JBIG2.Spec.SymbolDict.decodeHuffman_exported_length
+#print axioms JBIG2.Spec.SymbolDict.decodeHuffman_newSymbols
+
+-- wave 20: JBIG2/Text.lean
+#print axioms JBIG2.Text.Params.toSpec_ofHeader
+#print axioms JBIG2.Text.refineContextCount_noRefine
+#print axioms JBIG2.Text.refineContextCount_toSpec
+#print axioms JBIG2.Text.strips_eq_one_iff
+#print axioms JBIG2.Text.checkCodeLen_ok_iff
+#print axioms JBIG2.Text.instanceBitmap_id_lt
+#print axioms JBIG2.Text.instanceStep_spec
+#print axioms JBIG2.Text.startStrip_spec
+#print axioms JBIG2.Text.stripLoop_spec
+#print axioms JBIG2.Text.decodeLoop_spec
+#print axioms JBIG2.Text.decode_dims
