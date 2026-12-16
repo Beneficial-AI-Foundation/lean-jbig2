@@ -135,3 +135,47 @@ end AxiomsSelfCheck
 #print axioms JBIG2.BitReader.Sim.readBit
 #print axioms JBIG2.BitReader.Sim.readBitsAux
 #print axioms JBIG2.BitReader.Sim.readBits
+
+-- wave 6: JBIG2/Segment.lean
+#print axioms JBIG2.SegmentType.toCode_ofCode
+#print axioms JBIG2.SegmentType.ofCode_toCode
+#print axioms JBIG2.SegmentHeader.encodedSize_ge
+#print axioms JBIG2.Adv.trans
+#print axioms JBIG2.refWidth_eq
+#print axioms JBIG2.readPage_spec
+#print axioms JBIG2.readRefNum_spec
+#print axioms JBIG2.readRefs_spec
+#print axioms JBIG2.readRetention_spec
+#print axioms JBIG2.readCount_spec
+#print axioms JBIG2.parseHeader_spec
+#print axioms JBIG2.parseHeader_progress
+#print axioms JBIG2.parseHeader_referred_le
+#print axioms JBIG2.parseHeader_retention_length
+
+-- wave 6: JBIG2/Region.lean
+#print axioms JBIG2.CombOp.ofNat?_toNat
+#print axioms JBIG2.CombOp.toNat_lt
+#print axioms JBIG2.CombOp.toNat_of_ofNat?
+#print axioms JBIG2.CombOp.ofNat?_isSome_iff
+#print axioms JBIG2.decodeRegionFlags_toNat
+#print axioms JBIG2.decodeRegionFlags_ok
+#print axioms JBIG2.parseRegionInfo_spec
+#print axioms JBIG2.checkBitmapSize_ok_iff
+
+-- wave 6: JBIG2/PageInfo.lean
+#print axioms JBIG2.CombOp.ofNat4_toNat
+#print axioms JBIG2.CombOp.ofNat4_ne_replace
+#print axioms JBIG2.expectEnd_ok_iff
+#print axioms JBIG2.parsePageInfo_spec
+#print axioms JBIG2.parseEndOfStripe_spec
+#print axioms JBIG2.parseEndOfPage_spec
+#print axioms JBIG2.parseEndOfFile_spec
+#print axioms JBIG2.readU32s_spec
+#print axioms JBIG2.parseProfiles_spec
+#print axioms JBIG2.parseExtension_spec
+
+-- wave 6: JBIG2/MQ.lean
+#print axioms JBIG2.MQ.qeTab_size
+#print axioms JBIG2.MQ.freshContexts_size
+#print axioms JBIG2.MQ.ctxGet_freshContexts
+#print axioms JBIG2.MQ.freshContexts_eq_initContexts

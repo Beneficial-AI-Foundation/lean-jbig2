@@ -3,6 +3,8 @@ import JBIG2Spec
 import JBIG2Encode
 import Tests.Basic
 import Tests.Bytes
+import Tests.Segment
+import Tests.Region
 
 /-!
 # Test runner
@@ -25,7 +27,9 @@ structure Suite where
 def suites : List Suite :=
   [ { name := "smoke", run := return 0 },
     { name := "basic", run := JBIG2.Tests.Basic.run },
-    { name := "bytes", run := JBIG2.Tests.Bytes.run } ]
+    { name := "bytes", run := JBIG2.Tests.Bytes.run },
+    { name := "segment", run := JBIG2.Tests.Segment.run },
+    { name := "region", run := JBIG2.Tests.Region.run } ]
 
 end JBIG2.Tests
 

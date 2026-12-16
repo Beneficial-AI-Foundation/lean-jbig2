@@ -1,3 +1,5 @@
+import JBIG2Encode.MQ
+
 /-!
 # JBIG2Encode — reference encoder, for tests and proofs only (umbrella module)
 
