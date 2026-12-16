@@ -15,7 +15,7 @@ encoders (as `JBIG2Spec/Text/Checks.lean`). Secondary-source caveat: see the mod
 * A grey-scale image of values `< 2^GSBPP` is Gray-coded (`v XOR (v >> 1)`), cut into planes
   (most significant first) and each plane coded as a generic region: arithmetic — the
   `(context, decision)` pairs of all planes in sequence, coded on one MQ stream from one fresh
-  context list (as the decoder reads them); MMR — each plane's bytes (with or without EOFB)
+  context list (as the decoder reads them); MMR — each plane's bytes (with EOFB)
   one after the other. With a skip mask, skipped values are 0, so every coded plane is 0 there.
 * A pattern dictionary's collective bitmap (patterns side by side) is coded with Table 27's
   parameters, including HDPW > 128 (A1 = (−HDPW, 0) below −128).
@@ -52,12 +52,11 @@ private def codedPlanes (p : GrayScale.Params) (img : List (List Nat)) : List Bi
   (List.range p.bpp).reverse.map (codedPlane p.width p.height img)
 
 /-- The data of a grey-scale image: arithmetic (one MQ stream, one context list) or MMR (one
-byte-aligned MMR bitmap per plane; EOFB after every other plane). -/
+byte-aligned MMR bitmap per plane; EOFB after each plane). -/
 private def encodeGray (p : GrayScale.Params) (img : List (List Nat)) : List UInt8 :=
   let planes := codedPlanes p img
   if p.mmr then
-    (List.range planes.length).flatMap fun i =>
-      Encode.Mmr.encodeBytes (planes.getD i (Bitmap.new 0 0 false)) (i % 2 == 0)
+    planes.flatMap fun pl => Encode.Mmr.encodeBytes pl true
   else
     let gp := GrayScale.genericParams p
     Encode.MQ.encodeFresh (Generic.contextCount gp) (planes.flatMap (Encode.Generic.encode gp))
@@ -73,10 +72,18 @@ private def grayRoundTrip (p : GrayScale.Params) (img : List (List Nat)) : Bool 
 #guard grayRoundTrip { mmr := false, bpp := 1, width := 5, height := 3, template := 1 }
   (randomImage 5 3 2 99)
 
--- MMR, 1–4 planes (with and without EOFB between planes).
+-- MMR, 1–4 planes (EOFB after every plane).
 #guard (List.range 4).all fun k =>
   grayRoundTrip { mmr := true, bpp := k + 1, width := 11, height := 5, template := 0 }
     (randomImage 11 5 (2 ^ (k + 1)) (5 + k))
+
+-- The former alternating encoding omits EOFB after the second plane. That plane
+-- is the last for bpp = 2 and an interior plane for bpp = 3 and 4.
+#guard [2, 3, 4].all fun n =>
+  let p : GrayScale.Params := { mmr := true, bpp := n, width := 11, height := 5, template := 0 }
+  let planes := codedPlanes p (randomImage 11 5 (2 ^ n) (4 + n))
+  let mixed := planes.zipIdx.flatMap fun (pl, i) => Encode.Mmr.encodeBytes pl (i % 2 == 0)
+  (GrayScale.decode p mixed).isNone
 
 /-- A skip mask: a diagonal band. -/
 private def band : Bitmap := Bitmap.ofFn 8 7 fun x y => (x + y) % 5 < 2

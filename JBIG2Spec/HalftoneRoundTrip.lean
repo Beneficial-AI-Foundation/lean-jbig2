@@ -18,7 +18,7 @@ Table 23 (halftone region). The specification decoders (`JBIG2Spec/PatternDict.l
   generic round trip `JBIG2.Spec.GenericRoundTrip.decode_encode` (any start state and contexts)
   applied plane after plane, split with `decodeMany_split` (`arithPlanes_encode`), then C1
   (`MQRoundTrip.roundTripFresh`) for the one MQ stream.
-* **MMR planes**: C7's `c7_mmr_spec_roundTrip_tail` (EOFB after each plane) plane after plane
+* **MMR planes**: C7's `c7_mmr_spec_roundTrip_tail_terminated` plane after plane
   (`mmrPlanes_encode`).
 
 Headlines: `grayScale_roundTrip`, `patternDict_roundTrip`, `halftone_roundTrip`.
@@ -185,8 +185,8 @@ theorem mmrPlanes_encode (w h : Nat) :
   | [], _, tail => by simp [GrayScale.mmrPlanes]
   | b :: bs, hb, tail => by
     obtain ⟨wf, hw, hh⟩ := hb b List.mem_cons_self
-    have e1 := MmrEquiv.c7_mmr_spec_roundTrip_tail b wf true
-      (bs.flatMap (fun pl => Encode.Mmr.encodeBytes pl true) ++ tail) (Or.inl rfl)
+    have e1 := MmrEquiv.c7_mmr_spec_roundTrip_tail_terminated b wf
+      (bs.flatMap (fun pl => Encode.Mmr.encodeBytes pl true) ++ tail)
     rw [hw, hh] at e1
     have e2 := mmrPlanes_encode w h bs (fun b h => hb b (List.mem_cons_of_mem _ h)) tail
     simp only [List.flatMap_cons, List.append_assoc, List.length_cons, GrayScale.mmrPlanes, e1,
