@@ -477,6 +477,16 @@ def regionChecks : IO Nat := do
     (match SymbolDict.decodeRegionHuffman { L with maxPageArea := 29 } (hdrOf ph) #[] tb rh with
      | .error e => e.kind == .limitExceeded .pageArea && e.stage == .symbolDict
      | .ok _ => false))
+  -- the same collective bitmap, 10 wide, wider than maxPageSide 5: only its area is checked
+  -- (task 5.6b), so decoding goes on (to the truncated bitmap data); with maxPageSide 4 the
+  -- 5 × 3 symbols themselves are refused
+  f := f + (← expect "decodeRegionHuffman: collective wider than maxPageSide not refused"
+    ((match SymbolDict.decodeRegionHuffman { L with maxPageSide := 5 } (hdrOf ph) #[] tb rh with
+      | .error e => e.kind == .truncated
+      | .ok _ => false) &&
+     (match SymbolDict.decodeRegionHuffman { L with maxPageSide := 4 } (hdrOf ph) #[] tb rh with
+      | .error e => e.kind == .limitExceeded .pageSide
+      | .ok _ => false)))
   return f
 
 /-! ## Corpus: annex-h.jbig2 -/
