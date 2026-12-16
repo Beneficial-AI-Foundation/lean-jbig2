@@ -6,10 +6,11 @@ import JBIG2Encode.SegmentData
 import JBIG2Encode.Refine
 import JBIG2Encode.File
 import JBIG2Encode.Text
+import JBIG2Encode.Halftone
 import Tests.Huffman
 
 /-!
-# Tests: the control procedure `JBIG2.decodeFile` (tasks 3.10, 4.7, 5.6)
+# Tests: the control procedure `JBIG2.decodeFile` (tasks 3.10, 4.7, 5.6, 6.5)
 
 Plan.md §5.2 "Segments and pages", §8; T.88 7.1, clause 8 (secondary sources only, see
 `JBIG2/Decode.lean`).
@@ -23,7 +24,7 @@ Plan.md §5.2 "Segments and pages", §8; T.88 7.1, clause 8 (secondary sources o
    and 1) in the sequential and the random-access organisation; a striped page of unknown
    height built from an unknown-length MQ region, a known-length MMR region and two end of
    stripe segments (final height = last end row + 1); a symbol dictionary with a short
-   header → `truncated`; unsupported types (pattern dictionary 16, a necessary unknown
+   header → `truncated`; unsupported types (colour palette 54, a necessary unknown
    extension) → `unsupported` with
    the documented details; interleaved pages → `unsupported` stage `page`; a comment
    extension and a profiles segment are ignored; `Limits.maxDecodedBytes` is enforced.
@@ -51,15 +52,25 @@ Plan.md §5.2 "Segments and pages", §8; T.88 7.1, clause 8 (secondary sources o
    7.4.2.2 (used without a retaining last dictionary `b = 21`, other parameters `b = 22`,
    Huffman without SDREFAGG `b = 23`, a retaining empty dictionary keeps 2^16 generic
    contexts and is reused).
+   Task 6.5 (`halftoneChecks`; data from `Encode.Halftone.patternDictData`/`halftoneData`,
+   expected regions = `Spec.Halftone.renderRows` of `Encode.Halftone.gridValues`): immediate
+   halftone regions (22, 23) on a rotated grid, arithmetic and MMR, with and without skip,
+   both HDEFPIXEL values and several HCOMBOPs, placed with the region's operator; a global
+   pattern dictionary used by two pages; an intermediate halftone region (20) stored, not
+   placed, and refined (20 → 42); a grey value > GRAYMAX → `malformed` (halftone, `b = 3`);
+   the dictionary stored with its patterns and counted in `maxRetainedBytes`; a halftone
+   region whose dictionary is not stored → `malformed` (segment).
 3. **Corpus** (skipped when `corpus/files` is absent; run from the repository root): every
    `.jb2`/`.jbig2` of the `jbig2dec`, `artifex-tests`, `serenity` and `hayro-jbig2` groups
    whose segment types lie in `supportedTypes` is decoded by `decodeFile` and, when
    `jbig2dec` is installed (probed once with `--version`, Gotchas 3.c1), its pages as PBM
    files (concatenated) are compared byte for byte with `jbig2dec -t pbm -o`. Streams on
-   `knownDeviations` do not fail the suite (3.9's, 4.7's and 5.6's findings); streams on
-   `jbig2decLoops` are not given to jbig2dec (it does not terminate) and must be refused.
-   `annexHCheck`: Annex H.1 without its pattern dictionaries and halftone regions, three
-   pages, compared with jbig2dec on the same filtered file. Interpreted, the corpus part is
+   `knownDeviations` do not fail the suite (3.9's, 4.7's, 5.6's and 6.5's findings); streams
+   on `jbig2decLoops` are not given to jbig2dec (it does not terminate) and must be refused;
+   streams on `deadRefsStreams` (T.89 striped halftones that break 7.2.4) must fail the strict
+   decoder and decode with `deadRefs := true` to jbig2dec's pages. `annexHCheck`: the whole
+   Annex H.1 file (symbol dictionaries, text, generic and halftone regions), three pages,
+   jbig2dec's document hash and, when installed, jbig2dec's pages. Interpreted, the corpus part is
    slow (minutes: the 1728×2339 `042_*` pages); use `runCorpusWith` with a name filter for
    interpreted checks. Compiled, it takes seconds.
 -/
@@ -329,11 +340,11 @@ def gapChecks : IO Nat := do
   f := f + (← expect "symbol dictionary with a short header → truncated"
     (failsWith (decodeFile Limits.default (mkFile ([pi, sd, reg] ++ tail) 1)) .truncated
       .segment))
-  -- a pattern dictionary (16): unsupported until phase 6
-  let pd := seg 1 .patternDict 1 [0, 4, 4, 0, 0, 0, 0]
-  f := f + (← expect "pattern dictionary → unsupported (a = 16)"
-    (failsWith (decodeFile Limits.default (mkFile ([pi, pd, reg] ++ tail) 1))
-      .unsupported .segment (·.a == 16)))
+  -- a colour palette (54, T.88 08/2018 clause 6.8): unsupported (out of scope)
+  let cp := seg 1 .colourPalette 1 [0, 0, 0, 0]
+  f := f + (← expect "colour palette → unsupported (a = 54)"
+    (failsWith (decodeFile Limits.default (mkFile ([pi, cp, reg] ++ tail) 1))
+      .unsupported .segment (·.a == 54)))
   -- extensions: a comment is ignored, a necessary unknown one is unsupported
   let cmt := seg 1 .extension 1 (be32 0x20000000 ++ [65, 0, 66, 0])
   let ok := mkFile ([pi, cmt, reg] ++ tail) 1
@@ -742,12 +753,158 @@ def symbolTextChecks : IO Nat := do
       .symbolDict (·.b == 20)))
   return f
 
+/-! ## Task 6.5: pattern dictionary and halftone region segments -/
+
+/-- `n` patterns of `w × h` (each its own pixel pattern). -/
+def htPatterns (n w h : Nat) : List Spec.Bitmap :=
+  (List.range n).map fun g =>
+    Spec.Bitmap.ofFn w h fun x y => (x * (g + 1) + y * (g + 2) + g) % 3 == 0
+
+/-- A `gw × gh` grid of values below `n`. -/
+def htValues (gw gh n : Nat) : List (List Nat) :=
+  (List.range gh).map fun y => (List.range gw).map fun x => (x * 7 + y * 3 + x * y) % n
+
+/-- A pattern dictionary header: `n` patterns of `w × h`, template 0. -/
+def pdHeader (mmr : Bool) (w h n : Nat) : PatternDictHeader :=
+  { mmr, template := 0, width := w, height := h, grayMax := n - 1 }
+
+/-- A halftone region header: `30 × 20` at `(5, 7)` with operator `op`, a rotated 9 × 7 grid
+(HGX = −300, HGY = 200, HRX = 900, HRY = 300, 8.8 fixed point). -/
+def htHeader (op : CombOp) (mmr skip dp : Bool) (hop : CombOp) : HalftoneHeader :=
+  { region := { width := 30, height := 20, x := 5, y := 7, op },
+    flags := { mmr, template := 0, enableSkip := skip, combOp := hop, defPixel := dp },
+    gridWidth := 9, gridHeight := 7, gridX := -300, gridY := 200, vecX := 900, vecY := 300 }
+
+/-- HTREG as the specification renders the grid `vals` (`Spec.Halftone.renderRows` of
+`Encode.Halftone.gridValues`, independent of any decoder). -/
+def htRegion (ht : HalftoneHeader) (pd : PatternDictHeader) (vals : List (List Nat)) :
+    Spec.Bitmap :=
+  let p := Spec.Halftone.Params.ofHeader ht pd
+  let pats := htPatterns (pd.grayMax + 1) pd.width pd.height
+  (Spec.Halftone.renderRows p pats 0 (Encode.Halftone.gridValues p pats.length vals)
+    (Spec.Bitmap.new p.width p.height p.defPixel)).getD (Spec.Bitmap.new 0 0 false)
+
+/-- Pattern dictionary segment data for `pd` (patterns `htPatterns`). -/
+def pdData (pd : PatternDictHeader) : List UInt8 :=
+  Encode.Halftone.patternDictData pd (htPatterns (pd.grayMax + 1) pd.width pd.height)
+
+/-- Halftone region segment data for `ht` against `pd`, grid values `vals`. -/
+def htData (ht : HalftoneHeader) (pd : PatternDictHeader) (vals : List (List Nat)) :
+    List UInt8 :=
+  Encode.Halftone.halftoneData ht pd (htPatterns (pd.grayMax + 1) pd.width pd.height) vals
+
+/-- The 40 × 30 page (default pixel 0) with the region `reg` at (5, 7) on it (OR on white
+= the region's pixels). -/
+def htPage (reg : Spec.Bitmap) (x y : Nat) : Bool :=
+  5 ≤ x && x < 35 && 7 ≤ y && y < 27 && reg.get (x - 5) (y - 7)
+
+/-- Halftone checks (module doc, task 6.5). -/
+def halftoneChecks : IO Nat := do
+  let mut f := 0
+  let pi := seg 0 .pageInfo 1 (pageInfo 40 30)
+  let tail := [seg 8 .endOfPage 1 [], seg 9 .endOfFile 0 []]
+  let vals := htValues 9 7 4
+  -- immediate regions: arithmetic / MMR, skip, HDEFPIXEL, HCOMBOP, types 22 and 23
+  let cases : List (Bool × Bool × Bool × CombOp × SegmentType) :=
+    [(false, false, false, .or, .immediateHalftone),
+     (false, true, true, .and, .immediateLosslessHalftone),
+     (true, false, true, .xnor, .immediateHalftone),
+     (true, false, false, .replace, .immediateLosslessHalftone),
+     (false, true, false, .xor, .immediateHalftone)]
+  for (mmr, skip, dp, hop, t) in cases do
+    let pd := pdHeader mmr 4 3 4
+    let ht := htHeader .or mmr skip dp hop
+    let reg := htRegion ht pd vals
+    let file := mkFile ([pi, seg 1 .patternDict 1 (pdData pd) (retain := ret true false),
+      seg 2 t 1 (htData ht pd vals) (refs := [1])] ++ tail) 1
+    f := f + (← expect s!"halftone region (type {t.toCode}, MMR {mmr}, skip {skip}, \
+        HDEFPIXEL {dp}, HCOMBOP {hop.toNat})"
+      (reg.width == 30 && onePageIs (decodeFile Limits.default file) 40 30 (htPage reg)))
+  -- the region's operator places HTREG: XOR over a generic region of patC
+  let pd := pdHeader false 4 3 4
+  let ht := htHeader .xor false false false .or
+  let reg := htRegion ht pd vals
+  let piX := seg 0 .pageInfo 1 (pageInfo 40 30 false false 0 .or true)
+  let fileX := mkFile ([piX, seg 1 .patternDict 1 (pdData pd) (retain := ret true false),
+    seg 2 .immediateGeneric 1 (genericData 40 30 0 0 .or patC false),
+    seg 3 .immediateLosslessHalftone 1 (htData ht pd vals) (refs := [1])] ++ tail) 1
+  f := f + (← expect "halftone region placed with its operator (XOR over a generic region)"
+    (onePageIs (decodeFile Limits.default fileX) 40 30 fun x y => patC x y != htPage reg x y))
+  -- a global pattern dictionary used by two pages (MMR dictionary)
+  let pdG := pdHeader true 5 2 3
+  let htG := htHeader .or false false false .or
+  let valsG := htValues 9 7 3
+  let regG := htRegion htG pdG valsG
+  let two := mkFile [seg 0 .patternDict 0 (pdData pdG) (retain := ret true false),
+    seg 1 .pageInfo 1 (pageInfo 40 30),
+    seg 2 .immediateLosslessHalftone 1 (htData htG pdG valsG) (refs := [0])
+      (retain := ret false true),
+    seg 3 .endOfPage 1 [], seg 4 .pageInfo 2 (pageInfo 40 30),
+    seg 5 .immediateLosslessHalftone 2 (htData htG pdG valsG) (refs := [0]),
+    seg 6 .endOfPage 2 [], seg 7 .endOfFile 0 []] 2
+  f := f + (← expect "global pattern dictionary used by two pages"
+    (match decodeFile Limits.default two with
+     | .ok pages => pages.size == 2 && pages.all fun p => hasPixels p.bitmap 40 30 (htPage regG)
+     | .error _ => false))
+  -- an intermediate halftone region (20): stored, not placed; refined by 42
+  let pdS := seg 1 .patternDict 1 (pdData pd) (retain := ret true false)
+  let ht20 := htHeader .or false true false .or
+  let reg20 := htRegion ht20 pd vals
+  let h20 := seg 2 .intermediateHalftone 1 (htData ht20 pd vals) (refs := [1])
+    (retain := ret true false)
+  f := f + (← expect "intermediate halftone region (20) not placed"
+    (onePageIs (decodeFile Limits.default (mkFile ([pi, pdS, h20] ++ tail) 1)) 40 30
+      fun _ _ => false))
+  let r42 := seg 3 .immediateRefine 1
+    (refineData 30 20 5 7 .or 30 20 (fun x y => reg20.get x y) patB) (refs := [2])
+  f := f + (← expect "intermediate halftone region refined (20 → 42)"
+    (onePageIs (decodeFile Limits.default (mkFile ([pi, pdS, h20, r42] ++ tail) 1)) 40 30
+      fun x y => 5 ≤ x && x < 35 && 7 ≤ y && y < 27 && patB (x - 5) (y - 7)))
+  -- a grey value above GRAYMAX (3 patterns, HBPP = 2, the value 3 coded)
+  let pd3 := pdHeader false 4 3 3
+  let ht3 := htHeader .or false false false .or
+  let bad := mkFile ([pi, seg 1 .patternDict 1 (pdData pd3) (retain := ret true false),
+    seg 2 .immediateHalftone 1 (Encode.Halftone.halftoneData ht3 pd3
+      (htPatterns 3 4 3) (htValues 9 7 4)) (refs := [1])] ++ tail) 1
+  f := f + (← expect "grey value > GRAYMAX → malformed (halftone, a = 3, b = 3)"
+    (failsWith (decodeFile Limits.default bad) .malformed .halftone
+      fun e => e.a == 3 && e.b == 3))
+  -- the dictionary in the store: 4 patterns of 4 × 3 = 12 packed bytes
+  let glob := mkFile [seg 0 .patternDict 0 (pdData pd) (retain := ret true false),
+    seg 1 .endOfFile 0 []] 0
+  match walkFile Limits.default glob with
+  | .ok st => f := f + (← expect "pattern dictionary stored with its patterns (12 bytes)"
+      ((match st.stored? 0 with
+        | some (.patterns d) => d.header == pd && d.patterns.size == 4 &&
+            (d.patterns.toList.zip (htPatterns 4 4 3)).all fun (b, s) => b.toSpec == s
+        | _ => false) && st.retained == 12))
+  | .error e => f := f + (← expect s!"pattern dictionary store: {errorLine e}" false)
+  f := f + (← expect "maxRetainedBytes 11: a 12-byte dictionary → limitExceeded (a = 12)"
+    (failsWith (decodeFile { maxRetainedBytes := 11 } glob) (.limitExceeded .retainedBytes)
+      .page fun e => e.a == 12 && e.b == 11))
+  f := f + (← expect "maxRetainedBytes 12 accepted"
+    ((decodeFile { maxRetainedBytes := 12 } glob).toBool))
+  -- a halftone region whose dictionary is not stored: malformed (segment, a = 2, b = 1)
+  let fileS := mkFile ([pi, pdS, seg 2 .immediateHalftone 1 (htData ht pd vals) (refs := [1])]
+    ++ tail) 1
+  match parseFile Limits.default fileS >>= fun pf => validate Limits.default pf with
+  | .ok s =>
+    f := f + (← expect "halftone region, dictionary not stored → malformed (a = 2, b = 1)"
+      (match s.nodes[2]? with
+       | some n => failsWith (Control.referredPatterns {} n) .malformed .segment
+           fun e => e.a == 2 && e.b == 1
+       | none => false))
+  | .error e => f := f + (← expect s!"halftone structure: {errorLine e}" false)
+  return f
+
 /-! ## 3. Corpus -/
 
-/-- Segment type codes decoded so far (generic regions, intermediate included; refinement
-regions; page information, end of page, stripe and file, profiles, code tables, extension;
-task 4.7). -/
-def supportedTypes : List Nat := [0, 4, 6, 7, 36, 38, 39, 40, 42, 43, 48, 49, 50, 51, 52, 53, 62]
+/-- Segment type codes the decoder supports: every type but the colour palette (54) —
+symbol dictionaries and text regions (5.6), pattern dictionaries and halftone regions (6.5),
+generic regions, intermediate included, refinement regions, page information, end of page,
+stripe and file, profiles, code tables, extension (4.7). -/
+def supportedTypes : List Nat :=
+  [0, 4, 6, 7, 16, 20, 22, 23, 36, 38, 39, 40, 42, 43, 48, 49, 50, 51, 52, 53, 62]
 
 /-- jbig2dec 0.20 stops at an intermediate generic region (type 36, NYI). -/
 def nyi36 : String := "jbig2dec 0.20 does not implement the intermediate generic region (36)"
@@ -834,6 +991,47 @@ def symbolDeviations : List (String × String × Option String) :=
     ("malformed_huffman_value_out_of_range.jbig2", "hayro malformed: Huffman values are \
       unbounded Int here; hayro refuses > 32 bits, jbig2dec the table", none) ]
 
+/-- The halftone streams of 6.5 on which we and jbig2dec 0.20 disagree (the reasons of
+`scripts/diff-pages.py`, abridged). hayro's `halftone_*` streams code one of two images
+(jbig2dec decodes them from `halftone.jbig2` and `halftone_tiles_replace.jbig2`); SerenityOS's
+`bitmap-halftone-*` code the image of `bitmap.jbig2`. -/
+def halftoneDeviations : List (String × String × Option String) :=
+  let defPix := "jbig2dec fills a region with HDEFPIXEL = 1 with the byte 0x01 (memset)"
+  let nyi20 := "jbig2dec does not keep an intermediate halftone region (20) for 42"
+  let wide := "jbig2dec refuses HDPW > 128 (A1 = -HDPW in an int8); accepted here"
+  let lenient (r : String) := s!"hayro lenient: {r} (segmentGraph); 7.4 decides"
+  [ ("halftone_tiles_and.jbig2", defPix, some "halftone_tiles_replace.jbig2"),
+    ("halftone_tiles_xnor.jbig2", defPix, some "halftone_tiles_replace.jbig2"),
+    ("halftone_combination_operators.jbig2", defPix, some "halftone_tiles_replace.jbig2"),
+    ("composite_page_default_pixel_and.jbig2", defPix,
+      some "composite_page_default_pixel_replace.jbig2"),
+    ("bitmap-halftone-composite.jbig2", defPix, some "bitmap.jbig2"),
+    ("halftone_then_refine.jbig2", nyi20, some "halftone.jbig2"),
+    ("halftone_then_refine_default_pixel.jbig2", nyi20 ++ "; " ++ defPix,
+      some "halftone.jbig2"),
+    ("bitmap-halftone-refine.jbig2", nyi20, some "bitmap.jbig2"),
+    ("halftone_pattern_width_129.jbig2", wide, some "halftone_pattern_width_128.jbig2"),
+    ("halftone_pattern_width_255.jbig2", wide, some "halftone_pattern_width_128.jbig2"),
+    ("halftone_single_pattern.jbig2", "jbig2dec decodes one plane when HNUMPATS = 1 (no data)",
+      some "halftone_single_pattern_mmr.jbig2"),
+    ("memory_halftone_grid.jbig2", "hayro memory: 2^20 cells, no coded data: decoded here \
+      (MQ reads 0xFF past the end), jbig2dec refuses an empty arithmetic decoder", none),
+    ("lenient_gray_value_out_of_range.jbig2", "hayro lenient: grey value > GRAYMAX is \
+      malformed here (halftone b = 3), jbig2dec clamps; 7.4 decides", none),
+    ("lenient_end_of_page_of_previous_page.jbig2", lenient "end of page of an earlier page",
+      none),
+    ("lenient_page_count_mismatch.jbig2", lenient "page count mismatch", none),
+    ("lenient_page_without_end_of_page.jbig2", lenient "page without end of page", none) ]
+
+/-- The T.89 striped halftone streams: each halftone region refers to the pattern dictionary
+with retention bit 0 (7.2.4), so the second refers to a released segment. The strict decoder
+must refuse them (`segmentGraph`); with `deadRefs := true` the pages must equal jbig2dec's
+(progress.md Gotchas 1.6; 7.4 decides the default). -/
+def deadRefsStreams : List String :=
+  ["200-10-0", "200-10-45", "200-2-0", "200-20-0", "200-20-45", "200-3-0", "200-3-45",
+   "200-4-0", "200-4-45", "200-5-0", "200-5-45", "200-6-0", "200-6-45", "200-8-0",
+   "200-8-45"].map (· ++ "-stripe.jb2")
+
 /-- Streams on which jbig2dec 0.20 does not terminate: not given to it; we must refuse them
 (hayro's malformed set). -/
 def jbig2decLoops : List String := ["malformed_symbol_dictionary_empty_height_classes.jbig2"]
@@ -856,7 +1054,7 @@ def knownDeviations : List (String × String × Option String) :=
     ("lenient_mmr_rows_missing.jbig2", "MMR data ends before the last row: truncated (3.7a); \
       jbig2dec leaves the rows white; 7.4 decides", none),
     ("lenient_reserved_region_flags.jbig2", "reserved region flag bits: malformed (1.4); \
-      7.4 decides", none) ] ++ refineDeviations ++ symbolDeviations
+      7.4 decides", none) ] ++ refineDeviations ++ symbolDeviations ++ halftoneDeviations
 
 /-- Runs `jbig2dec -t pbm -o tmp p`: `some (exit code, output bytes, stderr)`, `none` when
 it could not be run. -/
@@ -917,6 +1115,15 @@ def runCorpusWith (keep : String → Bool) : IO Nat := do
       let some (code, out, err) ← runJbig2dec p
         | f := f + (← expect s!"{name}: jbig2dec could not be run" false)
       let refFails := code != 0 || out.size == 0 || (err.splitOn "FATAL").length > 1
+      if deadRefsStreams.contains name then
+        let lenient := decodeFile Limits.default d { graph := { deadRefs := true } }
+        let ok := failsWith ours .malformed .segmentGraph && !refFails &&
+          lenient.toOption.map pbmFile == some out
+        if ok then
+          nKnown := nKnown + 1
+          IO.println s!"    known deviation {name}: refused (7.2.4); with deadRefs = jbig2dec"
+        else f := f + (← expect s!"{g}/{name}: strict refusal, deadRefs = jbig2dec" false)
+        continue
       let mine := ours.toOption.map pbmFile
       if mine == some out && !refFails then nMatch := nMatch + 1; continue
       if mine.isNone && refFails then nMatch := nMatch + 1; continue
@@ -942,38 +1149,24 @@ def runCorpusWith (keep : String → Bool) : IO Nat := do
      else "jbig2dec not installed, comparison skipped"}"
   return f
 
-/-- A sequential file with the segments of `bytes` whose type code is not in `drop` (the
-same headers and data). -/
-def dropTypes (bytes : ByteArray) (drop : List Nat) : Option ByteArray :=
-  match parseFile Limits.default bytes with
-  | .ok pf =>
-    pf.header.map fun fh =>
-      let segs := pf.segments.toList.filter fun s => !drop.contains s.header.type.toCode
-      pack (Encode.serialiseFileHeader { fh with organisation := .sequential } ++
-        (segs.map fun s => Encode.serialiseHeader s.header ++
-          (bytes.extract s.dataStart (s.dataStart + s.dataLen)).toList).flatten)
-  | .error _ => none
+/-- jbig2dec 0.20's document hash of `annex-h.jbig2` (`jbig2dec --hash`: SHA-1 of the three
+page rasters). -/
+def annexHHash : String := "0f02dd30c038e397a2ed1e8d0d0dcbdbb4b94ff7"
 
-/-- Annex H.1 (`annex-h.jbig2`): its pages 1 and 2 hold halftone regions (phase 6), so the
-file is compared without its pattern dictionaries and halftone regions (types 16, 23):
-symbol dictionaries (global and per page), text regions and generic regions on three pages,
-against jbig2dec on the same filtered file. -/
+/-- Annex H.1 (`annex-h.jbig2`), the whole file: a global symbol dictionary, per-page
+symbol dictionaries, text, generic, pattern dictionary and halftone regions on three pages;
+the document hash is jbig2dec's (`annexHHash`) and, when jbig2dec is installed, the pages
+equal its PBM output. -/
 def annexHCheck : IO Nat := do
   let p : System.FilePath := "corpus/files/jbig2dec/annex-h.jbig2"
   if !(← p.pathExists) then return 0
-  let some d := dropTypes (← IO.FS.readBinFile p) [16, 23]
-    | expect "annex-h: filtered file" false
-  let ours := decodeFile Limits.default d
-  let mut f ← expect "annex-h without halftones: three pages" (match ours with
-    | .ok pages => pages.size == 3
+  let ours := decodeFile Limits.default (← IO.FS.readBinFile p)
+  let mut f ← expect "annex-h: three pages, jbig2dec's document hash" (match ours with
+    | .ok pages => pages.size == 3 && sha1 (rasters pages) == annexHHash
     | .error _ => false)
   if !(← haveJbig2dec) then return f
-  let (h, tmp) ← IO.FS.createTempFile
-  h.write d
-  h.flush
-  let ref ← runJbig2dec tmp
-  try IO.FS.removeFile tmp catch _ => pure ()
-  f := f + (← expect "annex-h without halftones: pages = jbig2dec's"
+  let ref ← runJbig2dec p
+  f := f + (← expect "annex-h: pages = jbig2dec's"
     (match ours, ref with
      | .ok pages, some (0, out, _) => pbmFile pages == out
      | _, _ => false))
@@ -996,6 +1189,7 @@ def run : IO Nat := do
   f := f + (← storeChecks)
   f := f + (← symbolCodeChecks)
   f := f + (← symbolTextChecks)
+  f := f + (← halftoneChecks)
   f := f + (← runCorpus)
   f := f + (← annexHCheck)
   return f
