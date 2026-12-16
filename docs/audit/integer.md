@@ -114,8 +114,9 @@ does not use Annex A.
 RI and unsigned three-bit CURT. In both modes `instanceBitmap` branches on
 zero versus any nonzero integer, so IARI = 2 enters refinement. When
 `SBSTRIPS > 1`, `readCurT` passes even IAIT = −1 to coordinate arithmetic. Neither
-case triggers a local range error. These are examples of invalid inputs for
-the text-region review. Clause 6.1 (p. 13) leaves decoder behavior outside
+case triggers a local range error. The [text caller tests](text.md#caller-domains-and-malformed-recovery-86h2c)
+confirm this recovery on invalid inputs. Valid callers restrict RI to
+0 or 1 and CURT to 0 through SBSTRIPS − 1. Clause 6.1 (p. 13) leaves decoder behavior outside
 stream restrictions undefined. C3 and C9 do not promise rejection of every
 out-of-range caller variable. No Annex A decision rule needs changing.
 

@@ -6,7 +6,8 @@ two legacy refusals. Both modes accept several out-of-domain fields. The
 Huffman aggregate codebook also contains unavailable IDs, which fail later
 at symbol lookup. These findings affect malformed input and diagnostics.
 
-Reviewed 2026-12-16 at `1203f9703bae79d0f80fd31bb73611d8aeb774d9` throughout.
+Initial review on 2026-12-16 at `1203f9703bae79d0f80fd31bb73611d8aeb774d9`.
+The [caller checks](#caller-domains-and-malformed-recovery-86h2c) include later regressions.
 Source is the [verified standard](../standard.md#11-verified-downloads),
 SHA-256 `dff16153d2b959d78e0018bfc0a054bd4ba136b0a156021b03e4743bfa6af2d6`.
 Pages are printed pages. Add 12 for one-based PDF pages. I checked the layout

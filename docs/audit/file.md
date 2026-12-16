@@ -346,7 +346,7 @@ sorting.
 
 Among .jb2 and .jbig2 files with the standalone signature, 68 had file
 flags 00 hex, 315 had 01, two had 03 and three had 05. None carried bit 3.
-The valid bilevel case with bit 3 set therefore needs synthetic coverage.
+The [synthetic declarations](#extended-templates) cover the valid bilevel case with bit 3 set.
 
 All ten Annex K files use file flags 01 hex. TT7 alone has an active
 extended generic segment (number 3, generic flags 10 hex at byte 161).
@@ -356,7 +356,9 @@ therefore has a contrasting set of correctly declared files.
 
 ## PDF corpus results
 
-I ran `JBIG2_CORPUS=1 lake exe tests` with [Tests/Pdf](../../Tests/Pdf.lean),
+The [final replay](../deviations-from-spec.md#6-reproduction-and-results)
+at `6667854` reproduced the counts below with 37 passing suites. In the
+earlier run at `3dde116` I ran `JBIG2_CORPUS=1 lake exe tests` with [Tests/Pdf](../../Tests/Pdf.lean),
 jbig2dec 0.20 and Poppler pdfimages 25.03.0. The suite pairs globals by
 the JSON sidecar, checks the dimensions and retries leniently only on strict
 failure. The [recorded deviations](../deviations-from-spec.md#2-embedded-pdf-streams-task-74-2026-12-16)

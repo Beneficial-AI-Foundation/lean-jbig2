@@ -281,8 +281,9 @@ using arithmetic template 0. Hayro's `generic_template0_ext.jbig2` and
 declare file bit 2 and match their ordinary-template reference pages
 in the full decoder suite. jbig2dec rejects the extended forms. The
 fourth is [Annex K TT7](../annex-k-audit.md), segment 3 with `10` and
-file bit 2 clear. It fails first in its symbol dictionary. The D.4.2
-file-level declaration remains a separate review (8.6r2).
+file bit 2 clear. It fails first in its symbol dictionary. The [D.4.2 replay](file.md#extended-templates)
+confirms that setting bit 2 leaves the earlier dictionary failure unchanged.
+Both presets decode an active extended region even without the declaration.
 
 To reproduce the structural count, use the [dictionary scan](symbol.md#zero-total-corpus-evidence)
 with `python3 -I`. Initialize `counts = {}` before walking files,

@@ -392,17 +392,16 @@ print(bits[32],bits[33:43],bits[43:45],bits[45:54],bits[54:66],int(bits[54:66],2
   full 2,440-code table. Only 469 symbols are available here.
 
 These match [Tests/AnnexH.refDeviations](../../Tests/AnnexH.lean)
-(`symbolDict 5837 11 1`, `huffman 7735 0 0`). The offsets called
-data starts in [the legacy analysis](../deviations-from-spec.md)
-are the starts of the **coded payloads**. Its alternative one-instance
-text experiment is historical evidence. No draft specification was
+(`symbolDict 5837 11 1`, `huffman 7735 0 0`). The [legacy analysis](../deviations-from-spec.md)
+distinguishes the segment data starts from the coded payload starts.
+Its alternative one-instance text experiment is historical evidence. No draft specification was
 assumed or needed to establish either failure.
 
 **Strict and lenient modes** both take the specified branch, reject
 these streams, and share the limits, selector, AT, padding and MQ
 policies above. Lenient control options such as accepting dead references
 do not change the dictionary procedure. No legacy fallback is required.
-Profiles, general segment retention, text placement beyond Table 17 and
-colour are separate reviews. The notes on coding order, reuse costs and
+See also [profiles and colour](profile.md), [retention](syntax.md)
+and [text placement](text.md). The notes on coding order, reuse costs and
 typical export sets impose no minimum class length or mandatory export
 subset.
