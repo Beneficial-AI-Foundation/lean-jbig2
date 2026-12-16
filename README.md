@@ -1,22 +1,40 @@
 # lean-jbig2
 
-A formally verified, fast JBIG2 (ITU-T T.88) decoder in Lean 4, for bi-level images in files
-and in PDF `/JBIG2Decode` streams.
+A verified Lean 4 decoder for bilevel JBIG2 images (ITU-T T.88, 08/2018).
+It reads sequential and random-access files and PDF `/JBIG2Decode` image
+streams with optional `/JBIG2Globals`. See the [decoder API](docs/api.md)
+for a Lean example, page selection, sample conversion and error handling.
 
-Work in progress. The design is in [Plan.md](Plan.md) and the state of the work in
-[progress.md](progress.md). What is proved and what is tested will be described in
-`docs/verification.md` once the proofs exist (Plan.md §4).
+## Verification
+
+For any input bytes, options and limits, Lean proves that the production
+decoder and executable specification return the same page metadata and
+visible pixels or the same complete error. Both reference page encoders
+round-trip through strict decoding whenever encoding succeeds at the same
+limits.
+
+The [verification guide](docs/verification.md) explains the theorems,
+assumptions and reproducible checks. The [T.88 audit](docs/spec-audit.md)
+compares the specification with the published standard. The
+[resource bounds](docs/resources.md) cover logical work, allocation
+requests and packed payloads. Applications still need process memory and
+time budgets.
 
 ## Building
 
-```
-lake build                # libraries JBIG2, JBIG2Spec, JBIG2Encode
+Use `leanprover/lean4:v4.36.0`. There are no Lake package dependencies.
+
+```sh
+lake build
 lake build tests && lake exe tests
+scripts/check-hygiene.sh
 ```
 
-Toolchain `leanprover/lean4:v4.36.0`; no Lake dependencies.
+[Corpus tests](docs/corpus.md) require separately fetched data. See
+[reader comparisons](docs/deviations-from-spec.md) for known differences,
+[Plan.md](Plan.md) for the design and [progress.md](progress.md) for status.
 
 ## License
 
-The project uses the [MIT License](LICENSE). Test streams and other corpus files are not part of this repository: they
-are fetched by SHA-256 under their own terms.
+The project uses the [MIT License](LICENSE). Test streams and other corpus
+files are fetched separately under their own terms and verified by SHA-256.
