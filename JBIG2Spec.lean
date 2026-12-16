@@ -13,6 +13,7 @@ import JBIG2Spec.MQTable
 import JBIG2Spec.MQEquiv
 import JBIG2Spec.MQRoundTrip
 import JBIG2Spec.Refine
+import JBIG2Spec.RefineRoundTrip
 import JBIG2Spec.IntCode
 import JBIG2Spec.IntCodeRoundTrip
 import JBIG2Spec.IntCodeEquiv

@@ -704,3 +704,11 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.GenericEquiv.contextCount_toSpec
 #print axioms JBIG2.Spec.GenericEquiv.c6_decodeRegion
 #print axioms JBIG2.Spec.GenericEquiv.c6_decodeRegion_complete
+-- wave 16: JBIG2Spec/RefineRoundTrip.lean (4.3)
+#print axioms JBIG2.Spec.RefineRoundTrip.contextOf_congr
+#print axioms JBIG2.Spec.RefineRoundTrip.rowTypical_implicit
+#print axioms JBIG2.Spec.RefineRoundTrip.pixelLoop_rt
+#print axioms JBIG2.Spec.RefineRoundTrip.rowLoop_rt
+#print axioms JBIG2.Spec.RefineRoundTrip.decode_encode
+#print axioms JBIG2.Spec.RefineRoundTrip.c8_refine_roundTrip
+#print axioms JBIG2.Encode.Refine.encodeBytes
