@@ -205,13 +205,47 @@ structure Profiles where
   profiles : List Nat
   deriving Repr, DecidableEq, Inhabited
 
-/-- Reads `n` big-endian 32-bit values (structural recursion on `n`). -/
-def readU32s (r : Reader) : Nat → Except Error (List Nat × Reader)
+-- The original recursion describes the result in stream order, including
+-- the exact error returned by the first failed read.
+private noncomputable def readU32sRef (r : Reader) : Nat → Except Error (List Nat × Reader)
   | 0 => .ok ([], r)
   | n + 1 => do
     let (v, r) ← r.u32
-    let (vs, r) ← readU32s r n
+    let (vs, r) ← readU32sRef r n
     pure (v :: vs, r)
+
+-- Keep the values already read in reverse order. Both the count loop and
+-- the final List.reverse run in constant stack space.
+private def readU32sRev (r : Reader) (acc : List Nat) : Nat → Except Error (List Nat × Reader)
+  | 0 => .ok (acc.reverse, r)
+  | n + 1 =>
+    match r.u32 with
+    | .error e => .error e
+    | .ok (v, r') => readU32sRev r' (v :: acc) n
+
+/-- Reads `n` big-endian 32-bit values in stream order using a tail-recursive loop. -/
+def readU32s (r : Reader) (n : Nat) : Except Error (List Nat × Reader) :=
+  readU32sRev r [] n
+
+private theorem readU32sRev_eq (r : Reader) (acc : List Nat) (n : Nat) :
+    readU32sRev r acc n = match readU32sRef r n with
+      | .error e => .error e
+      | .ok (vs, r') => .ok (acc.reverse ++ vs, r') := by
+  induction n generalizing r acc with
+  | zero => simp [readU32sRev, readU32sRef]
+  | succ n ih =>
+    simp only [readU32sRev, readU32sRef, bind, Except.bind, pure, Except.pure]
+    cases r.u32 with
+    | error => rfl
+    | ok p =>
+      obtain ⟨v, r'⟩ := p
+      simp only [ih, List.reverse_cons, List.append_assoc, List.singleton_append]
+      cases readU32sRef r' n <;> rfl
+
+private theorem readU32s_eq_ref (r : Reader) (n : Nat) :
+    readU32s r n = readU32sRef r n := by
+  rw [readU32s, readU32sRev_eq]
+  cases readU32sRef r n <;> rfl
 
 /-- Parses a profiles segment's data: a 4-byte count `n`, then exactly `n` 4-byte profile
 numbers. The count is checked against the bytes left before anything is read or built
@@ -341,25 +375,23 @@ theorem parseEndOfFile_spec {r r' : Reader} {u : Unit} (h : parseEndOfFile r = .
   cases h
   exact ⟨rfl, (expectEnd_ok_iff _).mp he⟩
 
-/-- A successful `readU32s r n` reads exactly `n` values, each below 2³², advancing by `4 n`
-and keeping buffer, end and stage. -/
-theorem readU32s_spec : ∀ (n : Nat) {r r' : Reader} {vs : List Nat},
-    readU32s r n = .ok (vs, r') →
+private theorem readU32sRef_spec : ∀ (n : Nat) {r r' : Reader} {vs : List Nat},
+    readU32sRef r n = .ok (vs, r') →
     vs.length = n ∧ (∀ v ∈ vs, v < 4294967296) ∧ r'.pos = r.pos + 4 * n ∧
       r'.stop = r.stop ∧ r'.data = r.data ∧ r'.stage = r.stage
   | 0, r, r', vs, h => by
-    simp only [readU32s, Except.ok.injEq, Prod.mk.injEq] at h
+    simp only [readU32sRef, Except.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     simp
   | n + 1, r, r', vs, h => by
-    simp only [readU32s, bind, Except.bind, pure, Except.pure] at h
+    simp only [readU32sRef, bind, Except.bind, pure, Except.pure] at h
     split at h; · cases h
     rename_i p1 h1; obtain ⟨v, r1⟩ := p1
     split at h; · cases h
     rename_i p2 h2; obtain ⟨ws, r2⟩ := p2
     cases h
     obtain ⟨a1, b1, c1, d1, e1⟩ := Reader.u32_spec h1
-    obtain ⟨l2, v2, a2, b2, c2, d2⟩ := readU32s_spec n h2
+    obtain ⟨l2, v2, a2, b2, c2, d2⟩ := readU32sRef_spec n h2
     dsimp only at *
     refine ⟨by simp [l2], ?_, by omega, by rw [b2, b1], by rw [c2, c1], by rw [d2, d1]⟩
     intro u hu
@@ -367,6 +399,16 @@ theorem readU32s_spec : ∀ (n : Nat) {r r' : Reader} {vs : List Nat},
     rcases hu with rfl | hu
     · exact e1
     · exact v2 u hu
+
+/-- A successful `readU32s r n` reads exactly `n` values, each below 2³², advancing by `4 n`
+and keeping buffer, end and stage. -/
+theorem readU32s_spec : ∀ (n : Nat) {r r' : Reader} {vs : List Nat},
+    readU32s r n = .ok (vs, r') →
+    vs.length = n ∧ (∀ v ∈ vs, v < 4294967296) ∧ r'.pos = r.pos + 4 * n ∧
+      r'.stop = r.stop ∧ r'.data = r.data ∧ r'.stage = r.stage := by
+  intro n r r' vs h
+  rw [readU32s_eq_ref] at h
+  exact readU32sRef_spec n h
 
 /-- A successful `parseProfiles` consumes `4 + 4 × count` bytes, all that is left; keeps buffer,
 end and stage; every profile number is a 32-bit value. -/

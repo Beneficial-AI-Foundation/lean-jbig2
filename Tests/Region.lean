@@ -238,6 +238,24 @@ def runProfilesExt : IO Nat := do
     (err? (parseProfiles (rdr (p2 ++ [0]))) == some (Error.malformed .segment 12 9 8)))
   f := f + (← expect "profiles no count"
     (err? (parseProfiles (rdr [0, 0])) == some (Error.truncated .segment 0 4 2)))
+  -- Fully supplied counts exercise the loop, unlike the short-input guard.
+  -- Repeated and high-bit IDs check the complete sequence after reversal.
+  for n in [1, 257, 4097] do
+    let ids := (List.range n).map fun i =>
+      if i % 5 == 0 then 0xFFFFFFFF else i * 0x010203 % 0x100000000
+    let input := rdr (be32 n ++ ids.flatMap be32)
+    let ok := match parseProfiles input with
+      | .ok (p, r) => p.profiles == ids && r.pos == 4 + 4 * n && r.atEnd
+      | .error _ => false
+    f := f + (← expect s!"profiles fully supplied {n} IDs in order" ok)
+  -- Direct reads can fail after a prefix even though parseProfiles checks
+  -- the count first. Keep the precise offset, stage and remaining length.
+  f := f + (← expect "u32 list late truncation"
+    (err? (readU32s (rdr (be32 1 ++ be32 2 ++ [3, 4]) .page) 3) ==
+      some (Error.truncated .page 8 4 2)))
+  let sub := readU32s (rdr (be32 0x80000001 ++ [9])) 1
+  f := f + (← expect "u32 list leaves the suffix"
+    (val? sub == some [0x80000001] && posAfter? sub == some 4))
   -- extensions
   let comment : List UInt8 := [0x20, 0, 0, 0] ++ "Key".toUTF8.data.toList ++ [0] ++
     "Value".toUTF8.data.toList ++ [0, 0]
