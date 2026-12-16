@@ -1,6 +1,7 @@
 import JBIG2Spec.Bitmap
 import JBIG2Spec.CombineEquiv
 import JBIG2Spec.Generic
+import JBIG2Spec.GenericEquiv
 import JBIG2Spec.GenericRoundTrip
 import JBIG2Spec.Huffman
 import JBIG2Spec.HuffmanTables

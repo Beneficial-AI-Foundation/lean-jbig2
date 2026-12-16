@@ -1,7 +1,6 @@
 import JBIG2Spec.Bitmap
 import JBIG2Spec.MQ
 import JBIG2.SegmentData
-import JBIG2Encode.MQ
 
 /-!
 # Spec: generic region decoding with arithmetic coding (T.88 6.2.5)
@@ -595,66 +594,6 @@ private def sltpMatchesSerenity (t : Template) : Bool :=
 #guard (validate
   { width := 1, height := 1, gbTemplate := 0, ext := true, atPixels := Template.nominalAT .ext }
   ).isSome
-
-/-! Decoding hand-built MQ streams. The 4 × 2 region, GBTEMPLATE = 2, nominal A1 = (2, −1):
-
-    row 0: 1 0 1 1
-    row 1: 0 1 1 0
-
-Contexts by hand (bit order of the table): row 0 — x0: 0; x1: (−1,0) = 1 → 1; x2: (−2,0) = 1
-→ 2; x3: (−1,0) = 1 → 1. Row 1 — x0: A1 (2,0) = 1 → 4, (0,−1) = 1 → 16: 20; x1: A1 (3,0)
-→ 4, (1,−1) = (2,0) → 8, (−1,−1) = (0,0) → 32: 44; x2: (−1,0) → 1, (1,−1) = (3,0) → 8,
-(0,−1) = (2,0) → 16, (−2,−1) = (0,0) → 64: 89; x3: (−1,0) → 1, (−2,0) → 2, (0,−1) = (3,0)
-→ 16, (−1,−1) = (2,0) → 32: 51. -/
-
-private def rowsOf (w : Nat) (rows : List (List Bool)) : Bitmap :=
-  Bitmap.ofFn w rows.length fun x y => (rows.getD y []).getD x false
-
-private def target : Bitmap :=
-  rowsOf 4 [[true, false, true, true], [false, true, true, false]]
-
-private def t2Params : Params := { width := 4, height := 2, gbTemplate := 2, atPixels := [⟨2, -1⟩] }
-
-private def handPairs : List (Nat × Bool) :=
-  [(0, true), (1, false), (2, true), (1, true), (20, false), (44, true), (89, true), (51, false)]
-
-#guard decodeFresh t2Params (JBIG2.Encode.MQ.encodeFresh 1024 handPairs) == some target
-
--- Skip: SKIP marks (1, 0) and (3, 1); those pixels consume no decision and read 0.
-#guard decodeFresh { t2Params with skip := some (rowsOf 4 [[false, true, false, false],
-    [false, false, false, true]]) }
-  (JBIG2.Encode.MQ.encodeFresh 1024
-    [(0, true), (2, true), (1, true), (20, false), (44, true), (89, true)]) == some target
-
--- TPGDON, 4 × 3: row 0 typical (SLTP = 1: all 0), row 1 decoded (SLTP = 1 toggles LTP
--- back to 0; rows above are 0, so contexts 0, 1, 2, 1), row 2 typical (SLTP = 1: copy).
-#guard decodeFresh { t2Params with height := 3, tpgdon := true }
-  (JBIG2.Encode.MQ.encodeFresh 1024
-    [(0xE5, true), (0xE5, true), (0, true), (1, false), (2, true), (1, true), (0xE5, true)]) ==
-  some (rowsOf 4 [[false, false, false, false], [true, false, true, true],
-    [true, false, true, true]])
-
-/-- Decision pairs that make the spec decode `b` (pixels in raster order, contexts from the
-spec; no TPGDON, no skip). -/
-private def pairsFor (offs : List (Int × Int)) (b : Bitmap) : List (Nat × Bool) :=
-  (List.range b.height).flatMap fun y => (List.range b.width).map fun x =>
-    (contextOf b x y offs, b.get x y)
-
-/-- Encode `b` with the spec's contexts and decode it back. -/
-private def roundTrips (t : Nat) (ext : Bool) (ats : List ATPixel) (b : Bitmap) : Bool :=
-  let p : Params := { width := b.width, height := b.height, gbTemplate := t, ext := ext, atPixels := ats }
-  match validate p with
-  | none => false
-  | some (tt, offs) =>
-    decodeFresh p (JBIG2.Encode.MQ.encodeFresh tt.contextCount (pairsFor offs b)) == some b
-
-#guard roundTrips 0 false (Template.nominalAT .t0) testBitmap
-#guard roundTrips 0 false [⟨-1, -1⟩, ⟨-5, -3⟩, ⟨4, -1⟩, ⟨-7, 0⟩] testBitmap
-#guard roundTrips 1 false (Template.nominalAT .t1) testBitmap
-#guard roundTrips 2 false [⟨5, -3⟩] testBitmap
-#guard roundTrips 3 false (Template.nominalAT .t3) testBitmap
-#guard roundTrips 0 true [⟨-5, 0⟩, ⟨0, -3⟩, ⟨-2, -4⟩, ⟨-1, -1⟩, ⟨7, -2⟩, ⟨2, -1⟩, ⟨-3, 0⟩,
-  ⟨-4, -1⟩, ⟨2, -3⟩, ⟨3, -2⟩, ⟨-6, -2⟩, ⟨-3, -1⟩] testBitmap
 
 end Checks
 
