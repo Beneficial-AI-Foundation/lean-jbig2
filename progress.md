@@ -23,6 +23,7 @@ Design document: Plan.md
   read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
+* Wave 26 (2026-12-16): 6.5 (wt)
 
 ## Branches and PRs
 | Phase | Branch | Base | PR | State |
@@ -160,7 +161,7 @@ Plan.md §7 row 6, §5.2 "Halftones"; T.88 6.6, 6.7, 7.4.4, 7.4.5, Annex C. Exit
 | 6.2 | Fast pattern dictionary and halftone region decoders; the grid's work and the grey-scale planes bounded by `Limits` before allocation; tests fast = spec on random data | 6.1, 3.2, 3.4, 3.8a | `JBIG2/PatternDict.lean`, `JBIG2/Halftone.lean`, `Tests/Halftone.lean` | new | done (2026-12-16) |
 | 6.3 | Reference encoders for pattern dictionaries and halftone regions | 6.1, 3.5 | `JBIG2Encode/Halftone.lean` | new | done (2026-12-16) |
 | 6.4 | C10: fast = spec for the three procedures | 6.2, 3.6 | `JBIG2Spec/HalftoneEquiv.lean` | new | done (2026-12-16) |
-| 6.5 | Segment wiring: pattern dictionary and halftone region segments in the control procedure | 6.2, 5.6 | `JBIG2/HalftoneSegment.lean`, `JBIG2/Decode.lean`, `Tests/Decode.lean` | wt | todo |
+| 6.5 | Segment wiring: pattern dictionary and halftone region segments in the control procedure | 6.2, 5.6 | `JBIG2/HalftoneSegment.lean`, `JBIG2/Decode.lean`, `Tests/Decode.lean` | wt | doing (2026-12-16) |
 | 6.6 | The Annex H.1 example as a suite: every page against jbig2dec's output and the reference images published with the stream; every conformance group of 0.6 against its reference bitmaps or checksums; generated halftone files (6.3) through spec, implementation and jbig2dec | 6.3, 6.5, 4.8 | `Tests/AnnexH.lean`, `Tests/GeneratedHalftone.lean` | new | todo |
 | 6.7 | M6 check | 6.1–6.6 | — | solo | todo |
 Exit criterion checked: [ ]
