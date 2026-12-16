@@ -1,3 +1,7 @@
+import JBIG2Spec.Decode.Tables
+import JBIG2Spec.Decode.OrderedMap
+import JBIG2Spec.Decode.State
+import JBIG2Spec.SymbolDictEquiv.Region
 import JBIG2Spec.Decode.Stored
 import JBIG2Spec.SymbolDictEquiv.Tables
 import JBIG2Spec.SymbolDictEquiv.Huffman
