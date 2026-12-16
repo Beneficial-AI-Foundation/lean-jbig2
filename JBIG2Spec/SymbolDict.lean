@@ -46,9 +46,8 @@ is the procedure; `arithSource` gives `decodeArith` and `huffSource` gives `deco
 Everything is in `Int`/`Nat`, unbounded (no 32-bit wrap). Termination is structural: the symbols
 of a height class are bounded by the symbols still to decode, the height classes by fuel
 2 · SDNUMNEWSYMS + 1 (each class decodes a symbol or spends one of SDNUMNEWSYMS "empty class"
-credits, so the fuel is never the reason for failure), the export runs by fuel
-2 · (SDNUMINSYMS + SDNUMNEWSYMS) + 2 (hayro's bound). The caller checks SDNUMNEWSYMS against
-`Limits.maxSymbolsPerDict` before calling.
+credits, so the fuel is never the reason for failure), the export runs by `exportRunLimit`.
+The caller checks SDNUMNEWSYMS against `Limits.maxSymbolsPerDict` before calling.
 
 ## Procedure (6.5.5, as quoted by SerenityOS)
 
@@ -85,8 +84,8 @@ REFCORNER = TOPLEFT, SBDSOFFSET = 0, SBREFINE = 1, SBRTEMPLATE = SDRTEMPLATE, SB
 * REFAGGNINST ≤ 0: error (jbig2dec, hayro). Symbol ID ≥ SDNUMINSYMS + NSYMSDECODED in a
   one-instance refinement: error (all three).
 * EXRUNLENGTH < 0 or EXINDEX + EXRUNLENGTH > SDNUMINSYMS + SDNUMNEWSYMS: error (hayro; jbig2dec
-  caps the run). More than 2 · (SDNUMINSYMS + SDNUMNEWSYMS) + 2 runs: error (hayro; jbig2dec
-  stops at 1000 consecutive empty runs).
+  caps the run). Zero-length runs toggle the flag. Redundant runs consume the same
+  structural work budget as other runs (see `exportRunLimit`).
 * Number of exported symbols ≠ SDNUMEXSYMS: error (SerenityOS, hayro; jbig2dec caps).
 * The export loop is a `while` (jbig2dec, hayro): no run is decoded when SDNUMINSYMS +
   SDNUMNEWSYMS = 0. SerenityOS uses a `do … while` and reads one run.
@@ -376,6 +375,12 @@ def heightLoop {σ : Type} (p : Params) (src : Source σ) :
 
 /-! ## Exported symbols (6.5.10) -/
 
+/-- Structural work limit on 6.5.10 export runs per dictionary. The baseline
+`2 * total + 2` covers every canonical flag sequence. Allow 1024 extra runs
+across the dictionary because zero-length runs can toggle the flag repeatedly
+without advancing EXINDEX. This is a decoder resource policy. -/
+def exportRunLimit (total : Nat) : Nat := 2 * total + 2 + 1024
+
 /-- 6.5.10 steps 2–5: EXINDEX = `index`, CUREXFLAG = `cur`, the flags so far; `fuel` bounds the
 runs. A negative run or one past SDNUMINSYMS + SDNUMNEWSYMS (`total`) is an error. -/
 def exportLoop {σ : Type} (src : Source σ) (total : Nat) :
@@ -420,7 +425,7 @@ def decode {σ : Type} (p : Params) (src : Source σ) (s : σ) : Option (Result 
   match heightLoop p src (2 * p.numNewSyms + 1) p.numNewSyms ⟨[], [], 0⟩ s with
   | none => none
   | some (st, s) =>
-    match exportLoop src p.total (2 * p.total + 2) 0 false [] s with
+    match exportLoop src p.total (exportRunLimit p.total) 0 false [] s with
     | none => none
     | some (flags, s) => (finish p st flags).map (·, s)
 

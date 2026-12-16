@@ -110,6 +110,11 @@ remaining data is checked always (as the specification). `decodeRegion` /
 SDNUMINSYMS + SDNUMNEWSYMS (in `Nat`) against `maxSymbolsTotal`, and SBSYMCODELEN ≤ 63
 (where `decodeIAID` equals the specification; `2^SBSYMCODELEN < 2 · total`).
 
+The export loop has a separate structural work limit `exportRunLimit total`,
+including 1024 extra runs for redundant flag toggles. Exhaustion before EXINDEX
+reaches the total returns `limitExceeded .work` at the next run, with `a` = requested
+run count and `b` = structural bound. It is independent of the symbol pixel budget.
+
 Error details (`malformed`, stage `symbolDict`): `b` = 1 OOB where a value is required (`a` =
 the `IAx` kind index), 2 refinement ID out of range (`a` = ID), 3 REFAGGNINST ≤ 0, 4 a symbol
 beyond SDNUMNEWSYMS, 5 negative SYMWIDTH, 6 height classes exhausted (fuel), 7 too many empty
@@ -124,7 +129,7 @@ namespace JBIG2.SymbolDict
 
 open JBIG2.MQ (Dec)
 open JBIG2.IntDecode (IAxKind)
-open JBIG2.Spec.SymbolDict (ceilLog2 nextHeight)
+open JBIG2.Spec.SymbolDict (ceilLog2 nextHeight exportRunLimit)
 
 /-! ## Parameters -/
 
@@ -488,7 +493,9 @@ def exportLoop {σ : Type} (src : Source σ) (total : Nat) :
     Nat → Nat → Bool → Array Nat → σ → Except Error (Array Nat × σ)
   | 0, index, _, idx, s =>
     if total ≤ index then .ok (idx, s)
-    else .error (Error.malformed .symbolDict (src.offset s) index 9)
+    else
+      let bound := exportRunLimit total
+      .error (Error.limitExceeded .work .symbolDict (src.offset s) (bound + 1) bound)
   | fuel + 1, index, cur, idx, s =>
     if total ≤ index then .ok (idx, s) else
     match src.value .iaex s with
@@ -540,7 +547,7 @@ def decode {σ : Type} (p : Params) (src : Source σ) (s : σ) : Except Error (R
   match heightLoop p src (2 * p.numNewSyms + 1) p.numNewSyms 0 ⟨p.inputSymbols, #[], 0⟩ s with
   | .error e => .error e
   | .ok (st, s) =>
-    match exportLoop src p.total (2 * p.total + 2) 0 false #[] s with
+    match exportLoop src p.total (exportRunLimit p.total) 0 false #[] s with
     | .error e => .error e
     | .ok (idx, s) =>
       match finish p st idx (src.offset s) with

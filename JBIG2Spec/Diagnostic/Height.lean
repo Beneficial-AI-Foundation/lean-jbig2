@@ -11,7 +11,7 @@ Every error preserves its offset and numeric fields under source simulation.
 
 namespace JBIG2.Spec.Diagnostic.Dict
 
-open JBIG2.Spec.SymbolDict (Params Loop Result nextHeight selectExported)
+open JBIG2.Spec.SymbolDict (Params Loop Result nextHeight selectExported exportRunLimit)
 open SymbolDictEquiv (LoopRel loopRel_addClass sizesWork classWork_eq flagIdx
   flagIdx_append flagIdx_replicate pushRange_toList selectExported_flagIdx newSymbols_toSpec)
 
@@ -48,7 +48,9 @@ def exportLoop (src : Source τ) (total : Nat) :
     Nat → Nat → Bool → List Bool → τ → Except Error (List Bool × τ)
   | 0, index, _, flags, s =>
     if total ≤ index then .ok (flags, s)
-    else .error (Error.malformed .symbolDict (src.offset s) index 9)
+    else
+      let bound := exportRunLimit total
+      .error (Error.limitExceeded .work .symbolDict (src.offset s) (bound + 1) bound)
   | fuel + 1, index, cur, flags, s => do
     if total ≤ index then return (flags, s)
     let (run, s) ← src.value .iaex s
@@ -64,11 +66,11 @@ def finish (sp : Params) (st : Loop) (flags : List Bool) (offset : Nat) : Except
 
 /-- The full dictionary procedure over an arithmetic or Huffman diagnostic source.
 The budgets count at most one empty class per new symbol and allow alternating
-zero-length runs with the same bound as the 6.5.10 specification. -/
+zero-length runs up to the structural work limit `exportRunLimit`. -/
 def decode (limits : Option Limits) (sp : Params) (src : Source τ) (s : τ) :
     Except Error (Result × τ) := do
   let (st, s) ← heightLoop limits sp src (2 * sp.numNewSyms + 1) sp.numNewSyms 0 ⟨[], [], 0⟩ s
-  let (flags, s) ← exportLoop src sp.total (2 * sp.total + 2) 0 false [] s
+  let (flags, s) ← exportLoop src sp.total (exportRunLimit sp.total) 0 false [] s
   let res ← finish sp st flags (src.offset s)
   pure (res, s)
 
@@ -198,7 +200,7 @@ theorem decode_sim (hs : SourceSim p fs ss R)
   rcases step hh with ⟨e, x, y⟩ | ⟨⟨st, a₁⟩, ⟨sst, b₁⟩, x, y, hst, h₁⟩
   · rw [x, y]; rfl
   simp only [x, y, bind, Except.bind]
-  have he := exportLoop_sim hs p.total (2 * p.total + 2) 0 false #[] [] rfl rfl h₁
+  have he := exportLoop_sim hs p.total (exportRunLimit p.total) 0 false #[] [] rfl rfl h₁
   rcases step he with ⟨e, x, y⟩ | ⟨⟨idx, a₂⟩, ⟨flags, b₂⟩, x, y, hidx, h₂⟩
   · rw [x, y]; rfl
   simp only [x, y, ← hs.offset h₂]
