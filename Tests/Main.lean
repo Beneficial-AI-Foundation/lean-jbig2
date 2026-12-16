@@ -27,6 +27,7 @@ import Tests.IntCode
 import Tests.Api
 import Tests.AnnexH
 import Tests.GeneratedHalftone
+import Tests.Pdf
 import Tests.Control
 
 /-!
@@ -75,6 +76,7 @@ def suites : List Suite :=
     { name := "api", run := JBIG2.Tests.Api.run },
     { name := "annexh", run := JBIG2.Tests.AnnexH.run },
     { name := "generated-halftone", run := JBIG2.Tests.GeneratedHalftone.run },
+    { name := "pdf", run := JBIG2.Tests.Pdf.run },
     { name := "control", run := JBIG2.Tests.Control.run } ]
 
 end JBIG2.Tests
