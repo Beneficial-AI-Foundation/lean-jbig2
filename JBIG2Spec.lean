@@ -1,3 +1,7 @@
+import JBIG2Spec.RoundTrip.Shape
+import JBIG2Spec.RoundTrip.Header
+import JBIG2Spec.RoundTrip.Singleton
+import JBIG2Spec.RoundTrip.Emission
 import JBIG2Spec.RoundTrip.Framing
 import JBIG2Spec.RoundTrip.Page
 import JBIG2Spec.RoundTrip.PageInfo

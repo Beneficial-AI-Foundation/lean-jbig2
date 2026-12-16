@@ -1459,3 +1459,23 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Encode.RoundTrip.pageInfo_step
 #print axioms JBIG2.Encode.RoundTrip.pageInfo_budget
 #print axioms JBIG2.Encode.RoundTrip.pageInfo_walk
+
+-- Wave 52
+#print axioms JBIG2.Encode.RoundTrip.encodeGeneric_shape
+#print axioms JBIG2.Encode.RoundTrip.encodeSymbols_shape
+#print axioms JBIG2.Encode.RoundTrip.goodSegment_mkHeader
+#print axioms JBIG2.Encode.RoundTrip.goodSegment_nil
+#print axioms JBIG2.Encode.RoundTrip.goodSegment_one
+#print axioms JBIG2.Encode.RoundTrip.qsort_singleton
+#print axioms JBIG2.Encode.RoundTrip.toList_insert_empty
+#print axioms JBIG2.Encode.RoundTrip.toList_insert_singleton
+#print axioms JBIG2.Encode.RoundTrip.get_singleton
+#print axioms JBIG2.Encode.RoundTrip.toList_erase_singleton
+#print axioms JBIG2.Encode.RoundTrip.openNew_singleton
+#print axioms JBIG2.Encode.RoundTrip.page_singleton
+#print axioms JBIG2.Encode.RoundTrip.setPage_singleton
+#print axioms JBIG2.Encode.RoundTrip.emitAll_empty
+#print axioms JBIG2.Encode.RoundTrip.emitAll_final
+#print axioms JBIG2.Encode.RoundTrip.endPage_final
+#print axioms JBIG2.Encode.RoundTrip.endPage_emitAll
+#print axioms JBIG2.Encode.RoundTrip.emitted_pages
