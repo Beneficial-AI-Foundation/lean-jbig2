@@ -7,6 +7,12 @@ The [90-byte regression](#embedded-order-counterexample) now yields the
 same white pixel in either storage order. Standalone files still require
 increasing segment numbers.
 
+**Repeated references corrected.** Since `67f6433`, one segment can
+use the same live dictionary twice even if the first use clears retention.
+The [wire tests](#repeated-targets) distinguish a second use in the same
+header from use in a later segment. The [policy review](#graph-policy-replays)
+at `265eb9e` found no further valid-input graph defect in these cases.
+
 The initial review covered revision `2ce7bdfd5980a5c6d87cec740ba35b7c3e543f6a`
 and [T.88 (08/2018)](../standard.md#11-verified-downloads). Pages are printed
 numbers. I checked the primary text and rendered PDF pp. 60–64 for Figures
@@ -96,14 +102,14 @@ unless otherwise indicated.
 
 | Clause and pages | Rule | Evidence and disposition |
 |---|---|---|
-| 7.1, 48, D.1–2, 105–106 | Increasing segment numbers for standalone files. Sequential header then data per segment. Random-access headers through required EOF, then all data in header order. | `seqLoop`, `headerLoop`, `dataLoop`, `checkHeader` match layout, reject duplicate numbers and descending standalone order. Tests/File `runOrganisations`, Structure `runRules`. **Gap** for missing random-access EOF below. |
+| 7.1, 48, D.1–2, 105–106 | Increasing segment numbers for standalone files. Sequential header then data per segment. Random-access headers through required EOF, then all data in header order. | `seqLoop`, `headerLoop`, `dataLoop`, `checkHeader` match layout, reject duplicate numbers and descending standalone order. Tests/File `runOrganisations`, Structure `runRules`. Missing random-access EOF at physical end is tolerated as described below. |
 | 7.1, 48, 7.2.5, 50–51, D.3, 106 | Embedded storage may be arbitrary. Logical precedence follows segment numbers. | `parseEmbedded` keeps physical order, globals then main. Both public pipelines pass `pf.orderEmbedded` to validation. `resolveRefs` checks smaller numbers and earlier nodes in that order. `runRules` exercises the validator directly on its supplied order. See the regression below. |
 | 7.3.1, 53–54 | Type 0 → dictionaries and ≤ 4 tables. Text 4/6/7 → dictionaries and ≤ 8 tables. Halftone 20/22/23 → exactly one 16. Generic 36/38/39 → none for bilevel. Text and generic permit palettes if colour enabled. | `mayRefer`, `refCountOk`, `resolveRefs` match bilevel edges. All palette references report unsupported, including from extensions. `runRules` tests colour, wrong targets and counts. Exact user table requirements belong to the [selector audit](huff.md). |
 | 7.3.1, 53–54, 8.2 steps 5d–6, 83–84 | Intermediate refinement 40 → exactly one intermediate 4/20/36/40. Immediate refinement 42/43 → zero or one such target. Only one non-extension consumer per intermediate. | Matches `isIntermediateRegion`, `checkInter`, `step` bypass for extensions. `runRules` tests reuse. The step 6 recommendation to consume every auxiliary buffer is not enforced as an extra minimum reference count. |
 | 7.3.1, 53–54, 7.4.14–15, 80–81 | No references from 16 or 48–54. Extension 62 may refer to any types subject to its own restrictions. | Matches `mayRefer` with colour exclusion. [Tests/Control.extensionChecks](../../Tests/Control.lean) exercises optional and necessary extensions. Unknown necessary extensions fail. |
 | 7.2.6, 51, 7.3.2, 54 | Regions, page information, end of stripe and end of page require nonzero page. EOF must be global. Others may be either. Targets must be global or on the same page. | `needsPage`, `checkRefPages`, `assocCompatible` match. `resolveAssoc` treats EOF as global. **Default tolerance** `eofPage` below. |
-| 7.4.8, 77, 7.4.9, 79, D.4.3, 107 | Page information first on each page. Exactly one end of page last. Declared page count must match. | `checkPage`, `Aux.update`, `checkEnded`, `validateV` reject duplicate page info, regions or page trailers before info, anything after end and missing standalone ends for registered pages. Compare page count against info nodes. **Gap** for other page-associated types. |
-| 7.4.11–12, 80 | EOF last when present. If profiles exist the first segment must be global profiles. Later profiles are page-local, at most one per page, listing at least the global set. | EOF stops parsing. `checkHeader` and `validateV` reject further segments or trailing bytes. `parseProfiles` checks list extent only. No profile ordering or subset validation. Profile capabilities belong to the profile review. |
+| 7.4.8, 77, 7.4.9, 79, D.4.3, 107 | Page information first on each page. Exactly one end of page last. Declared page count must match. | `checkPage`, `Aux.update`, `checkEnded`, `validateV` reject duplicate page info, regions or page trailers before info, anything after end and missing standalone ends for registered pages. Compare page count against info nodes. Early page-local resources are tolerated as described below. |
+| 7.4.11–12, 80 | EOF last when present. If profiles exist the first segment must be global profiles. Later profiles are page-local, at most one per page, listing at least the global set. | EOF stops parsing. `checkHeader` and `validateV` reject further segments or trailing bytes. `parseProfiles` checks list extent only. No profile ordering or subset validation. See the [profile policy](profile.md#reader-policy-and-evidence). |
 
 A missing EOF is valid for sequential organization under 7.4.11. For
 random access `headerLoop` also succeeds on physical end, and `validateV`
@@ -170,8 +176,8 @@ so gaps and reference-list order survive. See the [replays](file.md#replays).
 
 | Clause and pages | Requirement | Implementation, evidence and disposition |
 |---|---|---|
-| 7.2.4, 49–50 | Self bit zero bars every reference. A zero on reference K permits this use but forbids **later segments** from referring to the target. Ones permit continued retention without requiring another use. | `Aux.update` adds unretained self to `dead`. `checkDead` rejects previously dead indices and marks cleared references dead. `runRules` covers both sources of death. Matches distinct references in logical order. Repeated-target caveat below. |
-| 7.2.3, 49 | Deferred non-retain promises retention by self and only attached extensions, with the final attached extension clearing its reference bit. Each attached extension refers solely to this target and any intervening segments must themselves be such extensions. | `deferredNonRetain` is stored and serialized but never checked or used to advance release. Normal retain bits still apply. The note permits avoiding expensive storage. **Policy gap** for inconsistent promises. |
+| 7.2.4, 49–50 | Self bit zero bars every reference. A zero on reference K permits this use but forbids **later segments** from referring to the target. Ones permit continued retention without requiring another use. | `Aux.update` adds unretained self to `dead`. `checkDead` rejects previously dead indices and marks cleared references dead. `runRules` covers both sources of death. Checks every occurrence against the incoming set before applying releases. |
+| 7.2.3, 49 | Deferred non-retain promises retention by self and only attached extensions, with the final attached extension clearing its reference bit. Each attached extension refers solely to this target and any intervening segments must themselves be such extensions. | `deferredNonRetain` is stored and serialized but never checked or used to advance release. Normal retain bits still apply. The note permits avoiding expensive storage. Both presets tolerate inconsistent promises. |
 | 7.1, 48, 7.2.4, 50, 7.3.2, 54 | A decoder may discard results with no possible future use. Global resources may be shared across pages. | `Control.keeps`, `State.put`, `releaseReferred` and `walkWith` use reference positions after processing even a skipped page or optional extension. `releasePage` drops only that page. [Tests/Control](../../Tests/Control.lean) `globalChecks`, `retentionChecks`, `interleavedChecks`, `extensionChecks` cover lifecycle and memory limits. |
 | 7.3.1, 53, 8.1–2, 82–84 | A refinement consumes its intermediate input. Intermediate output becomes the new auxiliary buffer. An immediate result is placed and its buffer discarded. | `checkInter` exempts extensions. `Control.step` releases the input regardless of retain bit and stores a needed intermediate result under the new index. Supported optional extensions do not need decoded pixels. `runValid` tests 36 → 40 → 40 → 42. [Tests/Decode](../../Tests/Decode.lean) `storeChecks` and `refineChecks` cover stored data. |
 
@@ -183,15 +189,42 @@ though the normal dead set can still be empty. This is unrelated to
 waiting until the end of a page. Dictionary bitmap-context retention
 in 7.4.2.2 is a [separate mechanism](symbol.md).
 
-**Repeated target in one header.** No explicit distinctness rule was
-found in 7.2.4–5 or 7.3.1. Given retained dictionary 1 and text 2 with
-references [1,1], count byte 40 hex clears both references. `checkDead`
-marks 1 dead at the first occurrence, then rejects the second. Both
-uses belong to the same segment. With count byte 42 hex it accepts.
-If repeats are supported, check liveness against the incoming set and
-apply any clears after all references. Do not deduplicate the payload's
-input list. The separate maximum of one reference from a refinement
-still applies.
+### Repeated targets
+
+Sections 7.2.4–5 and 7.3.1 impose no general distinctness rule. A clear
+restricts **later segments** in numerical order. Table 34 (7.4.3.2 p. 68)
+assembles the text symbol array in reference order. We count each
+occurrence and concatenate the corresponding array each time.
+`checkDead` searches the incoming set for the first violation. On success
+it folds `releaseIndex` over the same pairs. A keep leaves the set alone,
+so it cannot reverse a clear elsewhere in the header. `Control.referredInputs`
+preserves order and multiplicity during decoding. `releaseReferred` applies
+the clears after the segment. Previously a clear could trigger a false
+`deadReference` within that segment. The updated
+[resource proof](../../JBIG2Spec/Resources/GraphStep.lean) charges the
+second traversal on success. `checkDead_bound` and `step_bound` preserve
+the previous bounds by counting a retention-bit lookup only through its
+requested index or the end of the list.
+
+[Tests/Structure](../../Tests/Structure.lean) `repeatedWire` uses embedded
+page information 0, retained dictionary 1 exporting one black pixel and
+text region 2 referring to [1,1]. Its one-bit ID selects symbol **1**,
+which would be unavailable after deduplication. An optional text region
+3 refers to dictionary 1 again. Both public decoders check the following
+outcomes. A strict failure is `malformed` at `segmentGraph` with the
+start offset of header 3, a = 3 and b = 1.
+
+| Count byte (hex) | Reference bits in order | Through region 2, both modes | With region 3, strict | With region 3, lenient |
+|---|---|---|---|---|
+| 40 | 0, 0 | black | failure | black |
+| 42 | 1, 0 | black | failure | black |
+| 44 | 0, 1 | black | failure | black |
+| 46 | 1, 1 | black | black | black |
+
+`repeatedTargets` also checks the resolved node indices [2,1,2] for
+references [9,7,9], a later use of the still-live 7, and the first
+already-dead target 9 after two live uses of 7. Type 42 still rejects
+two references to the same intermediate with `refCount`.
 
 ### Strict and lenient policy
 
@@ -207,6 +240,36 @@ still applies.
   and order behavior above. [Control simulation](../../JBIG2Spec/Decode/Control.lean)
   `walkWith_sim` compares these choices across implementations. It
   cannot certify the preceding format interpretations.
+
+## Graph policy replays
+
+Run `lake build tests && lake exe tests` from the root. At `265eb9e`
+both `[PASS] structure (0 failures)` and `[PASS] graphpolicy (0 failures)`
+cover the synthetic cases even without a corpus.
+[Tests/GraphPolicy](../../Tests/GraphPolicy.lean) checks 51 standalone
+byte streams per preset, comparing production and specification results
+to expected page numbers and pixels or exact errors. It also checks the
+graph rule independently and switches off EOF normalization explicitly.
+
+Under 6.1 we retain the following recovery choices for malformed inputs.
+They allow image decoding where the graph and bounded payloads give an
+unambiguous result. Success does not certify producer conformance.
+
+| Fixture group | Evidence and decision for both presets except where noted |
+|---|---|
+| `retention` (14) | A retained dictionary with two attached comments (keep then clear) yields white. An ordinary dictionary consumer yields black. Deferred bit 7 is an optimization hint for the decoder. Missing self retention, missing final clear, interruption by page information and an ordinary consumer contrary to that promise are tolerated. Actual release by self, attached or ordinary extension still gives `deadReference` on later use in strict mode. Lenient recovers black in all three cases. A missing dictionary fails `refMissing` at offset 43 in both. |
+| `association` (9) | A local dictionary yields black with same-page text even when the dictionary precedes page information. An orphan comment for page 2 creates no page. A sole page numbered 2 keeps its number. Accepting early metadata accommodates the 27 files below. Global page information, global-to-local or cross-page references, a comment after page end and a missing standalone page end fail the corresponding graph checks. |
+| `profiles` (7) | Global ID 1 and page IDs 1 and 01000000 hex yield white. Early or duplicate page lists and omission of the global ID also decode. IDs describe claims and do not change the decoding procedure. A reference from type 52 fails `refType`. A count of FFFFFFFF hex without IDs gives truncation at offset 28. One extra byte gives malformed at offset 32. |
+| `lengths` (14) | The long form supplies its own count and byte extent, so R = 0 and 1 remain readable. Ignore spare header bits in short form and in the long nine-reference example (02 01 and 02 FD hex). Reject reserved tags 5 and 6, unknown length on type 39, data exceeding the source, extra page information data and nonempty EOP or EOF. Separately, 7.1 **requires** ignoring unused final data bits. MMR vertical zero with 80 or FF hex gives the same black XNOR result. |
+| `endings` (7) | Sequential with or without EOF and random access with EOF produce white. A nonzero EOF page is tolerated by default, and fails `eofPage` with the switch off. A second sequential EOF and a trailing random-access byte fail `trailingBytes`. A random-access header declaring zero pages with no segments yields an empty array despite D.2. See [file audit](file.md#file-layout-and-header). |
+
+Two further distinctions matter for `retention`. A retained but unused
+dictionary need never be consumed (7.2.4). For intermediates, 8.2 step 6
+recommends empty auxiliary buffers at completion. We enforce the maximum
+of one non-extension consumer and leave unconsumed pixels off the page.
+The immediate black MMR pixel paints black, while the same intermediate
+pixel left alone or referenced only by a comment leaves the page white.
+Page cleanup releases any remaining page-local storage.
 
 ## Reproduce the corpus observations
 
@@ -289,6 +352,6 @@ extension). Fifteen files refer to a released result, matching the
 number of striped fixtures in `knownDeviations`. In
 `200-10-0-stripe.jb2` segment 5 at offset 69 refers to released
 pattern dictionary 2. No set spare bits, deferred flags, duplicate
-references or non-1 first pages appeared in this sample. Synthetic
-tests are needed for these cases. This scan does not cover embedded
+references or non-1 first pages appeared in this sample. The synthetic
+tests above exercise these cases. This scan does not cover embedded
 PDFs, malformed-input suites or all profile and colour restrictions.
