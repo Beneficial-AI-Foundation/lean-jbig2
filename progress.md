@@ -431,7 +431,13 @@ Plan.md §7 row 9, §9. Exit: **M9**: safe-pdf renders every JBIG2 image of its 
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
 | 9.1 | Packaging for consumers: a scratch consumer package that requires this repository at a pinned revision with `libraryOnly=true`, builds, and calls the public API; the tested pin recorded; `docs/api.md` final | 7.1, 8.8 | `README.md`, `docs/api.md`, `lakefile.lean` | solo | done (2026-12-16) |
-| 9.2 | safe-pdf side (separate repo, its own PR): follow jpeg2000-lean for CI and release fetches, pin the HTTPS Lake dependency by full revision with `libraryOnly` enabled and record it in Decisions; the pure `Quarantine.JBIG2` adapter (`/JBIG2Globals` from `/DecodeParms`, dimensions checked against the image dictionary, sample convention, budgets and typed errors) with tests | 9.1 | (safe-pdf) Lake files, `SafePdf/Quarantine/JBIG2.lean`, adapter tests | wt | todo |
+| 9.2 | safe-pdf side (separate repo, its own PR): follow jpeg2000-lean for CI and release fetches, pin the HTTPS Lake dependency by full revision with `libraryOnly` enabled and record it in Decisions; the pure `Quarantine.JBIG2` adapter (`/JBIG2Globals` from `/DecodeParms`, dimensions checked against the image dictionary, sample convention, budgets and typed errors) with tests | 9.1 | (safe-pdf) Lake files, `SafePdf/Quarantine/JBIG2.lean`, adapter tests | wt | split (into 9.2a, 9.2b, 9.2c, 9.2d, 9.2e, 9.2f) |
+| 9.2a | Pin the dependency and manifest on safe-pdf main, verify release archive, create isolated build and open consumer PR. | 9.1 | safe-pdf lakefile.lean, lake-manifest.json, progress.md | solo | done (2026-12-16) |
+| 9.2b | Wire pinned archive into Linux dependency list, Linux build script and release workflow. Verify hashes and paths. | 9.2a | safe-pdf veriapps-build.toml, .github/workflows/release.yml, SRC/TOOLS/packaging/linux/build-release.sh | wt | todo |
+| 9.2c | Wire pinned archive into macOS and Windows packages, check offline dependency overrides and pins. | 9.2a | safe-pdf SRC/TOOLS/packaging/{macos,windows}/build-release* | wt | todo |
+| 9.2d | Implement pure adapter with preflight of selected dimensions, limits, error and polarity. | 9.2a | safe-pdf SRC/LEAN/CODE/SafePdf/Quarantine/JBIG2.lean | new | todo |
+| 9.2e | Resolve JBIG2Globals and DecodeParms through worker resource resolver and bounded filter pipeline. | 9.2d | safe-pdf Core/Raster/Image.lean and support module | wt | todo |
+| 9.2f | Test pure adapter, shared globals, bounds, framing, polarity and dimensions, validate package builds. | 9.2b, 9.2c, 9.2d | safe-pdf SRC/LEAN/TEST/Tests/JBIG2.lean | new | todo |
 | 9.3 | safe-pdf side: wire image XObjects, stencil masks and mask streams into the confined render path next to the CCITT route; tests per Plan §9 check 3 | 9.2 | (safe-pdf) raster image code and integration tests | wt | todo |
 | 9.4 | safe-pdf side: a source-PDF gate from pinned JBIG2-bearing PDFs — every placement against the page reference at a fixed view and tolerance, reference versions recorded | 9.3, 0.8 | (safe-pdf) corpus and worker render comparisons | wt | todo |
 | 9.5 | M9 check: consumer tests and worker comparisons run, every JBIG2 occurrence checked, the result recorded in both ledgers. Stop after M9 with green CI and both PRs ready for review. Do not start Phase 10. | 9.4 | — | solo | todo |
@@ -736,6 +742,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 97: The scratch HTTPS consumer at 4466c7ed6c5733e8acb8e3923ba396736793ca6c built 150 jobs with its own Tests.Main, only jbig2 in its manifest. One black pixel, both Decode polarities, bad dimensions and framing checked.
 
+* Wave 98: safe-pdf 024c802 uses the HTTPS Lake lock. Isolated offline build uses package-overrides paths at both locked revisions. Optional qpdf checks skipped in that container. CI is tracked per push SHA, since stacked branches initially share a commit.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -767,6 +775,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * Legacy support for the 1999 single-instance coding used in `042_13` and `042_14`. Do not schedule, implement or include this in Phase 11 unless a human explicitly asks for it.
 
 * 2026-12-16 (9.1): Consumer pin `4466c7ed6c5733e8acb8e3923ba396736793ca6c` via HTTPS with `libraryOnly=true`. Scratch package `smoke` owned its own Tests.Main and called both public APIs. The manifest contained only jbig2.
+
+* 2026-12-16 (9.2a): [safe-pdf PR #60](https://github.com/Beneficial-AI-Foundation/safe-pdf/pull/60) on `integrate-lean-jbig2` from main b43a667, paired with PR #10. Verified archive SHA-256 `ca5aff190ec7a396e813fc166d0305e5feb2876b73078c62ec41b93b34c36223`.
 
 ## Blocked / questions for the human
 
@@ -880,3 +890,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 95 (phase 8, PR #9): 8.7 done. 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 95: publish verification guide and auditable proof boundaries".
 * 2026-12-16 — wave 96 (phase 8, PR #9): 8.8 done. 37 suites, 2028 theorem checks, closure, 730 corpus files and both annex scripts passed. None returned. Commit "wave 96: verify M8 and submit the phase for final CI".
 * 2026-12-16 — wave 97 (phase 9, PR #10): 9.1 done. Consumer smoke, 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 97: verify the pinned libraryOnly consumer and document PDF preflight".
+* 2026-12-16 — wave 98 (phase 9, PR #10): 9.2a done. safe-pdf build, tests fuzz build, 54 default suites and hygiene passed. Library 37 suites, 2028 theorem checks and corpus passed. None returned. Commit "wave 98: record safe-pdf consumer PR and verified archive".
