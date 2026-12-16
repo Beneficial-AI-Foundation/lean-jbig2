@@ -16,6 +16,8 @@ code and documentation. The ITU document retains its own terms.
 ## Evidence by procedure
 
 - [MMR, T.6 code tables, and block framing](audit/mmr.md)
+- [Bitmap composition, generic and refinement templates](audit/bitmap.md)
+- [Pattern dictionaries, halftones and gray-scale planes](audit/pattern.md)
 - [Arithmetic integers and symbol IDs](audit/integer.md)
 - [Huffman decoding, custom tables and all 184 standard lines](audit/huff.md)
 - [Arithmetic coding, Annexes E and G, and the complete H.2 trace](audit/mq.md)
