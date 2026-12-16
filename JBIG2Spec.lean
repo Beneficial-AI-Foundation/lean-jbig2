@@ -1,3 +1,5 @@
+import JBIG2Spec.Resources.DictHeight
+import JBIG2Spec.Resources.TextSegment
 import JBIG2Spec.Resources.DictClass
 import JBIG2Spec.Resources.DictArith
 import JBIG2Spec.Resources.DictHuff

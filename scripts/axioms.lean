@@ -1997,3 +1997,21 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.dictHuff_collective
 #print axioms JBIG2.Resources.DictContract.exportLoop_inv
 #print axioms JBIG2.Resources.DictContract.exports_inv
+
+-- Wave 81
+#print axioms JBIG2.Resources.arithFinish_contract
+#print axioms JBIG2.Resources.huffFinish_contract
+#print axioms JBIG2.Resources.DictContract.heightPass
+#print axioms JBIG2.Resources.meterHeightLoop_eq
+#print axioms JBIG2.Resources.DictContract.heightLoop
+#print axioms JBIG2.Resources.DictContract.heights
+#print axioms JBIG2.Resources.HeightBound.limits
+#print axioms JBIG2.Resources.TextSegmentMeter.step_eq
+#print axioms JBIG2.Resources.textPayload_eq
+#print axioms JBIG2.Resources.meterTextSegment_eq
+#print axioms JBIG2.Resources.TextSegmentBound.step
+#print axioms JBIG2.Resources.TextSegmentBound.region
+#print axioms JBIG2.Resources.TextSegmentBound.weaken
+#print axioms JBIG2.Resources.textPayload_bound
+#print axioms JBIG2.Resources.meterTextSegment_bound
+#print axioms JBIG2.Resources.text_segment_ok
