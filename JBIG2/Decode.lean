@@ -89,7 +89,8 @@ alone.
   7.4.7, `decodeRefineSegment` in `JBIG2/RefineSegment.lean`). The reference (7.4.7.4): the
   stored result of the referred intermediate region when the segment refers to one
   (`validate` allows at most one reference, of an intermediate region type, exactly one for
-  type 40), else the part of the open page's buffer under the region. A referred result
+  type 40), else the page under the region. On a page of unknown height, untouched rows
+  below the buffer still use the page default within its width. A referred result
   that is not stored (released by retention under `Options.deadRefs`, or never stored) is
   `malformed`, stage `segment`, offset = the header start, `a` = the segment's number, `b` =
   the referred number. The referred intermediate result is **consumed**: an intermediate
@@ -500,10 +501,11 @@ def keeps (opt : DecodeOptions) (n : Node) : Bool :=
 
 /-- The reference of a refinement node (7.4.7.4; module doc): the stored region of its one
 referred node (`malformed`, stage `segment`, `a` = its number, `b` = the referred number,
-when none is stored), or the page buffer `page` when it refers to nothing. -/
-def refineReference (st : State) (n : Node) (page : Bitmap) : Except Error RefineReference :=
+when none is stored), or the page buffer and the fill for its unallocated rows. -/
+def refineReference (st : State) (n : Node) (page : Bitmap) (fillBelow : Bool := false) :
+    Except Error RefineReference :=
   match n.refs with
-  | [] => .ok (.page page)
+  | [] => .ok (.page page fillBelow)
   | j :: _ =>
     match st.stored? j with
     | some (.region ri b) => .ok (.region ri b)
@@ -575,7 +577,7 @@ def step (L : Limits) (opt : DecodeOptions) (inp : Input) (st : State) (i : Nat)
     pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
   | .intermediateRefine | .immediateRefine | .immediateLosslessRefine =>
     let ps ← openPage st n
-    let ref ← refineReference st n ps.bitmap
+    let ref ← refineReference st n ps.bitmap (ps.unknownHeight && ps.defaultPixel)
     let (ri, b) ← stages.refinement L r ref opt.lenientRefine
     -- the referred intermediate region is consumed (7.3.1: referred to only once)
     let st := match n.refs with

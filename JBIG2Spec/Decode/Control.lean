@@ -240,7 +240,7 @@ def step (d : Payloads) (L : Limits) (opt : DecodeOptions) (inp : Input) (st : S
     pure (.cont (← st.put L i (pageOf n) (.region ri b) (keeps opt n) off))
   | .intermediateRefine | .immediateRefine | .immediateLosslessRefine =>
     let ps ← openPage st n
-    let ref ← refineReference st n ps.bitmap
+    let ref ← refineReference st n ps.bitmap (ps.unknownHeight && ps.defaultPixel)
     let (ri, b) ← decodeRefineSegment L r ref opt.lenientRefine
     -- the referred intermediate region is consumed (7.3.1: referred to only once)
     let st := match n.refs with
@@ -439,7 +439,7 @@ theorem step_sim {d : Spec.Control.Payloads} (hd : PayloadsSim d) (L : Limits)
   | intermediateRefine | immediateRefine | immediateLosslessRefine =>
     apply bind_map (toSpec_openPage st n)
     intro ps _
-    apply bind_map (toSpec_refineReference st n ps.bitmap)
+    apply bind_map (toSpec_refineReference st n ps.bitmap (ps.unknownHeight && ps.defaultPixel))
     intro ref _
     apply bind_map (Spec.decodeRefineSegment_eq _ _ ref _)
     rintro ⟨ri, b⟩ _

@@ -74,7 +74,15 @@ inductive RefineReference where
   /-- A previously decoded intermediate region. -/
   | region (info : RegionInfo) (bitmap : Bitmap)
   /-- The part of the current page under the region. -/
-  | page (bitmap : Bitmap)
+  | page (bitmap : Bitmap) (fillBelow : Bool := false)
+
+/-- The page under a refinement (7.4.7.4, 8.2). Within page width, unallocated rows
+read the supplied fill. This is the page default for unknown height, zero otherwise. -/
+def pageArea (p : Bitmap) (ri : RegionInfo) (fillBelow : Bool := false) : Bitmap :=
+  Bitmap.ofFn ri.width ri.height fun i j =>
+    if ri.x + i < p.width then
+      if ri.y + j < p.height then p.get (ri.x + i) (ri.y + j) else fillBelow
+    else false
 
 /-- Decode a refinement body with the supplied reference and signed offsets (6.3). -/
 def decodeRefineMQ (L : Limits) (hdr : RefineRegionHeader) (reference : Bitmap)
@@ -85,7 +93,7 @@ def decodeRefineMQ (L : Limits) (hdr : RefineRegionHeader) (reference : Bitmap)
       reference, refDX := dx, refDY := dy, tpgron := hdr.flags.tpgron, atPixels := hdr.atPixels }
   finishMQ (Refine.decodeFresh p (segment r.data r.pos r.stop)) .refine r.pos hdr.flags.template
 
-/-- Refinement segment (7.4.7). A page reference is cropped with zero fill.
+/-- Refinement segment (7.4.7). Crop a page reference with its initial pixels.
 Lenient mode permits operator and geometry mismatches. -/
 def decodeRefineSegment (L : Limits) (data : Reader) (ref : RefineReference)
     (lenient : Bool := false) : Except Error (RegionInfo × Bitmap) := do
@@ -98,13 +106,11 @@ def decodeRefineSegment (L : Limits) (data : Reader) (ref : RefineReference)
       | some k =>
         if lenient then pure (b, (rri.x : Int) - ri.x, (rri.y : Int) - ri.y)
         else throw (Error.malformed .refine data.pos k 3)
-    | .page p => do
+    | .page p fillBelow => do
       if ri.op ≠ .replace && !lenient then
         throw (Error.malformed .refine data.pos ri.op.toNat 2)
       checkBitmapSize L ri.width ri.height .refine data.pos
-      let area := (Bitmap.new ri.width ri.height false).combine p (-(ri.x : Int)) (-(ri.y : Int))
-        .replace
-      pure (area, (0 : Int), (0 : Int))
+      pure (pageArea p ri fillBelow, (0 : Int), (0 : Int))
   let b ← decodeRefineMQ L hdr reference dx dy r
   pure (ri, b)
 
@@ -113,7 +119,7 @@ end JBIG2.Spec
 /-- Abstract the selected reference while retaining all intermediate region metadata. -/
 def JBIG2.RefineReference.toSpec : JBIG2.RefineReference → JBIG2.Spec.RefineReference
   | .region ri b => .region ri b.toSpec
-  | .page p => .page p.toSpec
+  | .page p fillBelow => .page p.toSpec fillBelow
 
 namespace JBIG2.Spec
 
@@ -239,6 +245,29 @@ theorem decodeGenericSegment_eq (L : Limits) (data : Reader) (unknownLength : Bo
       · cases JBIG2.Mmr.decode L hdr.region.width hdr.region.height r <;> rfl
       · cases JBIG2.Generic.decodeRegion L hdr r <;> rfl
 
+/-- The packed crop with default fill has exactly the specified page pixels, including
+when the region straddles the allocated height or extends past the right edge. -/
+theorem pageArea_eq (p : JBIG2.Bitmap) (ri : RegionInfo) (fillBelow : Bool) :
+    (JBIG2.pageArea p ri fillBelow).toSpec = pageArea p.toSpec ri fillBelow := by
+  unfold JBIG2.pageArea pageArea
+  split
+  all_goals
+    apply Bitmap.ext (JBIG2.Bitmap.toSpec_wf _) (Bitmap.wf_ofFn _ _ _)
+      (by simp [Bitmap.ofFn]) (by simp [Bitmap.ofFn])
+    intro i j hi hj
+    simp only [JBIG2.Bitmap.toSpec_width, JBIG2.Bitmap.toSpec_height, JBIG2.Bitmap.width_combine,
+      JBIG2.Bitmap.height_combine, JBIG2.Bitmap.width_alloc, JBIG2.Bitmap.height_alloc] at hi hj
+    simp only [JBIG2.Bitmap.toSpec_get, JBIG2.Bitmap.toSpec_width, JBIG2.Bitmap.toSpec_height,
+      JBIG2.Bitmap.get_combine, JBIG2.Bitmap.get_alloc, JBIG2.Bitmap.width_combine,
+      JBIG2.Bitmap.height_combine, JBIG2.Bitmap.width_alloc, JBIG2.Bitmap.height_alloc,
+      Bitmap.get_ofFn, hi, hj, and_self, decide_true, Bool.true_and, CombOp.apply_replace,
+      Int.sub_neg, Int.sub_zero, Int.toNat_natCast, ← Int.natCast_add, Nat.add_comm i ri.x,
+      Nat.add_comm j ri.y]
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at *
+    cases fillBelow <;> simp_all only [Bool.false_eq_true, true_and, false_and, and_true,
+      Bool.and_true, not_false_eq_true]
+    all_goals repeat' first | rfl | split | simp only [decide_eq_true_eq] | omega
+
 /-- Refinement segments agree for both reference kinds and both strict and
 lenient geometry checks, with page cropping justified by C5. -/
 theorem decodeRefineSegment_eq (L : Limits) (data : Reader) (ref : JBIG2.RefineReference)
@@ -265,18 +294,15 @@ theorem decodeRefineSegment_eq (L : Limits) (data : Reader) (ref : JBIG2.RefineR
           simp only [↓reduceIte, ← decodeRefineMQ_eq]
           cases JBIG2.Refine.decodeRegion L hdr b ((ri.x : Int) - hdr.region.x)
             ((ri.y : Int) - hdr.region.y) r <;> rfl
-    | page page =>
+    | page page fillBelow =>
       simp only [JBIG2.RefineReference.toSpec]
       split
       · rfl
       · cases checkBitmapSize L hdr.region.width hdr.region.height .refine data.pos with
         | error => rfl
         | ok =>
-          have ha : (JBIG2.pageArea page hdr.region).toSpec =
-              (Bitmap.new hdr.region.width hdr.region.height false).combine page.toSpec
-                (-(hdr.region.x : Int)) (-(hdr.region.y : Int)) .replace := by
-            rw [JBIG2.pageArea, JBIG2.Bitmap.c5_combine, JBIG2.Bitmap.toSpec_alloc]
-          simp only [← ha, ← decodeRefineMQ_eq]
-          cases JBIG2.Refine.decodeRegion L hdr (JBIG2.pageArea page hdr.region) 0 0 r <;> rfl
+          simp only [← pageArea_eq, ← decodeRefineMQ_eq]
+          cases JBIG2.Refine.decodeRegion L hdr
+            (JBIG2.pageArea page hdr.region fillBelow) 0 0 r <;> rfl
 
 end JBIG2.Spec
