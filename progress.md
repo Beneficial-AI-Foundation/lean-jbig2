@@ -440,8 +440,14 @@ Plan.md §7 row 9, §9. Exit: **M9**: safe-pdf renders every JBIG2 image of its 
 | 9.2f | Test pure adapter, shared globals, bounds, framing, polarity and dimensions, validate package builds. | 9.2b, 9.2c, 9.2d | safe-pdf SRC/LEAN/TEST/Tests/JBIG2.lean | new | done (2026-12-16) |
 | 9.2g | Update release documentation, licenses, dependency notes and audit descriptions for two packages. | 9.2b, 9.2c | safe-pdf release and packaging docs | wt | done (2026-12-16) |
 | 9.c1 | Verify public CI and offline archive fetch after resolving decoder access. | 9.2a | safe-pdf public CI | solo | blocked (private decoder visibility, human approval pending) |
-| 9.3 | safe-pdf side: wire image XObjects, stencil masks and mask streams into the confined render path next to the CCITT route; tests per Plan §9 check 3 | 9.2 | (safe-pdf) raster image code and integration tests | wt | todo |
-| 9.4 | safe-pdf side: a source-PDF gate from pinned JBIG2-bearing PDFs — every placement against the page reference at a fixed view and tolerance, reference versions recorded | 9.3, 0.8 | (safe-pdf) corpus and worker render comparisons | wt | todo |
+| 9.3 | safe-pdf side: wire image XObjects, stencil masks and mask streams into the confined render path next to the CCITT route; tests per Plan §9 check 3 | 9.2 | (safe-pdf) raster image code and integration tests | wt | split (into 9.3a, 9.3b, 9.3c) |
+| 9.3a | Route JBIG2 image, stencil, soft and explicit mask streams, charge all live budgets, preserve inline rejection. | 9.2 | safe-pdf Core/Raster/Image.lean | wt | done (2026-12-16) |
+| 9.3b | Add routing tests per Plan §9.3 for XObjects, stencils, explicit and soft masks, indirect parameters, byte filter chain, quota propagation, invalid cases and inline exclusion. | 9.2 | safe-pdf SRC/LEAN/TEST/Tests/JBIG2Routing.lean | new | done (2026-12-16) |
+| 9.3c | Check worker build and integration, update documentation and change records. | 9.3a, 9.3b | safe-pdf README.md, SRC/DOC/api.md, progress.md | wt | todo |
+| 9.4 | safe-pdf side: a source-PDF gate from pinned JBIG2-bearing PDFs — every placement against the page reference at a fixed view and tolerance, reference versions recorded | 9.3, 0.8 | (safe-pdf) corpus and worker render comparisons | wt | split (into 9.4a, 9.4b, 9.4c) |
+| 9.4a | Independently enumerate pinned source PDF occurrences, page placements, masks, negative cases and any nonpainted objects, including host corpus. Verify SHA256 and page mapping. | 9.1, 0.8 | safe-pdf SRC/TEST/differential/jbig2/inventory.py and inventory.json | new | done (2026-12-16) |
+| 9.4b | Run actual worker on source PDFs with per-placement reference comparisons, validate tolerances and reject placeholders. Split first. | 9.3, 9.4a | safe-pdf JBIG2 differential gate | new | todo |
+| 9.4c | Reconcile results for every placement, reproduce and document on both sides. | 9.4b | safe-pdf SRC/DOC/jbig2-pages.md and consumer ledger | wt | todo |
 | 9.5 | M9 check: consumer tests and worker comparisons run, every JBIG2 occurrence checked, the result recorded in both ledgers. Stop after M9 with green CI and both PRs ready for review. Do not start Phase 10. | 9.4 | — | solo | todo |
 Exit criterion checked: [ ]
 
@@ -750,6 +756,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 100: safe-pdf jbig2Split resolves indirect parameters, jbig2Source charges packed output after both filtered inputs. Final pixmap accounting belongs at placement. Offline packaging uses two verified archives. Historical safe-pdf design descriptions remain unchanged.
 
+* Wave 101: Consumer 2876996 routes images and masks. Of 153 decoder PDFs and 81 host PDFs, the decoder set supplies 157 required placements and five negative placements. One unused object and one malformed JBIG2 to DCT invocation are separate. MuPDF reported decoder errors on 18 positive PDFs. Traces prove placement only.
+
 ## Decisions and deviations from the design document
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
@@ -902,3 +910,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — phase 8 milestone: PR #9 marked ready for review on 4466c7e. Both push jobs passed in run 49912158179.
 * 2026-12-16 — wave 99 (phase 9, PR #10): 9.2b 9.2c 9.2d done. 54 consumer and 37 library suites and both hygiene gates passed locally. Hosted access tracked by 9.c1. None returned. Commit "wave 99: record packaging checks and pure adapter integration".
 * 2026-12-16 — wave 100 (phase 9, PR #10): 9.2e 9.2f 9.2g done. 55 consumer suites and hygiene, 37 library suites, 2028 theorem checks and corpus passed locally. None returned. Commit "wave 100: record resource resolution and adapter regressions".
+* 2026-12-16 — wave 101 (phase 9, PR #10): 9.3a 9.3b 9.4a done. 56 consumer suites and hygiene, 37 library suites, 2028 theorem checks and corpus passed locally. Hosted consumer CI remains blocked by 9.c1. Commit "wave 101: verify JBIG2 routing and inventory source placements".
