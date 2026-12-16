@@ -1027,3 +1027,13 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.SymbolDictRoundTrip.decodeArith_encode
 #print axioms JBIG2.Spec.SymbolDictRoundTrip.symbolDict_roundTrip_noAggregate
 #print axioms JBIG2.Spec.SymbolDictRoundTrip.symbolDict_roundTrip
+
+-- wave 23: JBIG2/PatternDict.lean, JBIG2/Halftone.lean (6.2)
+#print axioms JBIG2.GrayScale.genericParams_toSpec
+#print axioms JBIG2.GrayScale.arithPlanes_length
+#print axioms JBIG2.GrayScale.mmrPlanes_length
+#print axioms JBIG2.GrayScale.ungray_length
+#print axioms JBIG2.Halftone.paramsOf_eq
+#print axioms JBIG2.PatternDict.genericParams_toSpec
+#print axioms JBIG2.PatternDict.size_cutAll
+#print axioms JBIG2.PatternDict.decode_size

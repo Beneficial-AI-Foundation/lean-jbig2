@@ -34,7 +34,9 @@ Plan.md §4 (C10), §5.2 "Halftones", §8; T.88 6.6, 6.7, Annex C (secondary sou
    region as jbig2dec 0.20 decodes it.
 7. **Corpus** (skipped when `corpus/files` is absent): `amb_1.jb2`, `amb_2.jb2` — the pattern
    dictionary (segment 2) and the halftone region (segment 3), parsed with `parseFile`,
-   decoded by `decodeRegion`, compared with the spec (`JBIG2_HALFTONE_SPEC=1`; slow) and with
+   decoded by `decodeRegion`; the dictionary compared with the spec, the region too with
+   `JBIG2_HALFTONE_SPEC=1` (the list-based spec on an 800 × 1200 region: over 10 minutes
+   interpreted, not run by default); the region compared with
    the page jbig2dec writes (`jbig2dec -t pbm`, when installed) inside the region's rectangle.
 -/
 
@@ -527,13 +529,16 @@ def corpusFile (name : String) (withSpec : Bool) : IO Nat := do
     skip={ht.flags.enableSkip}, op={repr ht.flags.combOp}, def={ht.flags.defPixel}) \
     in {t1 - t0} ms"
   let mut f := 0
+  let pdBytes := (r.data.extract r.pos r.stop).data.toList
+  let spats := Spec.PatternDict.decode (Spec.PatternDict.Params.ofHeader pd) pdBytes
+  f := f + (← expect s!"{name}: dictionary fast = spec"
+    (spats == some (pats.toList.map Bitmap.toSpec)))
   if withSpec then
-    let pdBytes := (r.data.extract r.pos r.stop).data.toList
     let htBytes := (hr.data.extract hr.pos hr.stop).data.toList
-    let sp := (Spec.PatternDict.decode (Spec.PatternDict.Params.ofHeader pd) pdBytes).bind
-      fun sp => Spec.Halftone.decode (Spec.Halftone.Params.ofHeader ht pd) sp htBytes
-    f := f + (← expect s!"{name}: fast = spec" (sp == some b.toSpec))
-    IO.println s!"  halftone: {name}: compared with the spec"
+    let sp := spats.bind fun sp =>
+      Spec.Halftone.decode (Spec.Halftone.Params.ofHeader ht pd) sp htBytes
+    f := f + (← expect s!"{name}: region fast = spec" (sp == some b.toSpec))
+    IO.println s!"  halftone: {name}: region compared with the spec"
   -- jbig2dec's page, inside the region's rectangle
   let (h, tmp) ← IO.FS.createTempFile
   h.flush

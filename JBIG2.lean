@@ -19,6 +19,8 @@ import JBIG2.Page
 import JBIG2.Decode
 import JBIG2.Text
 import JBIG2.SymbolDict
+import JBIG2.PatternDict
+import JBIG2.Halftone
 import JBIG2.Refine
 import JBIG2.RefineSegment
 
