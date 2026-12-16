@@ -1,8 +1,8 @@
 # Test corpus
 
-Plan.md §8.1 (Annex H example), §8.2 (conformance streams), §8.6 (benchmark set); §10 and
-§11 on the licensing of test data. Task 0.6 of the ledger; task 0.8 adds the PDF corpus
-(group `pdf_jbig2`).
+Plan.md §8.1 (Annex H example), §8.2 (conformance streams), §8.4 (PDF corpus), §8.6
+(benchmark set); §10 and §11 on the licensing of test data. Tasks 0.6 (file-format sources)
+and 0.8 (the PDF corpus, group `pdf_jbig2`) of the ledger.
 
 ## What is committed
 
@@ -54,10 +54,12 @@ was also checked against the git blob SHA-1 of the pinned tree (recorded as
 | `artifex-tests` | [ArtifexSoftware/tests](https://github.com/ArtifexSoftware/tests) `f7d5087d3d6c236707842dcd428818c6cb8fb041` (2023-05-19), `jbig2/` and `README.txt` | **none stated** | 34 + 40 extracted ZIP members | available |
 | `serenity` | [SerenityOS/serenity](https://github.com/SerenityOS/serenity) `5ed6498235ddb6ef5aef8a80a5f0d3863b70e0e5` (2026-12-15), `Tests/LibGfx/test-inputs/jbig2/` | BSD-2-Clause | 254 | available |
 | `hayro-jbig2` | [LaurenzV/hayro](https://github.com/LaurenzV/hayro) `82b252bc7431a7ba9e196620ae2a278d33e8905d` (2026-12-15), `hayro-jbig2/tests/` | Apache-2.0 OR MIT (crate licence; assets carry no separate notice) | 216 | available |
+| `pdf_jbig2` | 12 GitHub repositories, each pinned by commit (see [below](#pdf_jbig2--the-pdf-corpus)) | per source | 153 PDFs + 2 streams; 160 embedded and 11 globals streams extracted | available |
 | `t88-annex-k` | ITU-T T.88 (08/2018) Annex K attachment `T-REC-T.88-201808-I!!SOFT-ZST-E` | unknown (not read) | 0 | **unavailable** |
 
-Totals: 507 downloaded files (12,742,144 bytes with the 40 extracted members; 9,578,162
-bytes downloaded).
+Totals: 662 downloaded files and 40 extracted ZIP members (17,087,605 bytes; the
+`pdf_jbig2` group adds 155 files, 4,345,461 bytes), plus 171 files extracted from PDFs
+(below).
 
 ### `jbig2dec` — the Annex H.1 example
 
@@ -167,6 +169,116 @@ below 128). The expectation of each stream, read from the Rust test modules (fet
 The crate is dual-licensed Apache-2.0 OR MIT (`LICENSE-APACHE`, `LICENSE-MIT` fetched as
 role `notice`); the test assets carry no separate notice and are taken to be covered.
 
+### `pdf_jbig2` — the PDF corpus
+
+Plan §8.4: JBIG2 images as PDFs store them (ISO 32000-1 §7.4.7: embedded organisation, no
+file header, global segments in a separate `/JBIG2Globals` stream). Unlike the other groups,
+this one has several sources; the group-level `repository`/`commit` are `null` and
+`sources.<name>` holds `repository`, `commit`, `commit_date`, `url_prefix`, `licence` for
+each. Local paths are `pdf_jbig2/<source>/<repository path>`. Every PDF stored in the
+pinned trees was scanned with `extract-pdf-jbig2.py --list` (3211 PDFs, including the whole
+of ArtifexSoftware/tests, hayro's `tests/` and pdfium_tests); every PDF with a `/JBIG2Decode`
+image is listed (role `pdf-source`), except byte-identical duplicates.
+
+| source | repository, pinned commit | licence | files | images / with globals |
+|---|---|---|---|---|
+| `pdf.js` | [mozilla/pdf.js](https://github.com/mozilla/pdf.js) `79cabe3657648676ceaeb76d3677fd1abff73e77` (2026-12-15) | Apache-2.0 | 104 | 111 / 1 |
+| `pdfium` | [chromium/pdfium](https://github.com/chromium/pdfium) `a84323421e94f484faca52dd9d027934eba42ab8` (2025-11-19, archived mirror) | BSD-3-Clause | 5 | 4 / 2 |
+| `pdfium_tests` | [QPDFium/pdfium_tests](https://github.com/QPDFium/pdfium_tests) `cb0e8e2cb824a72af6d23a472373484cb31fa288` (2021-10-15, third-party import) | BSD-3-Clause | 1 | 1 / 0 |
+| `artifex-tests` | [ArtifexSoftware/tests](https://github.com/ArtifexSoftware/tests) `f7d5087d3d6c236707842dcd428818c6cb8fb041` (2023-05-19) | none stated | 28 | 29 / 0 |
+| `ocrmypdf` | [ocrmypdf/OCRmyPDF](https://github.com/ocrmypdf/OCRmyPDF) `208b91959a73bb11ffd5d3203df507bb8487787a` (2026-12-06) | GFDL-1.2-or-later OR CC-BY-SA-3.0 (REUSE.toml) | 6 | 6 / 2 |
+| `pikepdf` | [pikepdf/pikepdf](https://github.com/pikepdf/pikepdf) `b4fcd53263da768754711758a868e8a29c4d4501` (2026-12-15) | CC-PDDC; GFDL-1.2-or-later OR CC-BY-SA (REUSE.toml, per file) | 2 | 2 / 1 |
+| `serenity` | [SerenityOS/serenity](https://github.com/SerenityOS/serenity) `5ed6498235ddb6ef5aef8a80a5f0d3863b70e0e5` (2026-12-15) | BSD-2-Clause | 2 | 2 / 2 |
+| `pdfminer` | [pdfminer/pdfminer.six](https://github.com/pdfminer/pdfminer.six) `0bd92531dde2a51931503ddfacf26d8c529c0b63` (2026-11-23) | MIT | 1 | 1 / 1 |
+| `pdfbox` | [apache/pdfbox](https://github.com/apache/pdfbox) `335b9427968ab3340955a699adc56b61d930484d` (2026-12-15) | Apache-2.0 | 1 | 1 / 0 |
+| `pdfbox-jbig2` | [apache/pdfbox-jbig2](https://github.com/apache/pdfbox-jbig2) `8fd4cc08c17a5202155688f9cbad34985fc44cdb` (2026-12-10) | Apache-2.0 | 2 (`21.jb2` embedded stream, `21.glob` its globals) | — |
+| `hayro` | [LaurenzV/hayro](https://github.com/LaurenzV/hayro) `82b252bc7431a7ba9e196620ae2a278d33e8905d` (2026-12-15) | Apache-2.0 OR MIT | 2 | 2 / 1 |
+| `itext` | [itext/itext-java](https://github.com/itext/itext-java) `3043618466709a060607654a2b3237db76d30836` (2026-12-14) | AGPL-3.0-or-later | 1 | 1 / 1 |
+
+What is in it:
+
+* pdf.js `bitmap-*.pdf` (96): SerenityOS's test streams wrapped in PDFs (the role pdfium_tests
+  `third_party/jbig2` plays for PDFium); each decodes with jbig2dec exactly as the
+  `serenity/…/<same name>.jbig2` file does (`reference` on the image). Also
+  `issue12963.pdf` (8 images of 2480×3506, A4 at 300 dpi), `issue3371.pdf` (encrypted; its password from
+  pdf.js `test/test_manifest.json` is recorded as `pdf_password`), `issue17871_*`,
+  `issue20439`, `jbig2_symbol_offset`, `perf_codecs_jbig2` (2550×3300) and
+  `jbig2_file_header.pdf`, whose stream wrongly starts with a JBIG2 file header (jbig2dec
+  `-e` rejects it; Plan §9 wants it handled).
+* ArtifexSoftware/tests `pdf/Jbig2_042_*.pdf`, `Jbig2_amb_*.pdf` (27): the UBC streams as
+  embedded streams; each decodes with jbig2dec to the `decoded_sha1` of the matching
+  `artifex-tests` stream (`reference`), `042_13`/`042_14` included (the white page).
+  `Ghent_V5.0/GWG173_JBIG2_compression_X4.pdf`: two tiny images.
+* Real pages at 300 dpi (2550×3300): OCRmyPDF's `linn`, `cardinal`, `skew`, `rotated_skew`
+  (the same page, © 1985 Forat Electronics: a generic region, the same 71 KB stream in each) and `jbig2.pdf`,
+  `jbig2_baddevicen.pdf` (the same page symbol-coded with a 28.8 KB `/JBIG2Globals`).
+* Other streams with globals: pikepdf `jbig2global.pdf` (4000×2864), pdfminer
+  `pdf-with-jbig2.pdf` (3296×2551, `/ImageMask`), hayro `image_jbig2_crash.pdf`
+  (1747×2554, `ASCIIHexDecode` before `/JBIG2Decode`, 80 KB globals), iText
+  `jbig2decode.pdf` (2528×3312), SerenityOS `jbig2-globals*.pdf` (one with an empty globals
+  stream), PDFium `bug_631912`, `bug_1087`, pdfbox-jbig2 `21.jb2` + `21.glob`.
+* PDFium bug reproducers: `bug_552046.pdf` (`/Filter [/JBIG2Decode /DCTDecode]`, skipped by the
+  extractor with that reason), `bug_674771.pdf` (`/Width`/`/Height` 400×400, page
+  information 3562×851), `bug_867501.pdf` (wrong `/Length`, jbig2dec fails),
+  and pdfium_tests `bug_880920.pdf` (3300×2550).
+
+#### Extracted streams: `scripts/extract-pdf-jbig2.py`
+
+The embedded streams cannot be downloaded: they are derived from the PDFs. They are listed
+in the manifest all the same, under each PDF's `jbig2_extract`:
+
+| field | meaning |
+|---|---|
+| `dir` | output directory, `pdf_jbig2/extracted/<source>/<repository path without .pdf>` |
+| `images[]` | `object`, `width`, `height`, `bits_per_component`, `image_mask`, `decode`, `colorspace`, `filters` (the image dictionary); `stream` and `globals` (`path`, `size`, `sha256`; globals also `object`), `segment_types` / `globals_segment_types` (segment types in order, read at build time), `jbig2dec` (jbig2dec 0.20 `-e --hash`: `decoded_sha1`, decoded `page` size, error `messages`, `note` if the page size is not `/Width`×`/Height`), `reference` (the file-format stream it wraps and whether jbig2dec decodes both alike), `bench` |
+| `skipped[]` | JBIG2 images the extractor skips, and why |
+
+`fetch-corpus.py` neither produces nor checks them (it only downloads and unzips; parsing a
+PDF needs more than the standard library should do in the fetcher). Instead:
+
+```
+python3 -I scripts/fetch-corpus.py --group pdf_jbig2          # download the PDFs
+python3 -I scripts/extract-pdf-jbig2.py --manifest            # extract every pdf-source into corpus/files/<dir>, verify
+python3 -I scripts/extract-pdf-jbig2.py --manifest --check    # verify the extracted files only (no writes)
+python3 -I scripts/extract-pdf-jbig2.py --out DIR some.pdf    # any PDF: DIR/some/obj<N>.jb2e, obj<G>.globals, obj<N>.json, index.json
+python3 -I scripts/extract-pdf-jbig2.py --list some.pdf       # what it would extract
+```
+
+The extractor uses `qpdf --json=2 --json-stream-data=inline --decode-level=none` when `qpdf`
+is on PATH (xref and object streams, damaged files, encryption), else a pure-Python reader
+(scans for `N G obj`, reads streams by `/Length` or up to `endstream`, expands object
+streams; no decryption). On this corpus both readers give byte-identical results except for
+the encrypted `issue3371.pdf`, which needs qpdf: without qpdf, `--manifest` reports it as
+`SKIP` (not a failure) and does not verify its files, so CI should install qpdf. Filters before
+`/JBIG2Decode` are applied (Flate and LZW without predictor, ASCIIHex, ASCII85, RunLength);
+anything else skips the image with a reason. Each `/JBIG2Globals` stream is written once
+(`obj<G>.globals`) and named by every image that uses it. Decode an extracted image with
+`jbig2dec -e [obj<G>.globals] obj<N>.jb2e`.
+
+Totals: 160 embedded streams (157 decode with jbig2dec to a page of exactly `/Width` ×
+`/Height`; the three others are `jbig2_file_header`, `bug_674771`, `bug_867501`) and 11
+globals streams, 1,963,795 bytes in all. jbig2dec prints errors for 22 of them (the
+refinement streams of SerenityOS's set, `042_13`/`042_14`, the two malformed ones): its
+hash is recorded but is not an expected result there.
+
+#### Not included (recorded under the group's `not_included`)
+
+* pdf.js `JBIG2Globals.pdf.link` → <https://github.com/pdfminer/pdfminer.six/files/8399364/64.pdf>,
+  a scanned page of 5188×6930 with a 315 KB globals stream (inspected once: 444,161 bytes,
+  SHA-256 `19c9ab32…28eb`). It is a GitHub issue attachment, not a raw URL pinned to a commit,
+  which is all `fetch-corpus.py` accepts; adding it means allowing that URL prefix.
+* pdf.js `jbig2_huffman_1/2.pdf.link` (web.archive.org) and the other `.link` files: not
+  GitHub, not fetched.
+* pdfium_tests `third_party/jbig2`: only on pdfium.googlesource.com (the GitHub import ends in
+  2021); pdf.js `bitmap-*.pdf` cover the same SerenityOS streams.
+* PDFium `testing/resources/*.in` with JBIG2 (7 templates): PDFs only after PDFium's
+  `fixup_pdf_template.py`.
+* pdfbox-jbig2 `src/test/resources/images/*.jb2`: file-format streams (scanned pages, up to
+  15 pages), not PDF; a candidate for a later file-format group.
+* Duplicates: pikepdf `pdfa/jbig2.pdf` (= OCRmyPDF `jbig2.pdf`); iText `jbig2decode.jbig2`
+  (= the stream extracted from `jbig2decode.pdf`).
+* `artifex-tests/jbig2/t89-halftone.pdf` has no JBIG2 image (it documents the T.89 set).
+
 ### `t88-annex-k` — T.88 Annex K conformance data (unavailable)
 
 T.88 (08/2018) Annex K is "electronic conformance data and sample software", published as
@@ -199,20 +311,32 @@ Role `bench`, also listed in the manifest's `benchmark.files` with a reason each
 | `artifex-tests/jbig2/t89-halftone/600-6-45.jb2` | halftone at 600 dpi, the largest halftone stream |
 | `artifex-tests/jbig2/t89-halftone/200-4-0-stripe.jb2` | halftone at 200 dpi, striped |
 
-Gaps, to be filled from the PDF corpus (task 0.8): no 300 dpi page and no stream with
-separate globals (`/JBIG2Globals`) exist in the file-format sources above.
+From the PDF corpus (task 0.8), PDF-embedded streams extracted by
+`scripts/extract-pdf-jbig2.py` (they fill the two gaps of the file-format sources: a 300 dpi
+page and separate globals). Their `benchmark.files` entries carry `embedded: true`,
+`derived_from` (the PDF) and `globals` (the `/JBIG2Globals` stream, if any); decode them with
+`jbig2dec -e [globals] stream`. They exist only after `extract-pdf-jbig2.py --manifest`.
+
+| path (under `pdf_jbig2/extracted/`) | why |
+|---|---|
+| `pdf.js/test/pdfs/issue12963/obj209.jb2e` | A4 page at 300 dpi (2480×3506), generic region, no globals |
+| `ocrmypdf/tests/resources/linn/obj7.jb2e` | letter page at 300 dpi (2550×3300), generic region, 71 KB |
+| `ocrmypdf/tests/resources/jbig2/obj9.jb2e` + `obj11.globals` | the same page symbol-coded (OCRmyPDF/jbig2enc): symbol dictionary in `/JBIG2Globals` (28.8 KB) + text region |
+| `pikepdf/tests/resources/jbig2global/obj17.jb2e` + `obj22.globals` | 4000×2864, symbol dictionary in `/JBIG2Globals` (47.9 KB) + text region |
 
 ## Manifest format (`version: 1`)
 
 Top level: `description`; `roles` (name → meaning); `groups` (name → group);
-`benchmark` (`plan`, `description`, `files`: `{path, why, from_archive?}`).
+`benchmark` (`plan`, `description`, `files`: `{path, why, from_archive?}` or, for a stream
+extracted from a PDF, `{path, why, embedded: true, derived_from, globals?}`).
 
 A group: `description`, `plan` (Plan sections), `status` (`available` or `unavailable`),
 `repository`, `commit`, `commit_date`, `url_prefix`, `licence` (`id`, `text`),
 `redistributable_here` (always `false`), `files`; an unavailable group adds `attempts`
 (`date`, `url`, `result`), `contents` and `todo`; `jbig2dec-checksums` adds `checksums` and
-`checksum_constants`. New groups (e.g. `pdf_jbig2` of task 0.8) follow the same shape and
-may add their own per-file fields.
+`checksum_constants`. `pdf_jbig2` has several sources: its `repository`, `commit`,
+`commit_date`, `url_prefix` are `null`, and it adds `sources` (name → those four fields,
+`licence`, `files`) and `not_included` (`what`, `url`, `date`, `result`, `why`).
 
 A file entry:
 
@@ -222,8 +346,8 @@ A file entry:
 | `url`, `commit` | raw URL at the pinned commit, and that commit |
 | `sha256`, `size` | what the fetcher verifies |
 | `git_blob_sha1` | blob id in the pinned tree (provenance; not checked by the fetcher) |
-| `licence` | short licence id (`AGPL-3.0-or-later`, `none-stated`, `BSD-2-Clause`, `Apache-2.0 OR MIT`); details in the group's `licence.text` |
-| `roles` | `conformance`, `lenient`, `malformed`, `memory-limit`, `reference-image`, `checksum`, `archive`, `stream-description`, `encoder-input`, `bench`, `fuzz-seed`, `doc`, `notice` |
+| `licence` | short licence id (`AGPL-3.0-or-later`, `none-stated`, `BSD-2-Clause`, `Apache-2.0 OR MIT`, …); details in the group's (for `pdf_jbig2`: the source's) `licence.text` |
+| `roles` | `conformance`, `lenient`, `malformed`, `memory-limit`, `reference-image`, `checksum`, `archive`, `stream-description`, `encoder-input`, `bench`, `fuzz-seed`, `doc`, `notice`, `pdf-source`, `embedded-stream`, `globals` |
 | `pages` | page sizes (`width`, `height`; `null` = unknown height, striped) from the page information segments, read at manifest build time |
 | `expect` | stated expected result (pages, sizes, reference, note) |
 | `base_bitmap` | `artifex-tests` streams: the encoder's input bitmap |
@@ -231,6 +355,10 @@ A file entry:
 | `description` | `serenity` streams: the JSON they were generated from |
 | `hayro` | `hayro-jbig2` streams: `test`, `mode`, `references`, `crop`, `memory_limit` |
 | `bench` | why the file is in the benchmark set |
+| `source` | `pdf_jbig2`: the key of its source in the group's `sources` |
+| `jbig2_extract` | `pdf_jbig2` PDFs: what `extract-pdf-jbig2.py` extracts (`dir`, `images`, `skipped`; see the group's section) |
+| `pdf_password` | `pdf_jbig2`: password of an encrypted PDF (from the source's test manifest) |
+| `segment_types`, `globals` | `pdf_jbig2` embedded streams downloaded as is: their segment types and their globals file |
 | `members` | archives: `name`, `size`, `sha256`, and either `extract_to` (+ `roles`, `pages`, `jbig2dec`, `bench`), `same_as` (identical to a fetched file), or `note` (not extracted, why) |
 
 Fuzzing seeds (role `fuzz-seed`): `annex-h.jbig2` and the two ZIPs, which is what the OSS-Fuzz
@@ -238,7 +366,5 @@ project `jbig2dec` seeds from, plus hayro's malformed and memory-limit streams.
 
 ## Not included here
 
-* pdfium_tests `third_party/jbig2` (SerenityOS's streams wrapped in PDFs), the pdf.js and
-  PDFBox test PDFs, SerenityOS `Tests/LibPDF/jbig2-globals*.pdf`, and `t89-halftone.pdf`
-  as a source of embedded streams: task 0.8 (`pdf_jbig2`).
+* What `pdf_jbig2` leaves out: see its "Not included" list above.
 * Generated streams (jbig2enc, the reference encoder): Plan §8.5, later phases.
