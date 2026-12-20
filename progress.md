@@ -491,9 +491,9 @@ Decoder branch `phase-9-safe-pdf` retains PR #10. [LeanPDF #32](https://github.c
 | 9.5a | Audit actual worker pin, original-file replay, full decoder corpus, local consumer checks and both ledgers at final revisions. | 9.4 | progress.md | solo | done (2026-12-16) |
 | 9.m1 | On explicit resumption, recheck LeanPDF main and J.1, branch from that main, open a new consumer PR and record the decision. Split the port before implementation. | 9.5a, 9.c1 | ../leanpdf | solo | done (2026-12-19) |
 | 9.m2 | Port the pinned HTTPS libraryOnly dependency, release archives and licenses, adapter, raster and confined worker paths, proofs, tests and CI from the SafePDF work to LeanPDF. Reconcile intervening changes and renamed paths. | 9.m1 | LeanPDF | solo | split (into 9.m2a, 9.m2b, 9.m2c, 9.m2d, 9.m2e, 9.m2f, 9.m2g, 9.m2h, 9.m2i, 9.m2j) |
-| 9.m2a | Add HTTPS libraryOnly pin and Lake lock, release archive and Linux packaging with license, keeping current Tk configuration. | 9.m1 | LeanPDF lakefile.lean, lake-manifest.json, veriapps-build.toml, .github/workflows/release.yml, Linux packaging | wt | todo |
-| 9.m2b | Port macOS and Windows offline staging and notices, check scripts and both hashes. | 9.m1 | LeanPDF macos and windows packaging | wt | todo |
-| 9.m2c | Restore strict opt-in authenticated user open with all original budget and authentication proofs, preserving default behavior. | 9.m1 | LeanPDF Core/{Crypt,Open,Parse}.lean, Api.lean | wt | todo |
+| 9.m2a | Add HTTPS libraryOnly pin and Lake lock, release archive and Linux packaging with license, keeping current Tk configuration. | 9.m1 | LeanPDF lakefile.lean, lake-manifest.json, veriapps-build.toml, .github/workflows/release.yml, Linux packaging | wt | done (2026-12-20) |
+| 9.m2b | Port macOS and Windows offline staging and notices, check scripts and both hashes. | 9.m1 | LeanPDF macos and windows packaging | wt | done (2026-12-20) |
+| 9.m2c | Restore strict opt-in authenticated user open with all original budget and authentication proofs, preserving default behavior. | 9.m1 | LeanPDF Core/{Crypt,Open,Parse}.lean, Api.lean | wt | done (2026-12-20) |
 | 9.m2d | Integrate the pure adapter, resolution, dimension and resource checks, sampling, masks and image routing. | 9.m2a | LeanPDF Quarantine/JBIG2.lean, Core/Raster/Image.lean | wt | todo |
 | 9.m2e | Integrate confined worker request, strict client, proofs and live worker tests. | 9.m2c, 9.m2j | LeanPDF Shell/Worker/{Protocol,Serve}.lean, Tests/Worker.lean, Jbig2WorkerPage.lean | wt | todo |
 | 9.m2f | Migrate the independent inventory, comparison tools and negative controls. Check reference selection and thresholds. | 9.m1 | LeanPDF differential/jbig2 Python and JS tools | new | todo |
@@ -504,8 +504,7 @@ Decoder branch `phase-9-safe-pdf` retains PR #10. [LeanPDF #32](https://github.c
 | 9.m3 | Verify LeanPDF checkout and release pins, rebuild the inventory including the current host corpus, replay original PDFs and required refusals at unchanged tolerance, and rerun all consumer tests and proof checks. Record actual revisions, reports and PR links in both ledgers. | 9.m2 | LeanPDF and lean-jbig2 ledgers | solo | split (into 9.m3a, 9.m3b) |
 | 9.m3a | Check both pinned packages and offline archive, regenerate inventory, replay every source placement through the LeanPDF worker, recheck results and wire report checks into CI. | 9.m2 | LeanPDF reports and CI workflow | solo | todo |
 | 9.m3b | Document measured results, reproduction, PRs and evidence in both repositories. Verify final tests, guards, release staging and CI. | 9.m3a | LeanPDF docs and ledger, decoder docs and ledger | solo | todo |
-| 9.5b | Verify green CI on the final LeanPDF PR and lean-jbig2 #10 heads, mark both ready, record M9 and stop without merging. | 9.m2j | Reproduce three synthetic AESV2 fixtures and port strict explicit user authentication and default refusal tests. | 9.m2c | LeanPDF Tests/Crypt.lean, Tests/TextView.lean, encrypted fixtures and generator | wt | todo |
-| 9.m3 | progress.md | solo | todo |
+| 9.5b | Verify green CI on the final LeanPDF PR and lean-jbig2 #10 heads, mark both ready, record M9 and stop without merging. | 9.m3 | progress.md | solo | todo |
 Exit criterion checked: [ ]
 
 **Historical SafePDF evidence (2026-12-16 to 2026-12-17)**
@@ -853,6 +852,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 109: Use the archived implementation at 798aae5 as the reference. LeanPDF forked at 5818a78 and uses LeanPdf modules, LEANPDF_ variables and Tk 9 source checks.
 
+* Wave 110: Linux package smoke used Tk 9.0.4 and a verified Debian Tcl source fixture after HTTP 403, with unchanged production pins. Host-based macOS and Windows staging checks use placeholder native binaries.
+
 ## Decisions and deviations from the design document
 * 2026-12-19 — The user explicitly resumed Phase 9, authorized LeanPDF J.1 and superseded the old Phase 11 goal. Use this project’s usage gates and parallelism. On Linux use both CLAUDE.md gates and isolated worktrees. LeanPDF’s Windows VM instructions apply only on that machine. Preserve the verified HTTPS pin and all M9 requirements.
 * 2026-12-19 — The user identified LeanPDF as the successor to archived SafePDF. Apply the existing Phase 9 requirements to LeanPDF. The migration review does not resume implementation.
@@ -1016,3 +1017,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 107 (phase 9, PR #10): 9.4c1 9.4c2 9.4c3 done. Reverified 153 plus 81 PDF inventory, offline report, 13 comparator tests, 18 fixture regenerations, 57 consumer suites, 37 library suites, both hygiene gates and corpus. Hosted consumer CI remains pending access. Commit "wave 107: document original PDF coverage and add offline CI checks".
 * 2026-12-16 — wave 108 (phase 9, PR #10): 9.5a done. Final original-source replay matched the saved report. All 37 decoder suites with JBIG2_CORPUS=1, all 57 consumer suites, hygiene, macosFfi Lean target, spec checks, 2000 fuzz cases and 730 decoder file checks passed locally. Commit "wave 108: verify local M9 results and record the remaining access blocker".
 * 2026-12-19 — wave 109 (phase 9, PR #10) 9.m1 done. LeanPDF `237771b`. LeanPDF PR #32 opened from 9379df1. Baseline 55 LeanPDF suites and hygiene passed. Decoder 37 suites, 2028 theorem checks and 730 files passed. No tasks returned. Commit "wave 109: resume J.1 on LeanPDF main and split the migration".
+* 2026-12-20 — wave 110 (phase 9, PR #10) 9.m2a, 9.m2b, 9.m2c done. LeanPDF `329a1a6`. 9.m2a, 9.m2b and 9.m2c passed with 55 consumer suites, 1264 axiom checks, 37 library suites, hygiene and corpus. Both archive hashes and contents match. Original encrypted source opened strictly with the provided password. No tasks returned. Commit "wave 110: verify release dependency and strict encrypted input support".
