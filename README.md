@@ -9,13 +9,17 @@ For a Lake dependency, use the [tested revision and `libraryOnly` configuration]
 
 ## PDF integration
 
-The [safe-pdf integration](https://github.com/Beneficial-AI-Foundation/safe-pdf/pull/60)
-uses the pinned decoder inside its confined render worker. See the
-[reproduction steps](https://github.com/Beneficial-AI-Foundation/safe-pdf/blob/798aae58f38a7a36e7036e2ae7785af241c42880/SRC/DOC/jbig2-pages.md). The
-[source PDF comparisons](https://github.com/Beneficial-AI-Foundation/safe-pdf/blob/36592e522dc5fc21fae377f566d9e9ce0422c141/SRC/TEST/differential/jbig2/report.json)
-cover 157 valid placements and five required refusals at 72 dpi. The
-[inventory](https://github.com/Beneficial-AI-Foundation/safe-pdf/blob/36592e522dc5fc21fae377f566d9e9ce0422c141/SRC/TEST/differential/jbig2/inventory.json)
-also records an unused image and an unsupported filter chain in a malformed document.
+[LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32)
+uses this decoder inside its confined worker. At 72 dpi, all **157 required
+placements** passed the existing per-crop tolerance, including 102 exact
+RGB matches. No required crop was blank or a placeholder. All five
+negative controls rendered opaque white.
+
+The [report](https://github.com/Beneficial-AI-Foundation/leanpdf/blob/a5dc496223cbf89578e50a5337c5a8de30401878/SRC/TEST/differential/jbig2/report.json)
+covers the original PDFs. The [inventory](https://github.com/Beneficial-AI-Foundation/leanpdf/blob/a5dc496223cbf89578e50a5337c5a8de30401878/SRC/TEST/differential/jbig2/inventory.json)
+also records an unused image and a malformed filter chain outside the score.
+See the [reproduction guide](https://github.com/Beneficial-AI-Foundation/leanpdf/blob/4785c63c0146d7bb42ac960c4b3de8f3e651f34f/SRC/DOC/jbig2-pages.md)
+for the pinned worker, reference choices, tolerance and measured results.
 
 ## Verification
 

@@ -44,7 +44,7 @@ Leave Phases 10 and 11 for a future request.
 | 6 | `phase-6-halftone` | `phase-5-symbols-text` | [#7](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/7) | ready (2026-12-16) |
 | 7 | `phase-7-api` | `phase-6-halftone` | [#8](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/8) | ready (2026-12-16) |
 | 8 | `phase-8-equivalence` | `phase-7-api` | [#9](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/9) | ready (2026-12-16) |
-| 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | [#10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) | draft |
+| 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | [#10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) | awaiting-ci |
 | 10 | `phase-10-speed` | `phase-9-safe-pdf` | — | none |
 | 11 | `phase-11-hardening` | `phase-10-speed` | — | none |
 States: none · draft · awaiting-ci · ready (<date>) · changes-requested · merged · closed.
@@ -503,11 +503,52 @@ Decoder branch `phase-9-safe-pdf` retains PR #10. [LeanPDF #32](https://github.c
 | 9.m2i1 | Update viewer, API, comparison, Windows history and deviations documentation for the worker and render behavior. | 9.m2d, 9.m2e | LeanPDF README.md, SRC/DOC/{api,comparison,safedocs-comparison,deviations-from-spec,windows-verification}.md | wt | done (2026-12-20) |
 | 9.m2i2 | Document the strict original-file recipe and historical 72 dpi sampling experiments. Distinguish the archived measurements from the new run. | 9.m2d, 9.m2e | LeanPDF SRC/TEST/differential/jbig2/{sampling,encrypted}.md | new | done (2026-12-20) |
 | 9.m2j | Reproduce three synthetic AESV2 fixtures and port strict explicit user authentication and default refusal tests. | 9.m2c | LeanPDF Tests/Crypt.lean, Tests/TextView.lean, encrypted fixtures and generator | wt | done (2026-12-20) |
-| 9.m3 | Verify LeanPDF checkout and release pins, rebuild the inventory including the current host corpus, replay original PDFs and required refusals at unchanged tolerance, and rerun all consumer tests and proof checks. Record actual revisions, reports and PR links in both ledgers. | 9.m2 | LeanPDF and lean-jbig2 ledgers | solo | split (into 9.m3a, 9.m3b) |
+| 9.m3 | Verify LeanPDF checkout and release pins, rebuild the inventory including the current host corpus, replay original PDFs and required refusals at unchanged tolerance, and rerun all consumer tests and proof checks. Record actual revisions, reports and PR links in both ledgers. | 9.m2 | LeanPDF and lean-jbig2 ledgers | solo | done (2026-12-20) |
 | 9.m3a | Check both pinned packages and offline archive, regenerate inventory, replay every source placement through the LeanPDF worker, recheck results and wire report checks into CI. | 9.m2 | LeanPDF reports and CI workflow | solo | done (2026-12-20) |
-| 9.m3b | Document measured results, reproduction, PRs and evidence in both repositories. Verify final tests, guards, release staging and CI. | 9.m3a | LeanPDF docs and ledger, decoder docs and ledger | solo | todo |
+| 9.m3b | Document measured results, reproduction, PRs and evidence in both repositories. Verify final tests, guards, release staging and CI. | 9.m3a | LeanPDF docs and ledger, decoder docs and ledger | solo | done (2026-12-20) |
 | 9.5b | Verify green CI on the final LeanPDF PR and lean-jbig2 #10 heads, mark both ready, record M9 and stop without merging. | 9.m3 | progress.md | solo | todo |
 Exit criterion checked: [ ]
+
+**LeanPDF M9 evidence**
+
+[LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32) and
+[lean-jbig2 #10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) use
+[`4466c7ed6c5733e8acb8e3923ba396736793ca6c`](https://github.com/Beneficial-AI-Foundation/lean-jbig2/tree/4466c7ed6c5733e8acb8e3923ba396736793ca6c).
+Both Lean packages use HTTPS and `libraryOnly`. Each lockfile entry,
+checkout and verified release archive agreed byte for byte on tracked
+files. The JBIG2 archive SHA-256 is
+`ca5aff190ec7a396e813fc166d0305e5feb2876b73078c62ec41b93b34c36223`.
+
+The [inventory](https://github.com/Beneficial-AI-Foundation/leanpdf/blob/a5dc496223cbf89578e50a5337c5a8de30401878/SRC/TEST/differential/jbig2/inventory.json)
+covers 153 decoder source PDFs and 81 LeanPDF PDFs.
+The confined [worker](https://github.com/Beneficial-AI-Foundation/leanpdf/tree/987b2cd8ac8835ecd76c5dc4de33ead307200fb8)
+and the independently built Linux AArch64 package rendered the original
+PDFs at 72 dpi. The [report](https://github.com/Beneficial-AI-Foundation/leanpdf/blob/a5dc496223cbf89578e50a5337c5a8de30401878/SRC/TEST/differential/jbig2/report.json)
+matched byte for byte in both runs and a third run of the
+[reproduction steps](https://github.com/Beneficial-AI-Foundation/leanpdf/blob/4785c63c0146d7bb42ac960c4b3de8f3e651f34f/SRC/DOC/jbig2-pages.md).
+Report SHA-256 is `16f327a12a667e97377bcd99ffb450d4f74eb9898bb17fb5a84e37caf123b889`.
+
+* All 157 required placements passed, with 102 exact RGB matches and no
+  blank or placeholder crops. The largest difference was 0.82648% on
+  `skew.pdf` against the existing 1% per-crop limit at channel tolerance 32.
+  MuPDF supplied 129 reference pages and PDF.js 27. The encrypted stencil
+  required its published user password, passed on stdin to the strict
+  open, and differed at 87 of 501,832 pixels.
+* Five negatives rendered opaque white, including the two legacy inputs.
+  An unused object and an unsupported malformed chain earned no credit.
+* `JBIG2_CORPUS=1 lake exe tests` passed all 37 suites. The decoder guard
+  checked 2,028 theorems and the self-test passed 105 checks. Corpus
+  verification covered 730 files. Re-extraction checked 160 embedded
+  streams and 11 globals streams across all 153 sources.
+* All 58 LeanPDF suites passed, including the optional 256 MiB cases.
+  Hygiene checked 1,265 axiom lists and audited 12,854 theorems. The
+  offline report check, 14 comparator tests and 18 encrypted fixtures
+  passed. The local package used the verified Debian Tcl 9.0.4 source
+  after HTTP 403 from SourceForge. Production pins were unchanged.
+* [Decoder CI](https://github.com/Beneficial-AI-Foundation/lean-jbig2/actions/runs/50662512812) passed both builds
+  at `a0451cd`. [LeanPDF CI](https://github.com/Beneficial-AI-Foundation/leanpdf/actions/runs/50662503864)
+  and [Windows](https://github.com/Beneficial-AI-Foundation/leanpdf/actions/runs/50662503808) passed all 12 checks
+  at `a5dc496`, including the new offline checks.
 
 **Historical SafePDF evidence (2026-12-16 to 2026-12-17)**
 
@@ -864,6 +905,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 114: The native worker starts in a separate directory. Resolve local --worker paths to absolute paths and leave wrapper paths alone. The malformed bug_552046 input fails with missing /Length at byte 226 and receives no credit.
 
+* Wave 115: Verify the two push builds for the decoder. The same-repo pull_request job skips by design. Use the two separate LeanPDF workflows for CI and Windows.
+
 ## Decisions and deviations from the design document
 * 2026-12-19 — The user explicitly resumed Phase 9, authorized LeanPDF J.1 and superseded the old Phase 11 goal. Use this project’s usage gates and parallelism. On Linux use both CLAUDE.md gates and isolated worktrees. LeanPDF’s Windows VM instructions apply only on that machine. Preserve the verified HTTPS pin and all M9 requirements.
 * 2026-12-19 — The user identified LeanPDF as the successor to archived SafePDF. Apply the existing Phase 9 requirements to LeanPDF. The migration review does not resume implementation.
@@ -1032,3 +1075,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-20 — wave 112 (phase 9, PR #10) 9.m2e, 9.m2g, 9.m2h done. LeanPDF `b23d67f`. Registered all three JBIG2 suites and openDocUser_error. 58 consumer suites, 1265 axiom checks, 12854 audited theorems, 37 decoder suites, corpus and guards passed. The authenticated original produced the expected 596 × 842 RGB digest. Split 9.m2i into six existing documents and two new notes. No tasks returned. Commit "wave 112: 9.m2e, 9.m2g, 9.m2h — exercise the confined worker".
 * 2026-12-20 — wave 113 (phase 9, PR #10) 9.m2i1, 9.m2i2 done. LeanPDF `987b2cd`. Both sampling diagnostics scored zero differing pixels and the documented qpdf metadata check passed. All 58 consumer suites, 37 decoder suites, corpus and guards passed. Recovered the notes after a transport failure. No tasks returned. Commit "wave 113: 9.m2i1, 9.m2i2 — distinguish the LeanPDF recipes from archived results".
 * 2026-12-20 — wave 114 (phase 9, PR #10) 9.m3a done. LeanPDF `a5dc496`. Rebuilt the inventory. Checkout and packaged LeanPDF workers at 987b2cd produced identical reports (16f327a1), 157/157 placements, 102 exact, maximum 0.82648%, no placeholders, 5/5 refusals and two exclusions. CI checks 14 comparator tests, the saved report and 18 fixtures. Both local project gates and the Linux package smoke passed. No tasks returned. Commit "wave 114: 9.m3a — verify both workers on every required placement".
+* 2026-12-20 — wave 115 (phase 9, PR #10) 9.m3b done. LeanPDF `4785c63`. Three full reports match. The default 256 MiB cases and all 58 consumer suites passed. The decoder passed all 37 full-corpus suites, 2028 axiom checks, 105 self-tests, 730 file checks and 160 image plus 11 globals re-extractions. CI passed on a5dc496 and a0451cd. Awaiting the documentation checks. No tasks returned. Commit "wave 115: 9.m3b — document M9 and verify both projects".
