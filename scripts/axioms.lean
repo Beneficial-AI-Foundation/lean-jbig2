@@ -2283,3 +2283,6 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.s3_decodeFile
 #print axioms JBIG2.Resources.s3_decodeEmbedded
 #print axioms JBIG2.Resources.StageBound.resources
+
+#print axioms JBIG2.Bitmap.combine_eq
+#print axioms JBIG2.Mmr.changesOf_eq_changesFrom

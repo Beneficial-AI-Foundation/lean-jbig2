@@ -586,12 +586,12 @@ Plan.md §7 row 10, §6. Exit: **M10**: the §6 target met on the benchmark set,
 | 10.1c | Provide a repeatable profile command for compiled decoder hotspots on the benchmark set. | 7.1, 0.7 | scripts/profile-bench.sh | new | done (2026-12-22) |
 | 10.1d | Register benchmark, measure and document first full timing results, identify optimization tasks. | 10.1a, 10.1b, 10.1c | docs/performance.md, progress.md | solo | done (2026-12-22) |
 | 10.2 | Profile and optimise (split per hot stage when current); every changed fast function keeps its equivalence theorem | 10.1 | — | wt | split (into 10.2a, 10.2b, 10.2c, 10.2d, 10.2e, 10.2f, 10.2g) |
-| 10.2a | Speed up byte composition, aligned and narrow paths, preserving C5 by proof. | 10.1 | JBIG2/Combine.lean, JBIG2Spec/CombineEquiv.lean | wt | todo |
-| 10.2b | Reduce arithmetic step and renormalization cost with full equivalence. | 10.1 | JBIG2/MQ.lean, JBIG2Spec/MQEquiv.lean | wt | todo |
-| 10.2c | Accelerate MMR change detection and row processing with equivalence. | 10.1 | JBIG2/Mmr.lean, JBIG2Spec/MmrEquiv.lean | wt | todo |
+| 10.2a | Speed up byte composition, aligned and narrow paths, preserving C5 by proof. | 10.1 | JBIG2/{Bitmap,Combine}.lean, JBIG2Spec/{CombineEquiv,Resources/Bitmap}.lean | wt | done (2026-12-22) |
+| 10.2b | Reduce arithmetic step and renormalization cost with full equivalence. | 10.1 | JBIG2/MQ.lean, JBIG2Spec/{MQEquiv,C9,IntCodeEquiv,Resources/MQ}.lean | wt | done (2026-12-22) |
+| 10.2c | Accelerate MMR change detection and row processing with equivalence. | 10.1 | JBIG2/Mmr.lean, JBIG2Spec/{MmrEquiv,Resources/MmrSteps}.lean | wt | done (2026-12-22) |
 | 10.2d | Profile and improve generic-region decoding with proof. | 10.2b | JBIG2/Generic.lean and equivalence | wt | todo |
 | 10.2e | Improve halftone region throughput with proof. | 10.2a | JBIG2/Halftone.lean and equivalence | wt | todo |
-| 10.2f | Optimize Huffman and collective symbol data with proof. | 10.2c | JBIG2/Huffman.lean, JBIG2/SymbolDict.lean and equivalence | wt | todo |
+| 10.2f | Optimize Huffman and collective symbol data with proof. | 10.2c | JBIG2/{Huffman,Bytes,SymbolDict}.lean and corresponding proofs | wt | todo |
 | 10.2g | Recheck performance after profiling and add tasks for remaining misses. | 10.2d, 10.2e, 10.2f | docs/performance.md | solo | todo |
 | 10.3 | Parallel page decoding with pure `Task`s, equal to the sequential decoder by theorem | 10.1 | `JBIG2/Parallel.lean`, `JBIG2Spec/ParallelEquiv.lean` | new | todo |
 | 10.4 | M10 check | 10.1–10.3 | — | solo | todo |
@@ -928,6 +928,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 118 — Callgrind shows combineRow dominates obj9, changesFrom takes 22% on 042_3, and MQ dominates 042_1.
 
+* Wave 119 — `Bitmap.combine_eq` and `Mmr.changesOf_eq_changesFrom` recover the original recurrences. Keep the rare MQ exchanges out of line so inlining the common step stays cheap.
+
 ## Decisions and deviations from the design document
 * 2026-12-22 — User resumed the full ledger through M11, overriding the earlier M9 stop and usage gates for this run. Continue to verify builds, proofs, tests and the milestone criteria. No merge to main. Use a minimum of one measured CPU-hour of fuzzing as the initial campaign because §7 leaves N unspecified. Extend it if issues arise.
 * 2026-12-19 — The user explicitly resumed Phase 9, authorized LeanPDF J.1 and superseded the old Phase 11 goal. Use this project’s usage gates and parallelism. On Linux use both CLAUDE.md gates and isolated worktrees. LeanPDF’s Windows VM instructions apply only on that machine. Preserve the verified HTTPS pin and all M9 requirements.
@@ -1103,3 +1105,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-20 — wave 116 (phase 9, PR #10) 9.5b done. LeanPDF `a39acca`. M9 verified. All 157 placements passed at 72 dpi with 102 exact matches, 5 expected refusals and no placeholder crops. Both full project gates passed again. PRs #10 and LeanPDF #32 are ready for review, unmerged. Stop at Phase 9. No tasks returned. Commit "wave 116: 9.5b — close M9 with both integration PRs ready".
 * 2026-12-22 — wave 117 (phase 10, PR #11) 10.1a, 10.1b, 10.1c. 17/17 PBMs validated on the smoke run. Callgrind captured eight inputs. Build, 37 suites, hygiene, self-tests and 730 files passed. Commit "wave 117: 10.1a, 10.1b, 10.1c — benchmark all 17 inputs and profile production stages".
 * 2026-12-22 — wave 118 (phase 10, PR #11) 10.1d. The seven-run whole-process comparison at 0317406 validated 17/17 inputs. Only 042_22 passed the 2× target. All timings in docs/performance.md. Full local gate passed. Commit "wave 118: 10.1d — record baseline medians and split the performance work".
+* 2026-12-22 — wave 119 (phase 10, PR #11) 10.2a, 10.2b, 10.2c. Combined checks passed (37 suites, 2030 axiom checks, closure, hygiene, 730 corpus files). All 17 PBMs match. Five-run process medians put 7/17 within 2×, up from 1/17. Callgrind highlights Generic.fastRow (70% on 042_1), halftone blits on amb_1, and collective symbols and GMP on 042_11. Commit "wave 119: 10.2a, 10.2b, 10.2c — speed up bitmap composition, MQ and MMR scans".
