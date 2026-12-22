@@ -6,9 +6,9 @@ Usage gate: 95%
 Design document: Plan.md
 Loop scope: phases 0–11
 
-**Active goal — complete all phases (0–11) in Plan.md and this ledger.**
-Resumed 2026-12-22 after cleanup. Finish all tasks and milestone checks,
-verify CI and mark the stacked PRs ready for human review.
+**Goal — complete all phases (0–11) in Plan.md and this ledger.**
+All twelve local milestone checks passed. See the [PR table](#branches-and-prs)
+for review status and the [M11 campaign](docs/fuzzing.md) for the final measurements.
 [LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32)
 merged on 2026-12-22 and [post-merge CI](https://github.com/Beneficial-AI-Foundation/leanpdf/actions/runs/51050294314) passed.
 The decoder PRs remain stacked for human review and merging.
@@ -46,7 +46,7 @@ The decoder PRs remain stacked for human review and merging.
 | 8 | `phase-8-equivalence` | `phase-7-api` | [#9](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/9) | ready (2026-12-16) |
 | 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | [#10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) | ready (2026-12-20) |
 | 10 | `phase-10-speed` | `phase-9-safe-pdf` | [#11](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/11) | ready (2026-12-22) |
-| 11 | `phase-11-hardening` | `phase-10-speed` | [#12](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/12) | draft |
+| 11 | `phase-11-hardening` | `phase-10-speed` | [#12](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/12) | awaiting-ci |
 States: none · draft · awaiting-ci · ready (<date>) · changes-requested · merged · closed.
 
 ## Phase 0 — Infrastructure
@@ -639,8 +639,8 @@ Plan.md §7 row 11, §8.8–8.9. Exit: **M11**: no crash or limit escape in N CP
 | 11.3 | Lenient mode and its conservativity theorem (lenient = strict on every stream strict accepts) | 8.3 | `JBIG2/Lenient.lean`, `JBIG2Spec/Lenient.lean`, `Tests/Lenient.lean` | wt | done (2026-12-22) |
 | 11.3a | Plan §4 S5. Add opt-in recovery with explicit per-segment diagnostics, preserved default pixels and continued processing of independent regions. Keep resource exhaustion, structural errors and unsupported encodings visible. | 11.3 | JBIG2/Recovery.lean, JBIG2Spec/Recovery.lean, Tests/Recovery.lean | wt | done (2026-12-22) |
 | 11.4 | Independent kernel re-check (lean4lean pinned by commit as a CI tool, as safe-pdf) | 8.8 | `scripts/lean4lean-check.sh`, JBIG2Spec/Decode/OrderedMap.lean, .github/workflows/ci.yml | wt | done (2026-12-22) |
-| 11.5 | M11 check (fuzz campaign) | 11.1–11.4 incl. 11.3a | — | solo | todo |
-Exit criterion checked: [ ]
+| 11.5 | M11 check (fuzz campaign) | 11.1–11.4 incl. 11.3a | docs/fuzzing.md, docs/fuzz-results.json, scripts/check-hayro.py, CI and final verification documentation | solo | done (2026-12-22) |
+Exit criterion checked: [x] M11 on 2026-12-22. [Campaign report](docs/fuzzing.md) and [per-seed totals](docs/fuzz-results.json). Recorded target ≥3600 worker CPU-seconds. Actual 3709.433184 s for 244000 cases at 2c7cdf4, with the identical compiled fuzz worker at 69cac37. No crashes, timeouts or detected limit escapes. All 542560 specification comparisons and 106720 S3 replays agreed. All [24 deterministic cases](Tests/adversarial/README.md) rejected or bounded as expected. All 41 suites passed with JBIG2_CORPUS=1. The independent checker accepted 20976 declarations from all 215 library modules, with no omissions. The latest checkout also passes the separate PNG comparison (159 strict Hayro streams, 161 pages).
 
 ## Gotchas (append-only; read before every wave, pasted into every brief)
 
@@ -982,6 +982,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 128 — Recovery only skips safe, known-length payloads and keeps the original diagnostics. Never skip failed refinement-aggregation dictionaries, unsupported features or limit refusals. Replaying a private Std inductive helper duplicated a generated declaration. Recursing on src.size - i in expand_go preserves its statement and checks in both kernels.
 
+* Wave 129 — Measure CPU in the compiled children, excluding controller and waiting time. Keep each shard’s seed and index count. The four pinned 1-bit PNGs use filter zero and one inverted palette. Check their visible pixels and crops separately from AnnexH’s BMP comparisons.
+
 ## Decisions and deviations from the design document
 * 2026-12-22 — User confirmed the active goal covers all phases. Use isolated worktrees for Phase 11 implementations to verify compiled fixtures and the independent checker before integration. Preserve the original lenient preset for existing clients. Expose conservative decoding separately because the preset can retain more data than strict decoding.
 * 2026-12-22 — User resumed the full ledger through M11, overriding the earlier M9 stop and usage gates for this run. Continue to verify builds, proofs, tests and the milestone criteria. No merge to main. Use a minimum of one measured CPU-hour of fuzzing as the initial campaign because §7 leaves N unspecified. Extend it if issues arise.
@@ -1169,3 +1171,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-22 — wave 127 (phase 11, PR #12) 11.1, 11.2, 11.3. 40 suites including all 24 §8.9 fixtures passed, 2055 theorem checks, closure over five entry points, hygiene, 730 corpus files. A 1900-case pilot exercised 549 corpus streams and 760 generated cases, 4202 spec comparisons and 830 S3 replays. Added CI smoke and exact success, retry and C11 proofs for files and embedded streams. Commit "wave 127: 11.1, 11.2, 11.3 — add reproducible fuzzing, 24 regressions and conservative lenient decoders".
 * 2026-12-22 — Phase 10 milestone. Marked PR #11 ready at 4a598a0. Both builds in [Phase 10 CI](https://github.com/Beneficial-AI-Foundation/lean-jbig2/actions/runs/51135459064) passed. The cancelled duplicate run for this commit was on phase-11-hardening, superseded by wave 127.
 * 2026-12-22 — wave 128 (phase 11, PR #12) 11.3a, 11.4. The seven-root closure audit, 2060 axiom checks, 41 suites, seeded smoke, 105 scanner self-tests and 730-file verification passed. scripts/lean4lean-check.sh --strict replayed all 20976 declarations in all 215 tracked library modules, zero rejections, crashes, timeouts or omissions. Recovery preserves strict successes in both organizations and bounds its diagnostic array. Added strict Linux CI replay. Commit "wave 128: 11.3a, 11.4 — recover local payload failures and independently replay the kernel proofs".
+* 2026-12-22 — wave 129 (phase 11, PR #12) 11.5. The M11 campaign passed, with 244000 mutations over 3709.43 worker CPU-seconds, 542560 spec comparisons and 106720 S3 traces. No crash, timeout, or detected limit escape. Full corpus: all 41 suites passed including the 24 §8.9 cases. 2060 axiom checks, seven-root closure audit, 105 hygiene tests and 730 corpus hashes passed. 161/161 strict Hayro pages matched. Independent libraryOnly fetch at 69cac37 returned the same three Annex H pages on all four file paths. All M0–M11 tasks have passed locally. Commit "wave 129: 11.5 — verify M11, record the campaign and close all planned tasks".

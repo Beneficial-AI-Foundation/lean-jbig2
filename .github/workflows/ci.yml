@@ -70,7 +70,7 @@ jobs:
         run: lake build
 
       - name: Build test executable
-        run: lake build tests fuzz
+        run: lake build tests fuzz page-dump
 
       # Corpus (manifest pins size and SHA-256 of every file); fetched before the tests so
       # corpus-backed suites run instead of skipping. Annex K verification covers the
@@ -110,6 +110,9 @@ jobs:
         env:
           JBIG2_CORPUS: "1"
         run: lake exe tests
+
+      - name: Compare all strict hayro pages with the pinned reference images
+        run: python3 -I scripts/check-hayro.py
 
       - name: Seeded decoder mutation smoke test
         run: scripts/fuzz.sh --seed 88 --start 0 --count 25

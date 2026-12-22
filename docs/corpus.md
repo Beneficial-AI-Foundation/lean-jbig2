@@ -381,4 +381,4 @@ project `jbig2dec` seeds from, plus hayro's malformed and memory-limit streams.
 ## Not included here
 
 * What `pdf_jbig2` leaves out: see its "Not included" list above.
-* Generated streams (jbig2enc, the reference encoder): Plan §8.5, later phases.
+* Generated streams are produced locally. See [the mutation tests](fuzzing.md) and `scripts/diff-generated.py`.

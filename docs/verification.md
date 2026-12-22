@@ -165,6 +165,16 @@ dimensions and convert samples. C11 ends at the JBIG2 page, before PDF
 rendering. Benchmark targets, fuzz coverage and independent kernel
 rechecking are separate from these claims.
 
+The [separate Hayro comparison](../scripts/check-hayro.py) checks all
+161 pages of the 159 strict streams against four pinned reference PNGs,
+including the declared crops. The Lean test suite itself compares BMPs
+and leaves PNG inflation to this Python check.
+
+See the [M10 measurements](performance.md#m10-verification-at-6aac39a) and
+[M11 campaign](fuzzing.md) for timings, coverage and reproduction.
+The independent replay at `69cac37` checked 20,976 declarations in
+all 215 tracked library modules.
+
 ## Reproduce the checks
 
 Use the pinned `leanprover/lean4:v4.36.0` toolchain and an authentic checkout.
@@ -204,6 +214,8 @@ python3 -I scripts/fetch-corpus.py --check
 JBIG2_CORPUS=1 lake exe tests
 python3 -I scripts/check-annex-h.py
 python3 -I scripts/check-annex-k.py
+lake build page-dump
+python3 -I scripts/check-hayro.py
 ```
 
 ## Independent kernel replay

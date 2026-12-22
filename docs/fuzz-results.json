@@ -1,0 +1,458 @@
+{
+  "worker_revision": "2c7cdf436f97cebae533671e434ee6f2f8eccfd0",
+  "worker_sha256": "f0865ac3db5605ae3fc2216592fda1b726f9fdaed14a14dea316ac9124af962b",
+  "manifest_sha256": "9a8bf99ea7d2919b82b81b86d06dea8048eb78be57bad26c38171b6f7fa768fb",
+  "worker_timeout_s": 120,
+  "slow_threshold_ms": 1000,
+  "batch_size": 1000,
+  "shards": [
+    {
+      "seed": 8801,
+      "start": 0,
+      "cases": 41000,
+      "comparisons": {
+        "default": 25069,
+        "small": 41000,
+        "tight": 25069
+      },
+      "default": {
+        "accepted": 10752,
+        "limited": 1804,
+        "rejected": 28444
+      },
+      "formats": {
+        "embedded": 16425,
+        "file": 24575
+      },
+      "mutations": {
+        "delete": 5109,
+        "flip": 15284,
+        "globals-delete": 33,
+        "globals-flip": 114,
+        "globals-insert": 56,
+        "globals-invert": 40,
+        "globals-truncate": 29,
+        "increment": 5085,
+        "insert": 5106,
+        "invert": 5035,
+        "truncate": 5079,
+        "globals-increment": 30
+      },
+      "options": {
+        "lenient": 20700,
+        "strict": 20300
+      },
+      "resources": {
+        "bounds": 23107,
+        "trace": 17893
+      },
+      "slow": 84,
+      "small": {
+        "accepted": 3834,
+        "limited": 15931,
+        "rejected": 21235
+      },
+      "sources": {
+        "generic": 8200,
+        "hayro-jbig2": 4161,
+        "jbig2dec": 745,
+        "pdf_jbig2": 8200,
+        "serenity": 2596,
+        "symbols": 8200,
+        "t88-annex-k": 7455,
+        "artifex-tests": 1443
+      },
+      "tight": {
+        "accepted": 9511,
+        "limited": 4433,
+        "rejected": 27056
+      },
+      "worker_system_s": 14.773615,
+      "worker_user_s": 599.242284
+    },
+    {
+      "seed": 8802,
+      "start": 0,
+      "cases": 39000,
+      "comparisons": {
+        "default": 23834,
+        "small": 39000,
+        "tight": 23834
+      },
+      "default": {
+        "accepted": 10229,
+        "limited": 1675,
+        "rejected": 27096
+      },
+      "formats": {
+        "embedded": 15517,
+        "file": 23483
+      },
+      "mutations": {
+        "delete": 4773,
+        "flip": 14453,
+        "globals-delete": 34,
+        "globals-flip": 88,
+        "globals-increment": 35,
+        "globals-insert": 53,
+        "globals-invert": 36,
+        "increment": 4867,
+        "insert": 4903,
+        "invert": 4845,
+        "truncate": 4883,
+        "globals-truncate": 30
+      },
+      "options": {
+        "lenient": 19582,
+        "strict": 19418
+      },
+      "resources": {
+        "bounds": 21936,
+        "trace": 17064
+      },
+      "slow": 86,
+      "small": {
+        "accepted": 3577,
+        "limited": 15166,
+        "rejected": 20257
+      },
+      "sources": {
+        "generic": 7800,
+        "hayro-jbig2": 3968,
+        "jbig2dec": 709,
+        "pdf_jbig2": 7800,
+        "serenity": 2478,
+        "symbols": 7800,
+        "t88-annex-k": 7091,
+        "artifex-tests": 1354
+      },
+      "tight": {
+        "accepted": 8979,
+        "limited": 4198,
+        "rejected": 25823
+      },
+      "worker_system_s": 14.211503,
+      "worker_user_s": 596.846948
+    },
+    {
+      "seed": 8803,
+      "start": 0,
+      "cases": 42000,
+      "comparisons": {
+        "default": 25773,
+        "small": 42000,
+        "tight": 25773
+      },
+      "default": {
+        "accepted": 10960,
+        "limited": 1817,
+        "rejected": 29223
+      },
+      "formats": {
+        "embedded": 16760,
+        "file": 25240
+      },
+      "mutations": {
+        "delete": 5221,
+        "flip": 15650,
+        "globals-flip": 107,
+        "globals-insert": 58,
+        "globals-invert": 39,
+        "globals-truncate": 40,
+        "increment": 5134,
+        "insert": 5243,
+        "invert": 5145,
+        "truncate": 5293,
+        "globals-delete": 37,
+        "globals-increment": 33
+      },
+      "options": {
+        "lenient": 21021,
+        "strict": 20979
+      },
+      "resources": {
+        "bounds": 23593,
+        "trace": 18407
+      },
+      "slow": 76,
+      "small": {
+        "accepted": 3947,
+        "limited": 16227,
+        "rejected": 21826
+      },
+      "sources": {
+        "generic": 8400,
+        "hayro-jbig2": 4330,
+        "jbig2dec": 763,
+        "pdf_jbig2": 8400,
+        "serenity": 2596,
+        "symbols": 8400,
+        "t88-annex-k": 7637,
+        "artifex-tests": 1474
+      },
+      "tight": {
+        "accepted": 9632,
+        "limited": 4481,
+        "rejected": 27887
+      },
+      "worker_system_s": 15.24286,
+      "worker_user_s": 599.208207
+    },
+    {
+      "seed": 8804,
+      "start": 0,
+      "cases": 41000,
+      "comparisons": {
+        "default": 25033,
+        "small": 41000,
+        "tight": 25033
+      },
+      "default": {
+        "accepted": 10902,
+        "limited": 1717,
+        "rejected": 28381
+      },
+      "formats": {
+        "embedded": 16458,
+        "file": 24542
+      },
+      "mutations": {
+        "delete": 5065,
+        "flip": 15315,
+        "globals-delete": 34,
+        "globals-flip": 110,
+        "globals-increment": 30,
+        "globals-insert": 53,
+        "globals-invert": 39,
+        "increment": 5166,
+        "insert": 5077,
+        "invert": 5097,
+        "truncate": 4980,
+        "globals-truncate": 34
+      },
+      "options": {
+        "lenient": 20558,
+        "strict": 20442
+      },
+      "resources": {
+        "bounds": 23083,
+        "trace": 17917
+      },
+      "slow": 85,
+      "small": {
+        "accepted": 3873,
+        "limited": 15967,
+        "rejected": 21160
+      },
+      "sources": {
+        "generic": 8200,
+        "hayro-jbig2": 4158,
+        "jbig2dec": 745,
+        "pdf_jbig2": 8200,
+        "serenity": 2596,
+        "symbols": 8200,
+        "t88-annex-k": 7455,
+        "artifex-tests": 1446
+      },
+      "tight": {
+        "accepted": 9564,
+        "limited": 4384,
+        "rejected": 27052
+      },
+      "worker_system_s": 14.830174,
+      "worker_user_s": 614.123222
+    },
+    {
+      "seed": 8805,
+      "start": 0,
+      "cases": 41000,
+      "comparisons": {
+        "default": 25096,
+        "small": 41000,
+        "tight": 25096
+      },
+      "default": {
+        "accepted": 10762,
+        "limited": 1794,
+        "rejected": 28444
+      },
+      "formats": {
+        "embedded": 16335,
+        "file": 24665
+      },
+      "mutations": {
+        "delete": 5072,
+        "flip": 15015,
+        "globals-flip": 116,
+        "globals-increment": 42,
+        "globals-insert": 58,
+        "globals-invert": 29,
+        "globals-truncate": 27,
+        "increment": 5155,
+        "insert": 5095,
+        "invert": 5250,
+        "truncate": 5115,
+        "globals-delete": 26
+      },
+      "options": {
+        "lenient": 20550,
+        "strict": 20450
+      },
+      "resources": {
+        "bounds": 23072,
+        "trace": 17928
+      },
+      "slow": 80,
+      "small": {
+        "accepted": 3802,
+        "limited": 15904,
+        "rejected": 21294
+      },
+      "sources": {
+        "generic": 8200,
+        "hayro-jbig2": 4157,
+        "jbig2dec": 745,
+        "pdf_jbig2": 8200,
+        "serenity": 2596,
+        "symbols": 8200,
+        "t88-annex-k": 7455,
+        "artifex-tests": 1447
+      },
+      "tight": {
+        "accepted": 9535,
+        "limited": 4370,
+        "rejected": 27095
+      },
+      "worker_system_s": 15.17616,
+      "worker_user_s": 615.721346
+    },
+    {
+      "seed": 8806,
+      "start": 0,
+      "cases": 40000,
+      "comparisons": {
+        "default": 24475,
+        "small": 40000,
+        "tight": 24475
+      },
+      "default": {
+        "accepted": 10565,
+        "limited": 1786,
+        "rejected": 27649
+      },
+      "formats": {
+        "embedded": 15992,
+        "file": 24008
+      },
+      "mutations": {
+        "delete": 4940,
+        "flip": 14927,
+        "globals-delete": 28,
+        "globals-flip": 101,
+        "globals-increment": 36,
+        "globals-insert": 64,
+        "globals-truncate": 35,
+        "increment": 4811,
+        "insert": 4982,
+        "invert": 5155,
+        "truncate": 4892,
+        "globals-invert": 29
+      },
+      "options": {
+        "lenient": 19852,
+        "strict": 20148
+      },
+      "resources": {
+        "bounds": 22489,
+        "trace": 17511
+      },
+      "slow": 79,
+      "small": {
+        "accepted": 3792,
+        "limited": 15525,
+        "rejected": 20683
+      },
+      "sources": {
+        "generic": 8000,
+        "hayro-jbig2": 4115,
+        "jbig2dec": 727,
+        "pdf_jbig2": 8000,
+        "serenity": 2478,
+        "symbols": 8000,
+        "t88-annex-k": 7273,
+        "artifex-tests": 1407
+      },
+      "tight": {
+        "accepted": 9397,
+        "limited": 4297,
+        "rejected": 26306
+      },
+      "worker_system_s": 14.220941,
+      "worker_user_s": 595.835924
+    }
+  ],
+  "total": {
+    "cases": 244000,
+    "comparisons": {
+      "default": 149280,
+      "small": 244000,
+      "tight": 149280
+    },
+    "default": {
+      "accepted": 64170,
+      "limited": 10593,
+      "rejected": 169237
+    },
+    "formats": {
+      "embedded": 97487,
+      "file": 146513
+    },
+    "mutations": {
+      "delete": 30180,
+      "flip": 90644,
+      "globals-delete": 192,
+      "globals-flip": 636,
+      "globals-insert": 342,
+      "globals-invert": 212,
+      "globals-truncate": 195,
+      "increment": 30218,
+      "insert": 30406,
+      "invert": 30527,
+      "truncate": 30242,
+      "globals-increment": 206
+    },
+    "options": {
+      "lenient": 122263,
+      "strict": 121737
+    },
+    "resources": {
+      "bounds": 137280,
+      "trace": 106720
+    },
+    "slow": 490,
+    "small": {
+      "accepted": 22825,
+      "limited": 94720,
+      "rejected": 126455
+    },
+    "sources": {
+      "generic": 48800,
+      "hayro-jbig2": 24889,
+      "jbig2dec": 4434,
+      "pdf_jbig2": 48800,
+      "serenity": 15340,
+      "symbols": 48800,
+      "t88-annex-k": 44366,
+      "artifex-tests": 8571
+    },
+    "tight": {
+      "accepted": 56618,
+      "limited": 26163,
+      "rejected": 161219
+    },
+    "worker_system_s": 88.455253,
+    "worker_user_s": 3620.977931,
+    "worker_cpu_s": 3709.433184,
+    "source_entries": 549
+  }
+}

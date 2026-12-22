@@ -9,15 +9,16 @@ declaration. The revision below was tested in an independent package with its ow
 
 ```lean
 require jbig2 from git
-  "https://github.com/Beneficial-AI-Foundation/lean-jbig2.git" @ "4466c7ed6c5733e8acb8e3923ba396736793ca6c"
+  "https://github.com/Beneficial-AI-Foundation/lean-jbig2.git" @ "69cac37203739b3937cbd3c89fb98b2dd1d6cae7"
   with NameMap.empty.insert `libraryOnly "true"
 ```
 
 `import JBIG2.Image` provides `decodeEmbedded`, `decodeFile`, `DecodeOptions`,
-`Page` and its accessors, the PDF helpers, `Limits` and `Error`. On the
-hardening branch, `import JBIG2` also provides the parallel, strict-first
-and recovery entry points described below. The older integration pin above
-predates these additions.
+`Page` and its accessors, the PDF helpers, `Limits` and `Error`. Use
+`import JBIG2` to include the parallel, strict-first and recovery entry
+points described below. The independent consumer decoded the three
+Annex H pages identically through all four file entry points. LeanPDF's
+original integration uses the earlier `4466c7e` pin.
 
 ```lean
 import JBIG2.Image

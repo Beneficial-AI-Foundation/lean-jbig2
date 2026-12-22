@@ -36,6 +36,14 @@ compares the specification with the published standard. The
 requests and packed payloads. Applications still need process memory and
 time budgets.
 
+## Speed and hardening
+
+All 17 [single-thread decoder medians](docs/performance.md#m10-verification-at-6aac39a)
+met the 2× target against jbig2dec 0.20. The separate whole-process
+comparison missed on Annex H. The [mutation campaign](docs/fuzzing.md)
+covers 244,000 cases. Linux CI runs a seeded smoke test and
+[rechecks the libraries with lean4lean](docs/verification.md#independent-kernel-replay).
+
 ## Building
 
 Use `leanprover/lean4:v4.36.0`. There are no Lake package dependencies.
