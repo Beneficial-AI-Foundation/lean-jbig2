@@ -36,9 +36,9 @@ C2's `decode_sim` applies to every decision directly, via `step_sim`).
   `contextOf B x y offs`, proved bit by bit (`context_testBit`, `contextOf_testBit`, 16 bits ×
   4 shapes by evaluation).
 * **Rows** (`rowLoop_sim`): SLTP in the same context, `LTP` toggled the same way; then
-  `copyRow`, `nominalRow` (when `shapeOf` found a shape) or `generalRow`. Without a skip
-  mask, `nominalRow_eq` recovers `fastRow` by restoring the local MQ registers after each
-  pixel and joining the byte column and bit index into a pixel position.
+  `copyRow`, `nominalRow` (when `shapeOf` found a shape) or `generalRow`.
+  `nominalRow_eq` recovers `fastRow` by restoring the local MQ registers after each
+  pixel, joining the byte column and bit index and recovering SKIP from the mask byte.
 
 Headlines: `c6_generic_fast_rel` (`Option.Rel (Out start)` between `JBIG2.Generic.decode p d`
 and `Spec.Generic.decode p.toSpec s cxs` — both `none` exactly when validation fails),
@@ -695,7 +695,7 @@ theorem fastInv_start (b : JBIG2.Bitmap) (y : Nat) :
 
 /-! ## Rows carrying local MQ registers -/
 
-open JBIG2.Generic (registerStep registerRow nominalRow fastRow)
+open JBIG2.Generic (registerStep registerLoop nominalRow fastRow)
 
 /-- Reconstructing the decoder after one register decision gives the same
 state as a scalar MQ step, including the context store on both exchanges. -/
@@ -706,16 +706,29 @@ private theorem registerStep_eq (d : Dec) (a c : UInt32) (bit : Bool) (i : Nat) 
   simp only [registerStep, Dec.step, Dec.fastMps, Dec.renormExchange, MQEquiv.renormS_eq]
   split <;> rfl
 
-private theorem registerRow_eq (sh : Shape) (y n x : Nat) (b : JBIG2.Bitmap) (d : Dec)
-    (pd ppd ob a c : UInt32) (bit : Bool) :
-    registerRow sh y n (x / 8) (x % 8).toUInt32 b d pd ppd ob a c bit =
-      fastRow sh none y n x b (d.fastMps a c bit) pd ppd ob := by
+private theorem maskedStep_eq (sk : Bool) (d : Dec) (a c : UInt32) (bit : Bool) (i : Nat) :
+    let (out, a', c', bit') := if sk then (d, a, c, bit) else registerStep d a c i
+    out.fastMps a' c' bit' =
+      if sk then d.fastMps a c bit else (d.fastMps a c bit).step i := by
+  cases sk
+  · exact registerStep_eq d a c bit i
+  · rfl
+
+private theorem registerLoop_eq (sh : Shape) (skip : Option JBIG2.Bitmap) (y : Nat)
+    (load : Nat → UInt8) (test : UInt8 → UInt32 → Bool)
+    (mask : ∀ x : Nat, test (load (x / 8)) (x % 8).toUInt32 = JBIG2.Generic.skipAt skip x y)
+    (n x : Nat) (b : JBIG2.Bitmap) (d : Dec) (pd ppd ob a c : UInt32) (bit : Bool) :
+    registerLoop sh y load test n (x / 8) (x % 8).toUInt32 (load (x / 8)) b d pd ppd ob a c bit =
+      fastRow sh skip y n x b (d.fastMps a c bit) pd ppd ob := by
   induction n generalizing x b d pd ppd ob a c bit with
   | zero => rfl
   | succ n ih =>
-    rw [registerRow, fastRow]
-    have h := registerStep_eq d a c bit (sh.context pd ppd ob).toNat
-    generalize registerStep d a c (sh.context pd ppd ob).toNat = out at h ⊢
+    rw [registerLoop, fastRow]
+    dsimp only
+    rw [mask]
+    have h := maskedStep_eq (JBIG2.Generic.skipAt skip x y) d a c bit (sh.context pd ppd ob).toNat
+    generalize (if JBIG2.Generic.skipAt skip x y then (d, a, c, bit) else
+      registerStep d a c (sh.context pd ppd ob).toNat) = out at h ⊢
     obtain ⟨d', a', c', bit'⟩ := out
     dsimp only at h
     rw [← h]
@@ -724,8 +737,8 @@ private theorem registerRow_eq (sh : Shape) (y n x : Nat) (b : JBIG2.Bitmap) (d 
         (j.val.toUInt32 = 7 ↔ j.val = 7) ∧
         7 - j.val.toUInt32 = (7 - j.val).toUInt32 ∧
         j.val.toUInt32 + 1 = (j.val + 1).toUInt32 := by decide
-    obtain ⟨test, last, next⟩ := idx ⟨x % 8, by omega⟩
-    simp only [JBIG2.Generic.skipAt, Bool.false_eq_true, ↓reduceIte, hb, test, last, next]
+    obtain ⟨atEnd, last, next⟩ := idx ⟨x % 8, by omega⟩
+    simp only [hb, atEnd, last, next]
     split
     · rfl
     split
@@ -741,8 +754,18 @@ theorem nominalRow_eq (sh : Shape) (skip : Option JBIG2.Bitmap) (y n x : Nat)
     (b : JBIG2.Bitmap) (d : Dec) (pd ppd ob : UInt32) :
     nominalRow sh skip y n x b d pd ppd ob = fastRow sh skip y n x b d pd ppd ob := by
   cases skip with
-  | none => exact registerRow_eq sh y n x b d pd ppd ob d.a d.c d.bit
-  | some => rfl
+  | none =>
+    exact registerLoop_eq sh none y (fun _ => 0) (fun _ _ => false) (fun _ => rfl)
+      n x b d pd ppd ob d.a d.c d.bit
+  | some sk =>
+    refine registerLoop_eq sh (some sk) y (sk.byteAt y)
+      (fun v j => (v >>> (7 - j).toUInt8) &&& 1 != 0) ?_ n x b d pd ppd ob d.a d.c d.bit
+    intro i
+    have sub : ∀ j : Fin 8, (7 - j.val.toUInt32).toUInt8 = (7 - j.val).toUInt8 := by decide
+    rw [sub ⟨i % 8, by omega⟩]
+    have h := JBIG2.Bitmap.bitAt_byteAt sk y (i / 8) (k := i % 8) (by omega)
+    rw [show 8 * (i / 8) + i % 8 = i by omega] at h
+    exact h
 
 /-! ## Rows and the whole region -/
 

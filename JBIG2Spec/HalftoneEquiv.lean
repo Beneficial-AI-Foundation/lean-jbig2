@@ -687,7 +687,7 @@ theorem skipMask_row_dims (p : Params) (mg : Nat) : ∀ (n ng : Nat) (b : JBIG2.
       (JBIG2.Halftone.skipMask.row p mg ng n b).height = b.height
   | 0, _, _ => ⟨rfl, rfl⟩
   | n + 1, ng, b => by
-    rw [JBIG2.Halftone.skipMask.row]
+    rw [JBIG2.Halftone.skipMask_row_succ]
     obtain ⟨h1, h2⟩ := skipMask_row_dims p mg n (ng + 1) _
     rw [h1, h2]
     split <;> simp
@@ -699,9 +699,9 @@ theorem skipMask_row_get (p : Params) (mg : Nat) : ∀ (n ng : Nat) (b : JBIG2.B
       (b.get x y || decide (y = mg ∧ ng ≤ x ∧ x < ng + n ∧ x < b.width ∧ y < b.height) &&
         outside p (cellX p y x) (cellY p y x))
   | 0, ng, b, x, y => by
-    rw [decide_eq_false (by omega)]; simp [JBIG2.Halftone.skipMask.row]
+    rw [decide_eq_false (by omega)]; simp only [Bool.false_and, Bool.or_false]; rfl
   | n + 1, ng, b, x, y => by
-    rw [JBIG2.Halftone.skipMask.row, skipMask_row_get p mg n (ng + 1) _ x y]
+    rw [JBIG2.Halftone.skipMask_row_succ, skipMask_row_get p mg n (ng + 1) _ x y]
     have hb1 : ∀ c : Bool, (if c then b.set ng mg true else b).width = b.width ∧
         (if c then b.set ng mg true else b).height = b.height := by
       intro c; cases c <;> simp
