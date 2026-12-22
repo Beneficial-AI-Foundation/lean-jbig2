@@ -5,6 +5,11 @@ concatenated P4 pages. Wall time includes startup and file I/O. One warm-up per
 decoder precedes alternating timed pairs. The Lean warm-up reports stage times
 separately so instrumentation and JSON printing never enter the speed comparison.
 Every invocation must produce the same pages as the reference warm-up.
+
+With --in-process, time fresh decodes from memory through all output pages,
+including parsing, validation and globals. Exclude startup, reads, PBM output,
+and reporting for both decoders. Requires cc and libjbig2dec 0.20 at runtime.
+The standalone C helper is built in a temporary directory.
 """
 
 import argparse
@@ -76,7 +81,40 @@ def run(command, output, expected=None):
     return elapsed, actual, child.stdout
 
 
-def measure(entry, ref, output, runs):
+def request(worker, name, output, expected):
+    """The worker reads one newline and reports nanoseconds after closing the PBM."""
+    output.unlink(missing_ok=True)
+    worker.stdin.write(b"\n")
+    worker.stdin.flush()
+    response = worker.stdout.readline()
+    if not re.fullmatch(rb"[1-9]\d*\n", response):
+        raise ValueError(f"{name} worker failed or returned invalid timing {response!r}")
+    actual = pages(output.read_bytes())
+    if actual != expected:
+        raise ValueError(f"{name} PBM mismatch: got {actual}, expected {expected}")
+    return int(response)
+
+
+def in_process_samples(lean, oracle, output, expected, runs):
+    """Keep both workers alive. Wait for verification before sending each request."""
+    samples = {"jbig2dec": [], "lean": []}
+    pipes = dict(stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    with subprocess.Popen(oracle, **pipes) as c, subprocess.Popen(lean, **pipes) as lean_worker:
+        pair = [("jbig2dec", c), ("lean", lean_worker)]
+        for name, worker in pair:
+            request(worker, name, output, expected)  # discarded warm-up in each worker
+        for _ in range(runs):
+            for name, worker in pair:
+                samples[name].append(request(worker, name, output, expected))
+            pair.reverse()
+        for name, worker in pair:
+            worker.stdin.close()
+            if worker.stdout.read() or worker.wait():
+                raise ValueError(f"{name} worker did not exit cleanly")
+    return samples
+
+
+def measure(entry, ref, output, runs, helper=None):
     source = FILES / entry["path"]
     globals_arg = [FILES / entry["globals"]] if entry.get("globals") else []
     for path in [source, *globals_arg]:
@@ -100,13 +138,19 @@ def measure(entry, ref, output, runs):
     ):
         raise ValueError(f"invalid Lean stage times: {stages}")
 
-    samples = {"jbig2dec": [], "lean": []}
-    pair = [("jbig2dec", oracle), ("lean", lean)]
-    for _ in range(runs):
-        for name, cmd in pair:
-            elapsed, _, _ = run(cmd, output, expected)
-            samples[name].append(elapsed)
-        pair.reverse()
+    if helper:
+        mode = "--embedded" if entry.get("embedded") else "--file"
+        c = [helper, str(len(expected)), mode, source, output, *globals_arg]
+        worker = [BENCH, "--in-process", str(runs + 1), *lean[1:]]
+        samples = in_process_samples(worker, c, output, expected, runs)
+    else:
+        samples = {"jbig2dec": [], "lean": []}
+        pair = [("jbig2dec", oracle), ("lean", lean)]
+        for _ in range(runs):
+            for name, cmd in pair:
+                elapsed, _, _ = run(cmd, output, expected)
+                samples[name].append(elapsed)
+            pair.reverse()
     med = {name: median(times) for name, times in samples.items()}
     return dict(pages=expected, stages=stages, samples_ns=samples, median_ns=med,
                 ratio=med["lean"] / med["jbig2dec"], within_2x=med["lean"] <= 2 * med["jbig2dec"])
@@ -114,7 +158,12 @@ def measure(entry, ref, output, runs):
 
 def report(data):
     print(f'{data["date"]} · {data["platform"]} · {data["jbig2dec"]} · {data["toolchain"]}')
-    print(f'\nSingle-thread process medians over {data["runs"]} runs. '
+    scope = "process"
+    if data["mode"] == "in-process":
+        scope = "in-process decode"
+        print(f'Reference library {data["library"]}. Both timers include fresh decoder setup, '
+              'globals and page retrieval. File I/O, PBM formatting and reporting are excluded.')
+    print(f'\nSingle-thread {scope} medians over {data["runs"]} runs. '
           'Stage times from the separate Lean warm-up. All times in ms.\n')
     print("| input | jbig2dec | Lean | ratio | ≤2× | parse | validate | decode | output |")
     print("|---|---:|---:|---:|---|---:|---:|---:|---:|")
@@ -141,6 +190,8 @@ def main():
     parser.add_argument("--json", nargs="?", const="-", metavar="FILE",
                         help="save raw nanosecond samples and page hashes (default stdout)")
     parser.add_argument("--check", action="store_true", help="require ≤2× on every input")
+    parser.add_argument("--in-process", action="store_true",
+                        help="time production decode from memory in each worker")
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
@@ -160,12 +211,26 @@ def main():
     data = dict(date=datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 platform=platform.platform(), toolchain=(ROOT / "lean-toolchain").read_text().strip(),
                 jbig2dec=(version.stdout + version.stderr).strip(), runs=args.runs, results=rows)
+    data["mode"] = "in-process" if args.in_process else "process"
     with tempfile.TemporaryDirectory(prefix="bench-") as tmp:
+        helper = None
+        if args.in_process:
+            from ctypes.util import find_library
+            cc, lib = shutil.which("cc"), find_library("jbig2dec")
+            if not cc or not lib:
+                print("bench: cc or libjbig2dec missing, skipping", file=sys.stderr)
+                return int(args.check)
+            helper = Path(tmp) / "bench-lib"
+            link = f"-l:{lib}" if sys.platform.startswith("linux") else "-ljbig2dec"
+            cmd = [cc, "-O2", "-std=c11", ROOT / "scripts/bench-lib.c", link, "-o", helper]
+            if subprocess.run(cmd).returncode:
+                return 1
+            data["library"] = lib
         for entry in entries:
             row = dict(path=entry["path"], embedded=entry.get("embedded", False),
                        globals=entry.get("globals"), dead_refs=entry["path"] == DEAD_REFS)
             try:
-                row.update(measure(entry, ref, Path(tmp) / "out.pbm", args.runs))
+                row.update(measure(entry, ref, Path(tmp) / "out.pbm", args.runs, helper))
             except (OSError, ValueError) as exc:
                 row["error"] = str(exc)
                 print(f'{entry["path"]}: {exc}', file=sys.stderr)
