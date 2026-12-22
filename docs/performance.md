@@ -5,7 +5,7 @@
 Plan.md section 6 sets the speed target: on the benchmark set (Plan section 8.6; the
 `benchmark` block of `corpus/manifest.json`, see `docs/corpus.md`), single-threaded decode
 within **2x** of jbig2dec. This file turns that into numbers: the jbig2dec 0.20 baseline
-below and, per file, a budget of 2x its median (column "Target ms"). Milestone M8 is judged
+below and, per file, a budget of 2x its median (column "Target ms"). Milestone M10 is judged
 against these numbers. The second part of this file records the reference decoders (oracles)
 used by the differential tests and the choice of the second oracle (Plan section 10).
 
@@ -186,3 +186,51 @@ Integer decoders (integers / OOB / decisions / bytes / ms → M integers/s, M de
 
 M2 round trips: `JBIG2_MQ_ROUNDTRIPS=1000000 lake exe tests` → `mq round trips: 1000000/1000000 ok
 (72244565 decisions, 9538844 coded bytes, 124453 ms)` through the spec and the fast decoder.
+
+## Production decoder at the start of Phase 10
+
+Build with `lake build bench`, then run `scripts/bench.sh --runs 7 --json results.json`.
+Add `--check` to require all 17 single-thread medians to meet the 2× bound.
+The driver compares fresh whole-process PBM timings on the same machine,
+alternates the order of the decoders, and checks every visible pixel of
+every page outside the timer. Stage timings come from a separate warm-up.
+Only `200-4-0-stripe.jb2` needs the expired-reference option. The decoder
+uses the default limits throughout.
+
+### Initial run at 0317406
+
+2026-12-22T16:28:29.405546+00:00 · Linux-7.0.14-sailor.8-arm64-16k-aarch64-with-glibc2.41 · jbig2dec 0.20 · leanprover/lean4:v4.36.0
+
+Single-thread process medians over 7 runs. Stage times from the separate Lean warm-up. All times in ms.
+
+| input | jbig2dec | Lean | ratio | ≤2× | parse | validate | decode | output |
+|---|---:|---:|---:|---|---:|---:|---:|---:|
+| annex-h.jbig2 | 0.705 | 1.876 | 2.66× | no | 0.013 | 0.018 | 0.346 | 0.047 |
+| 042_1.jb2 | 14.691 | 38.579 | 2.63× | no | 0.006 | 0.009 | 37.140 | 0.118 |
+| 042_10.jb2 | 7.481 | 24.629 | 3.29× | no | 0.008 | 0.011 | 22.989 | 0.096 |
+| 042_11.jb2 | 6.028 | 37.942 | 6.29× | no | 0.007 | 0.010 | 32.648 | 0.091 |
+| 042_22.jb2 | 50.394 | 49.681 | 0.99× | yes | 0.009 | 0.012 | 47.481 | 0.094 |
+| 042_3.jb2 | 4.762 | 20.798 | 4.37× | no | 0.008 | 0.010 | 18.750 | 0.130 |
+| 042_9.jb2 | 14.762 | 38.712 | 2.62× | no | 0.014 | 0.014 | 36.651 | 0.115 |
+| amb_1.jb2 | 2.880 | 12.306 | 4.27× | no | 0.007 | 0.010 | 10.363 | 0.063 |
+| amb_2.jb2 | 2.213 | 12.009 | 5.43× | no | 0.006 | 0.010 | 10.350 | 0.050 |
+| 200-4-0-stripe.jb2 (--dead-refs) | 15.249 | 48.370 | 3.17× | no | 0.011 | 0.014 | 45.949 | 0.131 |
+| 200-lossless.jb2 | 20.427 | 45.879 | 2.25× | no | 0.007 | 0.009 | 42.754 | 0.122 |
+| 600-6-45.jb2 | 159.334 | 654.579 | 4.11× | no | 0.008 | 0.011 | 611.300 | 0.828 |
+| 600-lossless.jb2 | 188.312 | 411.886 | 2.19× | no | 0.007 | 0.009 | 398.401 | 0.867 |
+| obj209.jb2e | 27.746 | 85.400 | 3.08× | no | 0.007 | 0.009 | 80.272 | 0.127 |
+| obj9.jb2e | 7.799 | 41.008 | 5.26× | no | 0.008 | 0.009 | 32.633 | 0.179 |
+| obj7.jb2e | 30.678 | 89.439 | 2.92× | no | 0.007 | 0.019 | 88.478 | 0.203 |
+| obj17.jb2e | 12.034 | 50.483 | 4.19× | no | 0.008 | 0.010 | 70.134 | 0.310 |
+
+17/17 validated, 1 within 2×.
+
+### Profiling
+
+`scripts/profile-bench.sh --list` lists inputs. Pass one basename instead of
+`--list` to capture a Callgrind instruction profile. These counts do not
+measure elapsed time. In the first profiles, MQ step and renormalization
+accounted for about 59% of instructions on `042_1.jb2`. Byte composition
+alone took 47% on `obj9.jb2e`. On `042_3.jb2`, composition took 28%
+and MMR change scanning took 22%. The smaller halftone pages spent over
+a third of their instructions in the composition row loop.
