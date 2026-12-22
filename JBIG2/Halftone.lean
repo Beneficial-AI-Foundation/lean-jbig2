@@ -27,8 +27,8 @@ T.88 6.2.6 requires EOFB after each MMR plane of a grey-scale image.
 | `ungray w h hi cs` | `ungray hi cs` (same recursion) |
 | `value planes.reverse x y`, `values` (lists of values) | `value planes x y` (Horner over the planes, most significant first, read per cell: no value list is built) |
 | `decode p data` (= `values` of the true planes) | `decode L p r` (the true planes, most significant first) |
-| `Spec.Halftone.Params`, `cellX`, `cellY`, `outside` | reused for the skip mask, with incremental 8.8 coordinates for rendering |
-| `skipMask p` (`Bitmap.ofFn`) | `skipMask p` (`Bitmap.set` per cell, raster order) |
+| `Spec.Halftone.Params`, `cellX`, `cellY`, `outside` | incremental 8.8 coordinates for both HSKIP and rendering |
+| `skipMask p` (`Bitmap.ofFn`) | `skipMask p` (scaled bounds, `Bitmap.set` on outside cells) |
 | `grayParams p n` | `grayParams p n` |
 | `renderRow`, `renderRows` (over the rows of GI) | `renderRow`, `renderRows` (count-down loops over `n_g`, `m_g`; the value of the cell from the planes) |
 | `decode p pats data` | `decode L p pats r` |
@@ -234,17 +234,46 @@ open JBIG2.Spec.Halftone (Params cellX cellY outside)
 
 /-! ## The halftone region (6.6.5) -/
 
+-- Keep the coordinates in 8.8 fixed point. Comparing them with scaled bounds
+-- avoids two divisions per cell, including on negative grid coordinates.
+private def skipCells (mg : Nat) (left right top bottom dx dy : Int) :
+    Int → Int → Nat → Nat → Bitmap → Bitmap
+  | _, _, _, 0, b => b
+  | x, y, ng, n + 1, b =>
+    let out := decide (x < left) || decide (right ≤ x) || decide (y < top) || decide (bottom ≤ y)
+    skipCells mg left right top bottom dx dy (x + dx) (y - dy) (ng + 1) n
+      (if out then b.set ng mg true else b)
+
+/-- One row of HSKIP (6.6.5.1), advancing by the unrounded grid vector. -/
+def skipMask.row (p : Params) (mg ng n : Nat) (b : Bitmap) : Bitmap :=
+  skipCells mg (256 - 256 * (p.patWidth : Int)) (256 * (p.width : Int))
+    (256 - 256 * (p.patHeight : Int)) (256 * (p.height : Int)) p.vecX p.vecY
+    (p.gridX + (mg : Int) * p.vecY + (ng : Int) * p.vecX)
+    (p.gridY + (mg : Int) * p.vecX - (ng : Int) * p.vecY) ng n b
+
+/-- The fixed-point skip test and incremental coordinates give exactly the
+per-cell test in 6.6.5.1, for arbitrary grid positions and pattern sizes. -/
+theorem skipMask_row_succ (p : Params) (mg ng n : Nat) (b : Bitmap) :
+    skipMask.row p mg ng (n + 1) b = skipMask.row p mg (ng + 1) n
+      (if outside p (cellX p mg ng) (cellY p mg ng) then b.set ng mg true else b) := by
+  have scaled (x y : Int) :
+      (decide (x < 256 - 256 * (p.patWidth : Int)) || decide (256 * (p.width : Int) ≤ x) ||
+        decide (y < 256 - 256 * (p.patHeight : Int)) || decide (256 * (p.height : Int) ≤ y)) =
+        outside p (x / 256) (y / 256) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [outside, Bool.or_eq_true, decide_eq_true_eq]
+    omega
+  rw [skipMask.row, skipCells, scaled, skipMask.row]
+  simp only [cellX, cellY, Int.natCast_add, Int.natCast_one, Int.add_mul, Int.one_mul,
+    Int.add_assoc, Int.sub_sub]
+
 /-- HSKIP (6.6.5.1), as `Spec.Halftone.skipMask`: the `HGW × HGH` bitmap with pixel
-`(n_g, m_g)` set iff the pattern of that cell lies entirely outside HTREG (`outside`, reused).
+`(n_g, m_g)` set iff the pattern of that cell lies entirely outside HTREG.
 Allocated unchecked. -/
 def skipMask (p : Params) : Bitmap :=
-  let rec row (mg : Nat) : (ng n : Nat) → Bitmap → Bitmap
-    | _, 0, b => b
-    | ng, n + 1, b =>
-      row mg (ng + 1) n (if outside p (cellX p mg ng) (cellY p mg ng) then b.set ng mg true else b)
   let rec rows : (mg n : Nat) → Bitmap → Bitmap
     | _, 0, b => b
-    | mg, n + 1, b => rows (mg + 1) n (row mg 0 p.gridWidth b)
+    | mg, n + 1, b => rows (mg + 1) n (skipMask.row p mg 0 p.gridWidth b)
   rows 0 p.gridHeight (Bitmap.alloc p.gridWidth p.gridHeight false)
 
 /-- Table 23: the grey-scale parameters for `numPats` patterns (GSBPP = HBPP =

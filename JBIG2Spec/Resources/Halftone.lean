@@ -31,7 +31,7 @@ private theorem skipRow_eq (p : Params) (y x n : Nat) (b : Bitmap) :
   induction n generalizing x b with
   | zero => exact ⟨rfl,rfl,rfl,rfl⟩
   | succ n ih =>
-    rw [meteredSkipRow,skipMask.row]
+    rw [meteredSkipRow,skipMask_row_succ]
     split
     · obtain ⟨e,w,h,k⟩ := ih (x+1) (b.set x y true)
       exact ⟨e,congrArg Nat.succ w,h.trans (Bitmap.width_set ..), k.trans (Bitmap.height_set ..)⟩
