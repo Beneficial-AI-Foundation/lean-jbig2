@@ -244,7 +244,7 @@ private theorem renderRowE_eq (p : Halftone.Params) (pats : Array JBIG2.Bitmap)
   induction n generalizing ng b with
   | zero => rfl
   | succ n ih =>
-    simp only [JBIG2.Halftone.renderRow, renderRowE, ← value_eq, getElem?_map_toSpec]
+    simp only [JBIG2.Halftone.renderRow_succ, renderRowE, ← value_eq, getElem?_map_toSpec]
     cases pats[JBIG2.GrayScale.value planes ng mg]? with
     | none => rfl
     | some a =>
