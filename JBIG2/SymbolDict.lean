@@ -98,7 +98,13 @@ allocation: every symbol (SYMWIDTH × HCHEIGHT: direct, refined, aggregate, and 
 mode each width) against `maxSymbolSide` and `checkBitmapSize`; REFAGGNINST against
 `maxTextInstances`; the collective bitmap's area TOTWIDTH · HCHEIGHT against `maxPageArea`
 (not its sides: TOTWIDTH may exceed `maxPageSide`; each width and HCHEIGHT is a symbol side);
-and the aggregate's refined instances through `Text.Params.refineLimits`. BMSIZE against the
+and the aggregate's refined instances through `Text.Params.refineLimits`. Before each symbol
+also the dictionary's **work** (task 6.9): Σ SYMWIDTH · HCHEIGHT over the new symbols so far,
+this one included, against `maxWork` (`limitExceeded .work`, `a` = that sum) — the pixels the
+dictionary decides (direct, refined, aggregate or collective) and a bound on the bytes of its
+symbols; without it a dictionary's work was bounded only by `maxSymbolsPerDict · maxPageArea`
+(2⁴⁸ by default). The work is carried through `heightLoop`/`classLoop` (`classWork` per class),
+so the check is O(1) per symbol. BMSIZE against the
 remaining data is checked always (as the specification). `decodeRegion` /
 `decodeRegionHuffman` check first SDNUMNEWSYMS and SDNUMEXSYMS against `maxSymbolsPerDict`,
 SDNUMINSYMS + SDNUMNEWSYMS (in `Nat`) against `maxSymbolsTotal`, and SBSYMCODELEN ≤ 63
@@ -240,6 +246,22 @@ def checkSymbol (p : Params) (w h offset : Nat) : Except Error Unit :=
     L.check .symbolSide h .symbolDict offset
     checkBitmapSize L w h .symbolDict offset
 
+/-- The dictionary's work after a symbol (Σ SYMWIDTH · HCHEIGHT over the new symbols so far,
+this one included) against `maxWork` (task 6.9). -/
+def checkWork (p : Params) (work offset : Nat) : Except Error Unit :=
+  match p.limits with
+  | none => .ok ()
+  | some L => L.check .work work .symbolDict offset
+
+/-- The checks before a `w × h` symbol is decoded when the dictionary's work before it is
+`work`: `checkSymbol`, then `checkWork` of `work + w · h`. -/
+def checkAdd (p : Params) (work w h offset : Nat) : Except Error Unit := do
+  checkSymbol p w h offset
+  checkWork p (work + w * h) offset
+
+/-- The work of a height class of height `h` and widths `ws`: Σ w · h. -/
+def classWork (h : Nat) (ws : Array Nat) : Nat := ws.foldl (fun a w => a + w * h) 0
+
 /-- REFAGGNINST against `maxTextInstances`. -/
 def checkInstances (p : Params) (n offset : Nat) : Except Error Unit :=
   match p.limits with
@@ -320,12 +342,12 @@ def symbolBitmap {σ : Type} (p : Params) (src : Source σ) (w h : Nat) (syms : 
 
 /-! ## Height classes (6.5.5 step 4) -/
 
-/-- 6.5.5 step 4 c ii–iii (as `Spec.SymbolDict.addSymbol`): the size is checked (when
-limited), the width recorded and, unless collective, the bitmap decoded over `syms` and
-pushed onto it. -/
-def addSymbol {σ : Type} (p : Params) (src : Source σ) (h w : Nat) (ws : Array Nat)
+/-- 6.5.5 step 4 c ii–iii (as `Spec.SymbolDict.addSymbol`): the size and the dictionary's
+work `work + w · h` are checked (when limited, `checkAdd`), the width recorded and, unless
+collective, the bitmap decoded over `syms` and pushed onto it. -/
+def addSymbol {σ : Type} (p : Params) (src : Source σ) (h w work : Nat) (ws : Array Nat)
     (syms : Array Bitmap) (s : σ) : Except Error (Array Nat × Array Bitmap × σ) :=
-  match checkSymbol p w h (src.offset s) with
+  match checkAdd p work w h (src.offset s) with
   | .error e => .error e
   | .ok () =>
     if p.collective then .ok (ws.push w, syms, s)
@@ -335,24 +357,27 @@ def addSymbol {σ : Type} (p : Params) (src : Source σ) (h w : Nat) (ws : Array
       | .ok (b, s) => .ok (ws.push w, syms.push b, s)
 
 /-- 6.5.5 step 4 c (as `Spec.SymbolDict.classLoop`): the symbols of a height class of height
-`h`, `m` symbols still allowed, `symW` = SYMWIDTH. DW = OOB ends the class; a further symbol
-beyond `m` is an error (`b` = 4), a negative SYMWIDTH too (`b` = 5). -/
+`h`, `m` symbols still allowed, `symW` = SYMWIDTH, `work` the dictionary's work so far. DW =
+OOB ends the class; a further symbol beyond `m` is an error (`b` = 4), a negative SYMWIDTH too
+(`b` = 5). -/
 def classLoop {σ : Type} (p : Params) (src : Source σ) (h : Nat) :
-    Nat → Int → Array Nat → Array Bitmap → σ → Except Error (Array Nat × Array Bitmap × σ)
-  | 0, _, ws, syms, s =>
+    Nat → Int → Nat → Array Nat → Array Bitmap → σ →
+      Except Error (Array Nat × Array Bitmap × σ)
+  | 0, _, _, ws, syms, s =>
     match src.int .iadw s with
     | .ok (none, s) => .ok (ws, syms, s)
     | .ok (some _, s') => .error (Error.malformed .symbolDict (src.offset s') 0 4)
     | .error e => .error e
-  | m + 1, symW, ws, syms, s =>
+  | m + 1, symW, work, ws, syms, s =>
     match src.int .iadw s with
     | .error e => .error e
     | .ok (none, s) => .ok (ws, syms, s)
     | .ok (some dw, s) =>
       if symW + dw < 0 then .error (Error.malformed .symbolDict (src.offset s) 0 5) else
-      match addSymbol p src h (symW + dw).toNat ws syms s with
+      match addSymbol p src h (symW + dw).toNat work ws syms s with
       | .error e => .error e
-      | .ok (ws, syms, s) => classLoop p src h m (symW + dw) ws syms s
+      | .ok (ws, syms, s) =>
+        classLoop p src h m (symW + dw) (work + (symW + dw).toNat * h) ws syms s
 
 /-- 8 pixels of row `y` of `b` starting at pixel `x` (MSB first; 0 outside the bitmap). -/
 @[inline] def bitsAt (b : Bitmap) (y x : Nat) : UInt8 :=
@@ -417,13 +442,14 @@ def Loop.addClass (st : Loop) (h : Nat) (ws : Array Nat) (syms : Array Bitmap) :
   { syms, sizes := st.sizes ++ ws.map (·, h), hcHeight := h }
 
 /-- 6.5.5 step 4 (as `Spec.SymbolDict.heightLoop`): the height classes, `fuel` bounding the
-classes and `empties` the classes without symbols still accepted. -/
+classes, `empties` the classes without symbols still accepted and `work` the dictionary's work
+so far (Σ SYMWIDTH · HCHEIGHT, checked against `maxWork` before each symbol when limited). -/
 def heightLoop {σ : Type} (p : Params) (src : Source σ) :
-    Nat → Nat → Loop → σ → Except Error (Loop × σ)
-  | 0, _, st, s =>
+    Nat → Nat → Nat → Loop → σ → Except Error (Loop × σ)
+  | 0, _, _, st, s =>
     if p.numNewSyms ≤ st.sizes.size then .ok (st, s)
     else .error (Error.malformed .symbolDict (src.offset s) st.sizes.size 6)
-  | fuel + 1, empties, st, s =>
+  | fuel + 1, empties, work, st, s =>
     if p.numNewSyms ≤ st.sizes.size then .ok (st, s) else
     match src.value .iadh s with
     | .error e => .error e
@@ -433,7 +459,7 @@ def heightLoop {σ : Type} (p : Params) (src : Source σ) :
       | some h =>
         match st with
         | ⟨syms, sizes, hc⟩ =>
-        match classLoop p src h (p.numNewSyms - sizes.size) 0 #[] syms s with
+        match classLoop p src h (p.numNewSyms - sizes.size) 0 work #[] syms s with
         | .error e => .error e
         | .ok (ws, syms, s) =>
           match finishClass p src h ws syms s with
@@ -442,8 +468,12 @@ def heightLoop {σ : Type} (p : Params) (src : Source σ) :
             if ws.size = 0 then
               match empties with
               | 0 => .error (Error.malformed .symbolDict (src.offset s) 0 7)
-              | e + 1 => heightLoop p src fuel e (Loop.addClass ⟨#[], sizes, hc⟩ h ws syms) s
-            else heightLoop p src fuel empties (Loop.addClass ⟨#[], sizes, hc⟩ h ws syms) s
+              | e + 1 =>
+                heightLoop p src fuel e (work + classWork h ws)
+                  (Loop.addClass ⟨#[], sizes, hc⟩ h ws syms) s
+            else
+              heightLoop p src fuel empties (work + classWork h ws)
+                (Loop.addClass ⟨#[], sizes, hc⟩ h ws syms) s
 
 /-! ## Exported symbols (6.5.10) -/
 
@@ -507,7 +537,7 @@ def finish (p : Params) (st : Loop) (idx : Array Nat) (offset : Nat) : Except Er
 /-- **The symbol dictionary decoding procedure (6.5.5)** over the back end `src` (as
 `Spec.SymbolDict.decode`). -/
 def decode {σ : Type} (p : Params) (src : Source σ) (s : σ) : Except Error (Result × σ) :=
-  match heightLoop p src (2 * p.numNewSyms + 1) p.numNewSyms ⟨p.inputSymbols, #[], 0⟩ s with
+  match heightLoop p src (2 * p.numNewSyms + 1) p.numNewSyms 0 ⟨p.inputSymbols, #[], 0⟩ s with
   | .error e => .error e
   | .ok (st, s) =>
     match exportLoop src p.total (2 * p.total + 2) 0 false #[] s with

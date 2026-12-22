@@ -33,11 +33,14 @@ Plan.md §4 (C9), §5.2, §8; T.88 6.5 (secondary sources only, see `JBIG2Spec/S
    encoded plans — collective bitmaps uncompressed or MMR (SDREFAGG = 0), or at most one
    refinement plus aggregates (SDREFAGG = 1) — that must decode back; mutated too.
 4. **`decodeRegion`**: limits (new/exported symbols per dictionary, total, symbol side,
-   collective size, REFAGGNINST), SDHUFF = 1 refused by the arithmetic entry, equality with
-   `decodeArith` on fresh contexts.
+   collective size, REFAGGNINST, the dictionary's work Σ w·h against `maxWork`: accepted at
+   exactly the work, refused one below), SDHUFF = 1 refused by the arithmetic entry, equality
+   with `decodeArith` on fresh contexts.
 5. **Corpus** (skipped when `corpus/files` is absent): the five symbol dictionaries of
    `annex-h.jbig2` (segments 0, 2, 9, 16, 17; 17 imports 16's exported symbols), parsed with
-   `parseFile`, decoded by `decodeRegion`/`decodeRegionHuffman` and compared with the spec.
+   `parseFile`, decoded by `decodeRegion`/`decodeRegionHuffman` and compared with the spec;
+   hayro's `malformed_symbol_dictionary_garbage_data.jbig2` (task 6.9) refused by the work
+   check (`maxWork` 2²⁶) within 2 s.
 -/
 
 namespace JBIG2.Tests.SymbolDict
@@ -448,6 +451,17 @@ def regionChecks : IO Nat := do
      | .error _ => false))
   f := f + (← expect "decodeRegion: symbol area"
     (lim (SymbolDict.decodeRegion { L with maxPageArea := 5 } (hdrOf fp) #[] r) .pageArea))
+  -- the dictionary's work Σ SYMWIDTH · HCHEIGHT against maxWork (task 6.9): accepted at
+  -- exactly the work, refused one below
+  let work := match SymbolDict.decodeRegion L (hdrOf fp) #[] r with
+    | .ok (a, _) => a.sizes.foldl (fun n wh => n + wh.1 * wh.2) 0
+    | .error _ => 0
+  f := f + (← expect s!"decodeRegion: work {work} = maxWork accepted"
+    (work > 0 && (SymbolDict.decodeRegion { L with maxWork := work } (hdrOf fp) #[] r).toBool))
+  f := f + (← expect "decodeRegion: work over maxWork"
+    (match SymbolDict.decodeRegion { L with maxWork := work - 1 } (hdrOf fp) #[] r with
+     | .error e => e.kind == .limitExceeded .work && e.stage == .symbolDict && e.a == work
+     | .ok _ => false))
   f := f + (← expect "decodeRegion: SDHUFF = 1 unsupported here"
     (match SymbolDict.decodeRegion L (hdrOf { fp with huff := true }) #[] r with
      | .error e => e.kind == .unsupported
@@ -545,6 +559,40 @@ def corpusCheck : IO Nat := do
   IO.println s!"  symboldict: annex-h {done} dictionaries decoded, fast = spec \
     (exported: {exported.toList.map fun e => (e.1, e.2.size)})"
   f := f + (← expect "annex-h: five dictionaries" (done == 5))
+  return f
+
+/-- Task 6.9: hayro's `malformed_symbol_dictionary_garbage_data.jbig2` (3 KB) declares 2000
+new symbols; its garbage MQ data decodes them as one height class of height 4141 and widths
+1…2001 (Σ w·h ≈ 8.3·10⁹ pixels, 1.04 GB of symbols) before failing (`malformed`, `b` = 4). That
+is within `Limits.default` (maxWork 2³⁴): ~77 s compiled (jbig2dec: ~22 s). The dictionary's
+work check refuses it as soon as the sum passes `maxWork`: with `maxWork` = 2²⁶ it must fail
+with `limitExceeded .work` within the time bound. -/
+def garbageCheck : IO Nat := do
+  let path : System.FilePath := ⟨"corpus/files/hayro-jbig2/hayro-jbig2/tests/streams/" ++
+    "malformed_symbol_dictionary_garbage_data.jbig2"⟩
+  if !(← path.pathExists) then
+    IO.println "  symboldict: corpus/files absent, garbage-data dictionary skipped"
+    return 0
+  let data ← IO.FS.readBinFile path
+  let inp : Input := { main := data }
+  let .ok pf := parseFile Limits.default data | expect "garbage data: parse" false
+  let some seg := pf.segments.find? (·.header.type == SegmentType.symbolDict)
+    | expect "garbage data: a symbol dictionary" false
+  let .ok r := inp.dataReader seg | expect "garbage data: data reader" false
+  let .ok (hdr, r) := parseSymbolDictHeader r | expect "garbage data: header" false
+  let L : Limits := { maxWork := 1 <<< 26 }
+  let t0 ← IO.monoMsNow
+  let res ← IO.lazyPure fun _ => SymbolDict.decodeRegion L hdr #[] r
+  let ok := match res with
+    | .error e => e.kind == .limitExceeded .work && e.stage == .symbolDict &&
+        e.b == 1 <<< 26 && e.a > 1 <<< 26
+    | .ok _ => false
+  let t1 ← IO.monoMsNow
+  IO.println (s!"  symboldict: garbage-data dictionary (SDNUMNEWSYMS {hdr.numNewSyms}) " ++
+    s!"refused at maxWork 2^26 in {t1 - t0} ms")
+  let got := match res with | .error e => s!"{repr e}" | .ok _ => "ok"
+  let mut f ← expect s!"garbage data: limitExceeded .work at maxWork 2^26 ({got})" ok
+  f := f + (← expect s!"garbage data: refused within 2000 ms ({t1 - t0} ms)" (t1 - t0 < 2000))
   return f
 
 /-! ## Runner -/
@@ -694,6 +742,7 @@ def run : IO Nat := do
   f := f + (← regionChecks)
   -- 5. corpus
   f := f + (← corpusCheck)
+  f := f + (← garbageCheck)
   return f
 
 end JBIG2.Tests.SymbolDict

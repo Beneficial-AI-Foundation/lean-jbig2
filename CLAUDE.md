@@ -10,7 +10,8 @@ A formally verified, fast JBIG2 (ITU-T T.88) decoder in Lean 4. The design docum
 |---|---|
 | Build (libraries `JBIG2`, `JBIG2Spec`, `JBIG2Encode`) | `lake build` |
 | Build the test executable | `lake build tests` |
-| Tests | `lake exe tests` (run from the repository root) |
+| Tests | `lake exe tests` (run from the repository root; default walks a fixed corpus sample, ~20 s) |
+| Tests, full corpus (as CI) | `JBIG2_CORPUS=1 lake exe tests` (~3.5 min) |
 | Guard: proof hygiene | `scripts/check-hygiene.sh` (after `lake build`; self-test: `python3 -I scripts/hygiene.py --self-test`) |
 | Corpus fetch / verify | `python3 -I scripts/fetch-corpus.py` / `--check` |
 | Single-file check | `lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false <path/to/File.lean>` |

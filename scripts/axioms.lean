@@ -971,6 +971,11 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.SymbolDictEquiv.checkSymbol_ok_iff
 #print axioms JBIG2.Spec.SymbolDictEquiv.symOk_none
 #print axioms JBIG2.Spec.SymbolDictEquiv.symOk_some
+#print axioms JBIG2.Spec.SymbolDictEquiv.checkWork_ok_iff
+#print axioms JBIG2.Spec.SymbolDictEquiv.checkAdd_ok_iff
+#print axioms JBIG2.Spec.SymbolDictEquiv.sizesOk_none
+#print axioms JBIG2.Spec.SymbolDictEquiv.sizesOk_of
+#print axioms JBIG2.Spec.SymbolDictEquiv.classWork_eq
 #print axioms JBIG2.Spec.SymbolDictEquiv.spec_addSymbol_ws
 #print axioms JBIG2.Spec.SymbolDictEquiv.spec_classLoop_prefix
 #print axioms JBIG2.Spec.SymbolDictEquiv.value_sim
@@ -1105,3 +1110,10 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Spec.HalftoneEquiv.c10_halftone_decodeRegion
 #print axioms JBIG2.Spec.HalftoneEquiv.c10_halftone_decodeRegion_complete
 #print axioms JBIG2.Spec.HalftoneEquiv.c10_decodeRegions
+
+-- Phase 7, task 7.1: the consumer API (JBIG2/Image.lean, JBIG2/Decode.lean)
+#print axioms JBIG2.Bitmap.width_invert
+#print axioms JBIG2.Bitmap.height_invert
+#print axioms JBIG2.Page.checkDims_ok_iff
+#print axioms JBIG2.decodeEmbedded
+#print axioms JBIG2.decodeFile

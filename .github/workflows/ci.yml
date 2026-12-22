@@ -104,7 +104,11 @@ jobs:
           fi
           jbig2dec --version
 
+      # JBIG2_CORPUS=1: the decode suite walks the whole corpus (~3.5 min) instead of its
+      # default sample (task 6.8).
       - name: Tests
+        env:
+          JBIG2_CORPUS: "1"
         run: lake exe tests
 
       # Source scan + axioms audit (reads the built .olean files).

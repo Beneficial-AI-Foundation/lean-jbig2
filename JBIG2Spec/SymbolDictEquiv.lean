@@ -25,7 +25,12 @@ the model of `JBIG2.Spec.TextEquiv` (task 5.7).
    indices = `flagIdx` of the spec's flags; `pushRange_toList`, `flagIdx_append`,
    `flagIdx_replicate`), `finish_sim` (`selectExported_flagIdx`, `newSymbols_toSpec`),
    `decode_sim`. A failure blamed on the limits is pushed to the final spec result with
-   `spec_classLoop_prefix` / `spec_heightLoop_prefix` (the spec only appends sizes).
+   `spec_classLoop_prefix` / `spec_heightLoop_prefix` (the spec only appends sizes). Since task
+   6.9 the fast side also checks the dictionary's work (`checkAdd` = `checkSymbol` then
+   `checkWork` of Σ w · h so far, carried through the loops): `bad` is `¬ SizesOk p 0 sizes`
+   (every size passes `SymOk` and every running sum `WorkOk`), closed under prefixes
+   (`sizesOk_append`); `sizesOk_of` turns per-size limits plus `sizesWork sizes ≤ maxWork`
+   into `SizesOk`, `classWork_eq` relates the per-class work.
 2. **The arithmetic back end.** `ArithRel start len gr`: the `Dec` and the spec MQ state with
    the integer context lists by C3's `LayoutRel` (base 0, as the fast module doc says), the
    separate generic array and the spec's generic list by C2's `CxRel`, the spec refinement
@@ -37,12 +42,13 @@ the model of `JBIG2.Spec.TextEquiv` (task 5.7).
 3. **Headlines** (SDREFAGG = 0, SBSYMCODELEN ≤ 63): `c9_symbolDict_fast_brel` (any limits),
    `c9_symbolDict_fast_rel` / `_fast_eq` / `_error_iff` / `_complete` (no limits: exact
    agreement, errors included, rule 5), `c9_symbolDict_fast_some` (soundness, any limits),
-   `c9_symbolDict_complete_limits` (spec success with sizes within the limits ⇒ fast
-   success); segment level `c9_symbolDict_decodeRegion` (a successful `decodeRegion` returns
+   `c9_symbolDict_complete_limits` (spec success with sizes and Σ w · h within the limits ⇒
+   fast success); segment level `c9_symbolDict_decodeRegion` (a successful `decodeRegion` returns
    `Spec.SymbolDict.decodeArithFresh` of the coded bytes `[r.pos, r.stop)`) and
    `c9_symbolDict_decodeRegion_complete` (SDHUFF = 0, `checkDict` passed, every decoded size
-   within `maxSymbolSide` and `checkBitmapSize` ⇒ `decodeRegion` succeeds with the spec's
-   result). SDREFAGG = 1 (refinement/aggregate symbols) and SDHUFF = 1 are task 8.2.
+   within `maxSymbolSide` and `checkBitmapSize`, Σ w · h ≤ `maxWork` ⇒ `decodeRegion`
+   succeeds with the spec's result). SDREFAGG = 1 (refinement/aggregate symbols) and SDHUFF = 1
+   are task 8.2.
 -/
 
 namespace JBIG2.Spec.SymbolDictEquiv
@@ -147,6 +153,100 @@ theorem symOk_some {p : JBIG2.SymbolDict.Params} {L : Limits} (hl : p.limits = s
   by_cases h1 : w ≤ L.maxSymbolSide <;> by_cases h2 : h ≤ L.maxSymbolSide <;>
     simp [Limits.get, h1, h2]
 
+/-! ## The dictionary's work (task 6.9) -/
+
+/-- The fast decoder's work check (`checkWork`) accepts the work `n`. -/
+def WorkOk (p : JBIG2.SymbolDict.Params) (n : Nat) : Prop :=
+  match p.limits with
+  | none => True
+  | some L => n ≤ L.maxWork
+
+/-- `checkWork` accepts exactly `WorkOk`, whatever offset it reports. -/
+theorem checkWork_ok_iff (p : JBIG2.SymbolDict.Params) (n o : Nat) :
+    JBIG2.SymbolDict.checkWork p n o = .ok () ↔ WorkOk p n := by
+  unfold JBIG2.SymbolDict.checkWork WorkOk
+  cases p.limits with
+  | none => simp
+  | some L => simp [Limits.check_ok_iff, Limits.get]
+
+private theorem workOk_mono {p : JBIG2.SymbolDict.Params} {m n : Nat} (h : WorkOk p n)
+    (hle : m ≤ n) : WorkOk p m := by
+  unfold WorkOk at h ⊢
+  revert h
+  cases p.limits with
+  | none => intro _; trivial
+  | some L => intro h; exact Nat.le_trans hle h
+
+/-- `checkAdd` (before each symbol) accepts exactly the size (`SymOk`) and the work after the
+symbol (`WorkOk`). -/
+theorem checkAdd_ok_iff (p : JBIG2.SymbolDict.Params) (work w h o : Nat) :
+    JBIG2.SymbolDict.checkAdd p work w h o = .ok () ↔ SymOk p w h ∧ WorkOk p (work + w * h) := by
+  rw [← checkSymbol_ok_iff p w h o, ← checkWork_ok_iff p _ o]
+  unfold JBIG2.SymbolDict.checkAdd
+  generalize JBIG2.SymbolDict.checkSymbol p w h o = A
+  generalize JBIG2.SymbolDict.checkWork p (work + w * h) o = B
+  rcases A with e | ⟨⟩ <;> simp [bind, Except.bind]
+
+/-- Σ w · h over a list of sizes. -/
+def sizesWork : List (Nat × Nat) → Nat
+  | [] => 0
+  | wh :: l => wh.1 * wh.2 + sizesWork l
+
+/-- Every size of the list passes the fast decoder's checks before its symbol (`SymOk`, and
+`WorkOk` of the work so far, `work` before the first). -/
+def SizesOk (p : JBIG2.SymbolDict.Params) : Nat → List (Nat × Nat) → Prop
+  | _, [] => True
+  | work, wh :: l => (SymOk p wh.1 wh.2 ∧ WorkOk p (work + wh.1 * wh.2)) ∧
+      SizesOk p (work + wh.1 * wh.2) l
+
+private theorem sizesOk_append {p : JBIG2.SymbolDict.Params} :
+    ∀ (b : Nat) (l m : List (Nat × Nat)),
+      SizesOk p b (l ++ m) ↔ SizesOk p b l ∧ SizesOk p (b + sizesWork l) m
+  | b, [], m => by simp [SizesOk, sizesWork]
+  | b, wh :: l, m => by
+    simp only [List.cons_append, SizesOk, sizesOk_append _ l m, sizesWork, Nat.add_assoc,
+      and_assoc]
+
+/-- Without limits every list of sizes passes. -/
+theorem sizesOk_none {p : JBIG2.SymbolDict.Params} (hl : p.limits = none) :
+    ∀ (b : Nat) (l : List (Nat × Nat)), SizesOk p b l
+  | _, [] => trivial
+  | b, wh :: l => ⟨⟨symOk_none hl _ _, by unfold WorkOk; rw [hl]; trivial⟩,
+      sizesOk_none hl _ l⟩
+
+/-- Every size within the size limits and the total work within `WorkOk`: the list passes. -/
+theorem sizesOk_of {p : JBIG2.SymbolDict.Params} :
+    ∀ (b : Nat) (l : List (Nat × Nat)), (∀ wh ∈ l, SymOk p wh.1 wh.2) →
+      WorkOk p (b + sizesWork l) → SizesOk p b l
+  | _, [], _, _ => trivial
+  | b, wh :: l, hs, hw => by
+    have hw' : WorkOk p (b + wh.1 * wh.2 + sizesWork l) := by
+      simpa only [sizesWork, Nat.add_assoc] using hw
+    exact ⟨⟨hs wh (List.mem_cons_self ..), workOk_mono hw' (Nat.le_add_right _ _)⟩,
+      sizesOk_of _ l (fun x hx => hs x (List.mem_cons_of_mem _ hx)) hw'⟩
+
+private theorem foldl_work (h : Nat) :
+    ∀ (a : Nat) (l : List Nat),
+      l.foldl (fun a w => a + w * h) a = a + sizesWork (l.map fun w => (w, h))
+  | a, [] => by simp [sizesWork]
+  | a, w :: l => by
+    simp only [List.foldl_cons, List.map_cons, sizesWork, foldl_work h _ l, Nat.add_assoc]
+
+/-- The work of a height class is `sizesWork` of its sizes. -/
+theorem classWork_eq (h : Nat) (ws : Array Nat) :
+    JBIG2.SymbolDict.classWork h ws = sizesWork (ws.toList.map fun w => (w, h)) := by
+  unfold JBIG2.SymbolDict.classWork
+  rw [← Array.foldl_toList, foldl_work h 0, Nat.zero_add]
+
+/-- `BRel` is monotone in `bad`. -/
+private theorem bRel_mono {α β : Type} {bad bad' : β → Prop} {R : α → β → Prop}
+    (hb : ∀ b, bad b → bad' b) :
+    ∀ {x : Except Error α} {y : Option β}, BRel bad R x y → BRel bad' R x y
+  | .ok _, some _, h => h
+  | .error _, none, _ => trivial
+  | .ok _, none, h => h.elim
+  | .error _, some b, h => hb b h
+
 
 /-! ## Abstract back ends -/
 
@@ -218,15 +318,17 @@ theorem value_sim (hs : SourceSim fs ss R) (t : IntDecode.IAxKind) {a : σ} {b :
   cases v <;> simp [hr]
 
 /-- One symbol (6.5.5 step 4 c ii–iii) without refinement/aggregation and outside collective
-mode is simulated; the fast side may in addition refuse the size (`SymOk`). -/
+mode is simulated; the fast side may in addition refuse the size (`SymOk`) or the work after
+the symbol (`WorkOk`, `work` the work before it). -/
 theorem addSymbol_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
-    (hr : p.refAgg = false) (hc : p.collective = false) (h w : Nat) (prior : List Spec.Bitmap)
+    (hr : p.refAgg = false) (hc : p.collective = false) (h w work : Nat)
+    (prior : List Spec.Bitmap)
     (ws : Array Nat) (syms : Array JBIG2.Bitmap) (bs : List Spec.Bitmap) {a : σ} {b : τ}
     (hsy : syms.toList.map JBIG2.Bitmap.toSpec = prior ++ bs) (hR : R a b) :
-    BRel (fun _ => ¬ SymOk p w h)
+    BRel (fun _ => ¬ (SymOk p w h ∧ WorkOk p (work + w * h)))
       (fun x y => x.1.toList = y.1 ∧ x.2.1.toList.map JBIG2.Bitmap.toSpec = prior ++ y.2.1 ∧
         R x.2.2 y.2.2)
-      (JBIG2.SymbolDict.addSymbol p fs h w ws syms a)
+      (JBIG2.SymbolDict.addSymbol p fs h w work ws syms a)
       (Spec.SymbolDict.addSymbol p.toSpec ss h prior w ws.toList bs b) := by
   have hc' : p.toSpec.collective = false := hc
   have hr' : p.toSpec.refAgg = false := hr
@@ -234,14 +336,14 @@ theorem addSymbol_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
   simp only [hc, hc', JBIG2.SymbolDict.symbolBitmap, Spec.SymbolDict.symbolBitmap, hr, hr',
     Bool.false_eq_true, ↓reduceIte]
   have hd := hs.direct w h a b hR
-  cases hk : JBIG2.SymbolDict.checkSymbol p w h (fs.offset a) with
+  cases hk : JBIG2.SymbolDict.checkAdd p work w h (fs.offset a) with
   | error e =>
     simp only
     cases ss.direct w h b with
     | none => trivial
     | some _ =>
       simp only [Option.map_some, bRel_error_some]
-      rw [← checkSymbol_ok_iff p w h (fs.offset a), hk]
+      rw [← checkAdd_ok_iff p work w h (fs.offset a), hk]
       simp
   | ok u =>
     simp only
@@ -257,18 +359,20 @@ theorem addSymbol_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
 
 
 /-- The symbols of a height class (6.5.5 step 4 c) are simulated; the fast side may in
-addition refuse the size of a symbol, which then is one of the spec's widths. -/
+addition refuse a symbol by its checks (`SymOk`, `WorkOk` from `work`), and then the spec's
+widths after `ws` fail `SizesOk` from `work`. -/
 theorem classLoop_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
     (hr : p.refAgg = false) (hc : p.collective = false) (h : Nat) (prior : List Spec.Bitmap) :
-    ∀ (m : Nat) (symW : Int) (ws : Array Nat) (syms : Array JBIG2.Bitmap)
+    ∀ (m : Nat) (symW : Int) (work : Nat) (ws : Array Nat) (syms : Array JBIG2.Bitmap)
       (bs : List Spec.Bitmap) {a : σ} {b : τ},
       syms.toList.map JBIG2.Bitmap.toSpec = prior ++ bs → R a b →
-      BRel (fun r => ∃ w ∈ r.1, ¬ SymOk p w h)
+      BRel (fun r => ∃ added, r.1 = ws.toList ++ added ∧
+          ¬ SizesOk p work (added.map fun w => (w, h)))
         (fun x y => x.1.toList = y.1 ∧ x.2.1.toList.map JBIG2.Bitmap.toSpec = prior ++ y.2.1 ∧
           R x.2.2 y.2.2)
-        (JBIG2.SymbolDict.classLoop p fs h m symW ws syms a)
+        (JBIG2.SymbolDict.classLoop p fs h m symW work ws syms a)
         (Spec.SymbolDict.classLoop p.toSpec ss h prior m symW ws.toList bs b)
-  | 0, symW, ws, syms, bs, a, b, hsy, hR => by
+  | 0, symW, work, ws, syms, bs, a, b, hsy, hR => by
     rw [JBIG2.SymbolDict.classLoop, Spec.SymbolDict.classLoop]
     have h1 := hs.int .iadw a b hR
     revert h1
@@ -281,7 +385,7 @@ theorem classLoop_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
     cases v with
     | none => exact ⟨rfl, hsy, h1⟩
     | some _ => trivial
-  | m + 1, symW, ws, syms, bs, a, b, hsy, hR => by
+  | m + 1, symW, work, ws, syms, bs, a, b, hsy, hR => by
     rw [JBIG2.SymbolDict.classLoop, Spec.SymbolDict.classLoop]
     have h1 := hs.int .iadw a b hR
     revert h1
@@ -298,9 +402,9 @@ theorem classLoop_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
       by_cases hn : symW + dw < 0
       · simp [hn]
       · simp only [hn, ↓reduceIte]
-        have h2 := addSymbol_sim hs hr hc h (symW + dw).toNat prior ws syms bs hsy h1
+        have h2 := addSymbol_sim hs hr hc h (symW + dw).toNat work prior ws syms bs hsy h1
         revert h2
-        generalize JBIG2.SymbolDict.addSymbol p fs h (symW + dw).toNat ws syms a1 = A
+        generalize JBIG2.SymbolDict.addSymbol p fs h (symW + dw).toNat work ws syms a1 = A
         generalize hB : Spec.SymbolDict.addSymbol p.toSpec ss h prior (symW + dw).toNat
           ws.toList bs b1 = B
         rcases A with e | ⟨ws1, syms1, a2⟩ <;> rcases B with _ | ⟨ws1', bs1, b2⟩ <;>
@@ -315,10 +419,15 @@ theorem classLoop_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
             obtain ⟨added, ha⟩ := spec_classLoop_prefix _ _ _ _ _ hC
             have := spec_addSymbol_ws hB
             simp only at this
-            refine ⟨(symW + dw).toNat, ?_, hbad⟩
+            refine ⟨(symW + dw).toNat :: added, ?_, fun hok => hbad hok.1⟩
             rw [ha, this]; simp
         · rintro ⟨rfl, hsy2, h2⟩
-          exact classLoop_sim hs hr hc h prior m _ ws1 syms1 bs1 hsy2 h2
+          have hws := spec_addSymbol_ws hB
+          simp only at hws
+          refine bRel_mono ?_ (classLoop_sim hs hr hc h prior m _ _ ws1 syms1 bs1 hsy2 h2)
+          rintro r ⟨added, ha, hbad⟩
+          refine ⟨(symW + dw).toNat :: added, ?_, fun hok => hbad hok.2⟩
+          rw [ha, hws]; simp
 
 
 end Sim
@@ -382,16 +491,18 @@ variable {σ τ : Type} {fs : JBIG2.SymbolDict.Source σ} {ss : Spec.SymbolDict.
   {R : σ → τ → Prop}
 
 /-- **The height classes (6.5.5 step 4) are simulated**; the fast side may in addition refuse
-the size of a symbol, which then is one of the spec's decoded sizes. -/
+a symbol by its checks (`SymOk`, `WorkOk` from `work`), and then the spec's decoded sizes after
+the current ones fail `SizesOk` from `work`. -/
 theorem heightLoop_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
     (hr : p.refAgg = false) (hc : p.collective = false) :
-    ∀ (fuel empties : Nat) (st : JBIG2.SymbolDict.Loop) (sst : Spec.SymbolDict.Loop)
+    ∀ (fuel empties work : Nat) (st : JBIG2.SymbolDict.Loop) (sst : Spec.SymbolDict.Loop)
       {a : σ} {b : τ}, LoopRel p st sst → R a b →
-      BRel (fun r => ∃ wh ∈ r.1.sizes, ¬ SymOk p wh.1 wh.2)
+      BRel (fun r => ∃ added, r.1.sizes = sst.sizes ++ added ∧ ¬ SizesOk p work added)
         (fun x y => LoopRel p x.1 y.1 ∧ R x.2 y.2)
-        (JBIG2.SymbolDict.heightLoop p fs fuel empties st a)
+        (JBIG2.SymbolDict.heightLoop p fs fuel empties work st a)
         (Spec.SymbolDict.heightLoop p.toSpec ss fuel empties sst b)
-  | 0, empties, ⟨syms, sizes, hc0⟩, ⟨newSyms, ssizes, shc⟩, a, b, ⟨hsy, hsz, hhc⟩, hR => by
+  | 0, empties, work, ⟨syms, sizes, hc0⟩, ⟨newSyms, ssizes, shc⟩, a, b, ⟨hsy, hsz, hhc⟩,
+      hR => by
     simp only at hsy hsz hhc
     subst hsz hhc
     rw [JBIG2.SymbolDict.heightLoop, Spec.SymbolDict.heightLoop]
@@ -400,8 +511,8 @@ theorem heightLoop_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
     by_cases hle : p.numNewSyms ≤ sizes.size
     · simp only [hle, ↓reduceIte, bRel_ok_some]; exact ⟨⟨hsy, rfl, rfl⟩, hR⟩
     · simp [hle]
-  | fuel + 1, empties, ⟨syms, sizes, hc0⟩, ⟨newSyms, ssizes, shc⟩, a, b, ⟨hsy, hsz, hhc⟩,
-      hR => by
+  | fuel + 1, empties, work, ⟨syms, sizes, hc0⟩, ⟨newSyms, ssizes, shc⟩, a, b,
+      ⟨hsy, hsz, hhc⟩, hR => by
     have hc' : p.toSpec.collective = false := hc
     simp only at hsy hsz hhc
     subst hsz hhc
@@ -424,20 +535,22 @@ theorem heightLoop_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
       | some hh =>
         simp only
         have h2 := classLoop_sim hs hr hc hh (p.toSpec.inputSymbols ++ newSyms)
-          (p.numNewSyms - sizes.size) 0 #[] syms [] (by rw [hsy, List.append_nil]) h1
+          (p.numNewSyms - sizes.size) 0 work #[] syms [] (by rw [hsy, List.append_nil]) h1
         rw [Array.toList_empty] at h2
         revert h2
-        generalize JBIG2.SymbolDict.classLoop p fs hh (p.numNewSyms - sizes.size) 0 #[] syms a1
-          = A
+        generalize JBIG2.SymbolDict.classLoop p fs hh (p.numNewSyms - sizes.size) 0 work #[] syms
+          a1 = A
         generalize Spec.SymbolDict.classLoop p.toSpec ss hh (p.toSpec.inputSymbols ++ newSyms)
           (p.numNewSyms - sizes.size) 0 [] [] b1 = B
         rcases A with e | ⟨ws1, syms1, a2⟩ <;> rcases B with _ | ⟨ws1', bs1, b2⟩ <;>
           simp only [bRel_ok_some, bRel_error_none, bRel_ok_none, bRel_error_some, imp_self,
             false_implies]
-        · rintro ⟨w, hw, hbad⟩
+        · rintro ⟨added0, hw, hbad⟩
+          simp only [List.nil_append] at hw
+          subst hw
           simp only [Spec.SymbolDict.finishClass, hc', Bool.false_eq_true, ↓reduceIte]
           cases ws1' with
-          | nil => cases hw
+          | nil => exact absurd trivial hbad
           | cons w0 ws0 =>
             simp only
             generalize hC : Spec.SymbolDict.heightLoop p.toSpec ss fuel empties _ b2 = C
@@ -445,10 +558,10 @@ theorem heightLoop_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
             | none => trivial
             | some r =>
               obtain ⟨added, ha⟩ := spec_heightLoop_prefix _ _ _ _ hC
-              refine ⟨(w, hh), ?_, hbad⟩
+              refine ⟨(w0 :: ws0).map (fun w => (w, hh)) ++ added, ?_, fun hok => hbad
+                ((sizesOk_append work _ _).mp hok).1⟩
               rw [ha]
-              simp only [Spec.SymbolDict.Loop.addClass, List.mem_append, List.mem_map]
-              exact Or.inl (Or.inr ⟨w, hw, rfl⟩)
+              simp only [Spec.SymbolDict.Loop.addClass, List.append_assoc]
         · rintro ⟨rfl, hsy2, h2⟩
           simp only [JBIG2.SymbolDict.finishClass, Spec.SymbolDict.finishClass, hc, hc',
             Bool.false_eq_true, ↓reduceIte]
@@ -459,19 +572,32 @@ theorem heightLoop_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
             | zero => simp
             | succ e =>
               simp only
-              have := heightLoop_sim hs hr hc fuel e _ _ (loopRel_addClass (hh := hh) (sizes := sizes)
+              have := heightLoop_sim hs hr hc fuel e (work + JBIG2.SymbolDict.classWork hh ws1)
+                _ _ (loopRel_addClass (hh := hh) (sizes := sizes)
                 (hc0 := hc0) (hc1 := hc0) (ws := ws1) hsy2) h2
               rw [hnil] at this
-              exact this
+              refine bRel_mono ?_ this
+              rintro r ⟨added, ha, hbad⟩
+              refine ⟨added, ?_, ?_⟩
+              · rw [ha]; simp [Spec.SymbolDict.Loop.addClass]
+              · rw [classWork_eq, hnil] at hbad
+                simpa [sizesWork] using hbad
           · obtain ⟨x, xs, hx⟩ : ∃ x xs, ws1.toList = x :: xs := by
               cases hl : ws1.toList with
               | nil => exact absurd (by rw [← Array.length_toList, hl]; rfl) hw
               | cons x xs => exact ⟨x, xs, rfl⟩
             simp only [hw, ↓reduceIte, hx]
-            have := heightLoop_sim hs hr hc fuel empties _ _ (loopRel_addClass (hh := hh) (sizes := sizes)
+            have := heightLoop_sim hs hr hc fuel empties (work + JBIG2.SymbolDict.classWork hh ws1)
+              _ _ (loopRel_addClass (hh := hh) (sizes := sizes)
               (hc0 := hc0) (hc1 := hc0) (ws := ws1) hsy2) h2
             rw [hx] at this
-            exact this
+            refine bRel_mono ?_ this
+            rintro r ⟨added, ha, hbad⟩
+            rw [classWork_eq, hx] at hbad
+            refine ⟨(x :: xs).map (fun w => (w, hh)) ++ added, ?_, fun hok => hbad
+              ((sizesOk_append work _ _).mp hok).2⟩
+            rw [ha]
+            simp only [Spec.SymbolDict.Loop.addClass, List.append_assoc]
 
 end Sim
 
@@ -621,23 +747,24 @@ and the states related, or both fail — except that the fast side may refuse a 
 (`SymOk`, only with `limits = some _`), which then is one of the spec's decoded sizes. -/
 theorem decode_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
     (hr : p.refAgg = false) (hc : p.collective = false) {a : σ} {b : τ} (hR : R a b) :
-    BRel (fun r => ∃ wh ∈ r.1.sizes, ¬ SymOk p wh.1 wh.2)
+    BRel (fun r => ¬ SizesOk p 0 r.1.sizes)
       (fun x y => x.1.toSpec = y.1 ∧ R x.2 y.2)
       (JBIG2.SymbolDict.decode p fs a) (Spec.SymbolDict.decode p.toSpec ss b) := by
   unfold JBIG2.SymbolDict.decode Spec.SymbolDict.decode
-  have h1 := heightLoop_sim hs hr hc (2 * p.numNewSyms + 1) p.numNewSyms
+  have h1 := heightLoop_sim hs hr hc (2 * p.numNewSyms + 1) p.numNewSyms 0
     ⟨p.inputSymbols, #[], 0⟩ ⟨[], [], 0⟩ ⟨by simp [JBIG2.SymbolDict.Params.toSpec], rfl, rfl⟩ hR
   have hn : p.toSpec.numNewSyms = p.numNewSyms := rfl
   rw [hn, JBIG2.SymbolDict.Params.total_toSpec]
   revert h1
-  generalize JBIG2.SymbolDict.heightLoop p fs (2 * p.numNewSyms + 1) p.numNewSyms
+  generalize JBIG2.SymbolDict.heightLoop p fs (2 * p.numNewSyms + 1) p.numNewSyms 0
     ⟨p.inputSymbols, #[], 0⟩ a = A
   generalize Spec.SymbolDict.heightLoop p.toSpec ss (2 * p.numNewSyms + 1) p.numNewSyms
     ⟨[], [], 0⟩ b = B
   rcases A with e | ⟨st, a1⟩ <;> rcases B with _ | ⟨sst, b1⟩ <;>
     simp only [bRel_ok_some, bRel_error_none, bRel_ok_none, bRel_error_some, imp_self,
       false_implies]
-  · rintro ⟨wh, hwh, hbad⟩
+  · rintro ⟨added, hadd, hbad⟩
+    simp only [List.nil_append] at hadd
     generalize Spec.SymbolDict.exportLoop ss p.total (2 * p.total + 2) 0 false [] b1 = E
     rcases E with _ | ⟨flags, b2⟩
     · trivial
@@ -652,7 +779,8 @@ theorem decode_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
           split at hF
           · cases hF; rfl
           · cases hF
-        exact ⟨wh, by rw [this]; exact hwh, hbad⟩
+        rw [this, hadd]
+        exact hbad
   · rintro ⟨hst, h1⟩
     have h2 := exportLoop_sim hs p.total (2 * p.total + 2) 0 false #[] [] rfl rfl h1
     revert h2
@@ -729,7 +857,7 @@ theorem c9_symbolDict_fast_brel {start : Nat} (p : JBIG2.SymbolDict.Params)
     (hr : p.refAgg = false) (hlen : p.codeLen ≤ 63) {d : Dec} {s : Spec.MQ.State}
     {ints : IntCxs} {gb : ByteArray} {gbs : Spec.MQ.Contexts} (gr : Spec.MQ.Contexts)
     (h : LayoutRel start p.codeLen d s ints) (hg : CxRel gb gbs) :
-    BRel (fun y => ∃ wh ∈ y.1.sizes, ¬ SymOk p wh.1 wh.2)
+    BRel (fun y => ¬ SizesOk p 0 y.1.sizes)
       (fun x y => x.1.toSpec = y.1 ∧ ArithRel start p.codeLen gr x.2 y.2)
       (JBIG2.SymbolDict.decodeArith p d gb) (Spec.SymbolDict.decodeArith p.toSpec s ints gbs gr) := by
   unfold JBIG2.SymbolDict.decodeArith Spec.SymbolDict.decodeArith
@@ -751,7 +879,7 @@ theorem c9_symbolDict_fast_rel {start : Nat} (p : JBIG2.SymbolDict.Params)
     ERel (fun x y => x.1.toSpec = y.1 ∧ ArithRel start p.codeLen gr x.2 y.2)
       (JBIG2.SymbolDict.decodeArith p d gb) (Spec.SymbolDict.decodeArith p.toSpec s ints gbs gr) :=
   (c9_symbolDict_fast_brel p hr hlen gr h hg).toERel
-    (fun _ ⟨_, _, hb⟩ => hb (symOk_none hl _ _))
+    (fun _ hb => hb (sizesOk_none hl _ _))
 
 /-- **C9 (symbol dictionary): fast = spec** on the result (exported symbols, new symbols and
 sizes through `Result.toSpec`), as `Option`s (both `none` together). -/
@@ -798,16 +926,16 @@ theorem c9_symbolDict_fast_some {start : Nat} {p : JBIG2.SymbolDict.Params}
   rintro ⟨rfl, h2⟩
   exact ⟨sst, rfl, h2⟩
 
-/-- **C9 completeness with limits (rule 5):** whenever the specification decodes and every
-decoded symbol size passes the fast decoder's limits, the fast decoder succeeds with the same
-result. -/
+/-- **C9 completeness with limits (rule 5):** whenever the specification decodes, every
+decoded symbol size passes the fast decoder's limits and the dictionary's work (Σ w · h of the
+decoded sizes) is within `maxWork`, the fast decoder succeeds with the same result. -/
 theorem c9_symbolDict_complete_limits {start : Nat} {p : JBIG2.SymbolDict.Params}
     (hr : p.refAgg = false) (hlen : p.codeLen ≤ 63) {d : Dec} {s : Spec.MQ.State}
     {ints : IntCxs} {gb : ByteArray} {gbs : Spec.MQ.Contexts} {gr : Spec.MQ.Contexts}
     (h : LayoutRel start p.codeLen d s ints) (hg : CxRel gb gbs)
     {sr : Spec.SymbolDict.Result × Spec.SymbolDict.ArithState}
     (hs : Spec.SymbolDict.decodeArith p.toSpec s ints gbs gr = some sr)
-    (hsz : ∀ wh ∈ sr.1.sizes, SymOk p wh.1 wh.2) :
+    (hsz : ∀ wh ∈ sr.1.sizes, SymOk p wh.1 wh.2) (hw : WorkOk p (sizesWork sr.1.sizes)) :
     ∃ r st, JBIG2.SymbolDict.decodeArith p d gb = .ok (r, st) ∧ r.toSpec = sr.1 ∧
       ArithRel start p.codeLen gr st sr.2 := by
   have h1 := c9_symbolDict_fast_brel p hr hlen gr h hg
@@ -815,8 +943,8 @@ theorem c9_symbolDict_complete_limits {start : Nat} {p : JBIG2.SymbolDict.Params
   revert h1
   generalize JBIG2.SymbolDict.decodeArith p d gb = A
   rcases A with e | ⟨r, st⟩ <;> simp only [bRel_ok_some, bRel_error_some]
-  · rintro ⟨wh, hwh, hb⟩
-    exact absurd (hsz wh hwh) hb
+  · intro hb
+    exact absurd (sizesOk_of 0 _ hsz (by rw [Nat.zero_add]; exact hw)) hb
   · rintro ⟨h1, h2⟩
     exact ⟨r, st, rfl, h1, h2⟩
 
@@ -831,6 +959,7 @@ theorem c9_symbolDict_complete {start : Nat} {p : JBIG2.SymbolDict.Params}
     ∃ r st, JBIG2.SymbolDict.decodeArith p d gb = .ok (r, st) ∧ r.toSpec = sr.1 ∧
       ArithRel start p.codeLen gr st sr.2 :=
   c9_symbolDict_complete_limits hr hlen h hg hs (fun _ _ => symOk_none hl _ _)
+    (by unfold WorkOk; rw [hl]; trivial)
 
 /-! ## Segment level -/
 
@@ -927,9 +1056,10 @@ theorem c9_symbolDict_decodeRegion (L : Limits) (hdr : SymbolDictHeader)
   rfl
 
 /-- **C9 completeness at the segment level (rule 5).** With SDHUFF = 0, SDREFAGG = 0, the
-dictionary's counts accepted by `checkDict`, and every decoded symbol size within the limits
+dictionary's counts accepted by `checkDict`, every decoded symbol size within the limits
 (`maxSymbolSide` and `checkBitmapSize`, which the fast decoder checks before allocating each
-symbol), `decodeRegion` succeeds whenever the specification decodes the dictionary's coded
+symbol) and the dictionary's work Σ w · h within `maxWork` (checked before each symbol, task
+6.9), `decodeRegion` succeeds whenever the specification decodes the dictionary's coded
 bytes, with the same result. -/
 theorem c9_symbolDict_decodeRegion_complete (L : Limits) (hdr : SymbolDictHeader)
     (inputs : Array JBIG2.Bitmap) (r : JBIG2.Reader) (hh : hdr.flags.huff = false)
@@ -940,7 +1070,8 @@ theorem c9_symbolDict_decodeRegion_complete (L : Limits) (hdr : SymbolDictHeader
         (Spec.SymbolDict.Params.ofHeader hdr (inputs.toList.map JBIG2.Bitmap.toSpec))
         (JBIG2.Spec.MQEquiv.segment r.data r.pos r.stop) = some sres)
     (hsz : ∀ wh ∈ sres.sizes, wh.1 ≤ L.maxSymbolSide ∧ wh.2 ≤ L.maxSymbolSide ∧
-      checkBitmapSize L wh.1 wh.2 .symbolDict = .ok ()) :
+      checkBitmapSize L wh.1 wh.2 .symbolDict = .ok ())
+    (hw : sizesWork sres.sizes ≤ L.maxWork) :
     ∃ res st, JBIG2.SymbolDict.decodeRegion L hdr inputs r = .ok (res, st) ∧
       res.toSpec = sres := by
   have hlen : (JBIG2.SymbolDict.Params.ofHeader hdr inputs (some L)).codeLen ≤ 63 :=
@@ -954,6 +1085,6 @@ theorem c9_symbolDict_decodeRegion_complete (L : Limits) (hdr : SymbolDictHeader
     Option.some.injEq, false_implies]
   rintro rfl
   obtain ⟨res, st, e, h1, -⟩ := c9_symbolDict_complete_limits hr hlen hp.1 hp.2 hB
-    (fun wh hwh => (symOk_some rfl wh.1 wh.2).mpr (hsz wh hwh))
+    (fun wh hwh => (symOk_some rfl wh.1 wh.2).mpr (hsz wh hwh)) hw
   exact ⟨res, st, e, h1⟩
 end JBIG2.Spec.SymbolDictEquiv
