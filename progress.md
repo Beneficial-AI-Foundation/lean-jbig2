@@ -4,13 +4,12 @@ Maintained by `/next-wave`. The orchestrator is the only writer of this file.
 Parallel limit: 4
 Usage gate: 95%
 Design document: Plan.md
-Loop scope: phases 0–9
+Loop scope: phases 0–11
 
-**Phase 9 complete on 2026-12-20.** The approved scope ends at M9.
-[LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32) and
-[lean-jbig2 #10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10)
-are ready for review. See the [M9 evidence](#phase-9--leanpdf-integration).
-Leave merging to the maintainers. Phases 10 and 11 require a future request.
+**Resumed 2026-12-22.** Complete speed and hardening through M11.
+[LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32)
+merged on 2026-12-22 and [post-merge CI](https://github.com/Beneficial-AI-Foundation/leanpdf/actions/runs/51050294314) passed.
+The decoder PRs remain stacked for human review and merging.
 
 ## How to read this file
 * Status: `todo` · `doing (date)` · `done (date)` · `blocked (why)` · `split (into …)`.
@@ -44,7 +43,7 @@ Leave merging to the maintainers. Phases 10 and 11 require a future request.
 | 7 | `phase-7-api` | `phase-6-halftone` | [#8](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/8) | ready (2026-12-16) |
 | 8 | `phase-8-equivalence` | `phase-7-api` | [#9](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/9) | ready (2026-12-16) |
 | 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | [#10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) | ready (2026-12-20) |
-| 10 | `phase-10-speed` | `phase-9-safe-pdf` | — | none |
+| 10 | `phase-10-speed` | `phase-9-safe-pdf` | [#11](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/11) | draft |
 | 11 | `phase-11-hardening` | `phase-10-speed` | — | none |
 States: none · draft · awaiting-ci · ready (<date>) · changes-requested · merged · closed.
 
@@ -581,7 +580,11 @@ These results are a baseline for 9.m3. M9 remains unchecked for LeanPDF.
 Plan.md §7 row 10, §6. Exit: **M10**: the §6 target met on the benchmark set, with numbers in the ledger.
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 10.1 | Benchmark harness: exe `bench` over the benchmark set with a per-stage split, `scripts/bench.sh` against the 0.7 baselines, first numbers in `docs/performance.md` | 7.1, 0.7 | `Bench/Decode.lean`, `scripts/bench.sh`, `docs/performance.md` | wt | todo |
+| 10.1 | Benchmark harness: exe `bench` over the benchmark set with a per-stage split, `scripts/bench.sh` against the 0.7 baselines, first numbers in `docs/performance.md` | 7.1, 0.7 | `Bench/Decode.lean`, `scripts/bench.sh`, `docs/performance.md` | wt | split (into 10.1a, 10.1b, 10.1c, 10.1d) |
+| 10.1a | Build the compiled production decoder benchmark, PBM output and separate stage timings. | 7.1, 0.7 | Bench/Decode.lean | new | done (2026-12-22) |
+| 10.1b | Measure comparable single-thread process medians against jbig2dec across all manifest entries, with output validation. | 7.1, 0.7 | scripts/bench.sh, scripts/bench.py | new | done (2026-12-22) |
+| 10.1c | Provide a repeatable profile command for compiled decoder hotspots on the benchmark set. | 7.1, 0.7 | scripts/profile-bench.sh | new | done (2026-12-22) |
+| 10.1d | Register benchmark, measure and document first full timing results, identify optimization tasks. | 10.1a, 10.1b, 10.1c | docs/performance.md, progress.md | solo | todo |
 | 10.2 | Profile and optimise (split per hot stage when current); every changed fast function keeps its equivalence theorem | 10.1 | — | wt | todo |
 | 10.3 | Parallel page decoding with pure `Task`s, equal to the sequential decoder by theorem | 10.1 | `JBIG2/Parallel.lean`, `JBIG2Spec/ParallelEquiv.lean` | new | todo |
 | 10.4 | M10 check | 10.1–10.3 | — | solo | todo |
@@ -914,7 +917,10 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 116: Compare the report SHA-256 after rebuilding from the pinned checkout, the Linux release sources and the documented commands. PR check links identify the tested revisions without a self-referential commit hash.
 
+* Wave 117 — Use --dead-refs only for the one T.89 stripe entry. The checked warm-up measures stages separately from process medians.
+
 ## Decisions and deviations from the design document
+* 2026-12-22 — User resumed the full ledger through M11, overriding the earlier M9 stop and usage gates for this run. Continue to verify builds, proofs, tests and the milestone criteria. No merge to main. Use a minimum of one measured CPU-hour of fuzzing as the initial campaign because §7 leaves N unspecified. Extend it if issues arise.
 * 2026-12-19 — The user explicitly resumed Phase 9, authorized LeanPDF J.1 and superseded the old Phase 11 goal. Use this project’s usage gates and parallelism. On Linux use both CLAUDE.md gates and isolated worktrees. LeanPDF’s Windows VM instructions apply only on that machine. Preserve the verified HTTPS pin and all M9 requirements.
 * 2026-12-19 — The user identified LeanPDF as the successor to archived SafePDF. Apply the existing Phase 9 requirements to LeanPDF. The migration review does not resume implementation.
 * 2026-12-17 — The user approved making lean-jbig2 public and paused Phase 9. GitHub confirmed public visibility. SafePDF #60 remained a draft.
@@ -1086,3 +1092,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-20 — Ledger audit. Marked the parent rows 1.7, 1.8, 2.8, 3.7, 3.8, 4.6, 5.5 done on the recorded completion date of their a and b subtasks. All fourteen subtasks were complete on 2026-12-16. The earlier phase branches and milestones are unchanged.
 * 2026-12-20 — Phase 9 milestone. [PR #10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) and [LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32) marked ready for review after green CI on `39ca79e` and `4785c63`. M9 is the approved stopping point. Both PRs remain open.
 * 2026-12-20 — wave 116 (phase 9, PR #10) 9.5b done. LeanPDF `a39acca`. M9 verified. All 157 placements passed at 72 dpi with 102 exact matches, 5 expected refusals and no placeholder crops. Both full project gates passed again. PRs #10 and LeanPDF #32 are ready for review, unmerged. Stop at Phase 9. No tasks returned. Commit "wave 116: 9.5b — close M9 with both integration PRs ready".
+* 2026-12-22 — wave 117 (phase 10, PR #11) 10.1a, 10.1b, 10.1c. 17/17 PBMs validated on the smoke run. Callgrind captured eight inputs. Build, 37 suites, hygiene, self-tests and 730 files passed. Commit "wave 117: 10.1a, 10.1b, 10.1c — benchmark all 17 inputs and profile production stages".

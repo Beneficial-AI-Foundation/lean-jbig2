@@ -64,6 +64,9 @@ meta if get_config? libraryOnly != some "true" then do
   lean_exe «bench-mq» where
     root := `Bench.MQ
 
+  lean_exe bench where
+    root := `Bench.Decode
+
   /-- Fuzz library: every module under `Fuzz/` (not a default target). -/
   lean_lib Fuzz where
     globs := #[.submodules `Fuzz]
