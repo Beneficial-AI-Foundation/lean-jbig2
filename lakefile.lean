@@ -50,6 +50,11 @@ meta if get_config? libraryOnly != some "true" then do
   lean_exe «segment-dump» where
     root := `Tests.SegmentDumpMain
 
+  /-- Page dump (task 3.10): `lake exe page-dump <file> <outprefix>` or `--hash <file>`;
+  compared with jbig2dec by `scripts/diff-pages.py`. Not a default target. -/
+  lean_exe «page-dump» where
+    root := `Tests.PageDump
+
   /-- Benchmarks: every module under `Bench/` (not a default target). -/
   lean_lib Bench where
     globs := #[.submodules `Bench]

@@ -1,4 +1,8 @@
 import JBIG2Encode.MQ
+import JBIG2Encode.Generic
+import JBIG2Encode.Huffman
+import JBIG2Encode.Refine
+import JBIG2Encode.Mmr
 import JBIG2Encode.IntCode
 import JBIG2Encode.Segment
 import JBIG2Encode.SegmentData

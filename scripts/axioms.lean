@@ -486,3 +486,340 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Bitmap.toSpec_setByte
 #print axioms JBIG2.Bitmap.toSpec_alloc
 #print axioms JBIG2.Bitmap.toSpec_new
+
+-- wave 13: JBIG2/Combine.lean
+
+-- wave 13: JBIG2Spec/CombineEquiv.lean
+#print axioms JBIG2.Spec.Bitmap.width_combine
+#print axioms JBIG2.Spec.Bitmap.height_combine
+#print axioms JBIG2.Spec.Bitmap.get_combine_of_not_covers
+#print axioms JBIG2.Bitmap.bitAt_xor
+#print axioms JBIG2.Bitmap.bitAt_combineByte
+#print axioms JBIG2.Bitmap.bitAt_mergeByte
+#print axioms JBIG2.Bitmap.bitAt_colMask
+#print axioms JBIG2.Bitmap.bitAt_alignByte
+#print axioms JBIG2.Bitmap.bitAt_alignRow
+#print axioms JBIG2.Bitmap.get_combineRow
+#print axioms JBIG2.Bitmap.width_combineRow
+#print axioms JBIG2.Bitmap.height_combineRow
+#print axioms JBIG2.Bitmap.width_combineRows
+#print axioms JBIG2.Bitmap.height_combineRows
+#print axioms JBIG2.Bitmap.get_combineRows
+#print axioms JBIG2.Bitmap.width_combine
+#print axioms JBIG2.Bitmap.height_combine
+#print axioms JBIG2.Bitmap.get_combine
+#print axioms JBIG2.Bitmap.c5_combine
+#print axioms JBIG2.Bitmap.c5_frame
+
+-- wave 13: JBIG2Spec/Generic.lean
+#print axioms JBIG2.Spec.Generic.decode_isSome
+#print axioms JBIG2.Spec.Generic.pixelLoop_dims
+#print axioms JBIG2.Spec.Generic.copyLoop_dims
+#print axioms JBIG2.Spec.Generic.rowLoop_dims
+#print axioms JBIG2.Spec.Generic.decode_dims
+#print axioms JBIG2.Spec.Generic.offsets_length
+#print axioms JBIG2.Spec.Generic.offsets_causal
+#print axioms JBIG2.Spec.Generic.validate_causal
+#print axioms JBIG2.Spec.Generic.contextOf_lt
+#print axioms JBIG2.Spec.Generic.sltpContext_lt
+#print axioms JBIG2.Spec.Generic.nominalAT_ok
+
+-- wave 13: JBIG2Spec/Huffman.lean
+#print axioms JBIG2.Spec.Huffman.isPrefixCode_iff
+#print axioms JBIG2.Spec.Huffman.readValue_length
+#print axioms JBIG2.Spec.Huffman.decodeFrom_length
+#print axioms JBIG2.Spec.Huffman.decode_length_lt
+#print axioms JBIG2.Spec.Huffman.bitsToNat_acc
+#print axioms JBIG2.Spec.Huffman.bitsToNat_lt
+#print axioms JBIG2.Spec.Huffman.length_codeBits
+#print axioms JBIG2.Spec.Huffman.bitsToNat_codeBits
+#print axioms JBIG2.Spec.Huffman.codeBits_prefix
+#print axioms JBIG2.Spec.Huffman.assignAtLen_canonLe
+#print axioms JBIG2.Spec.Huffman.map_none_canonLe
+#print axioms JBIG2.Spec.Huffman.assignLoop_canonLe
+#print axioms JBIG2.Spec.Huffman.assignPrefixCodes_eq
+#print axioms JBIG2.Spec.Huffman.firstCode_double
+#print axioms JBIG2.Spec.Huffman.firstCode_ge
+#print axioms JBIG2.Spec.Huffman.cnt_cons
+#print axioms JBIG2.Spec.Huffman.mem_canonLe
+#print axioms JBIG2.Spec.Huffman.canonLe_pairwise
+#print axioms JBIG2.Spec.Huffman.mem_finish
+#print axioms JBIG2.Spec.Huffman.finish_prefixFree
+#print axioms JBIG2.Spec.Huffman.assignCodes_prefixFree
+
+-- wave 13: JBIG2Spec/HuffmanTables.lean
+#print axioms JBIG2.Spec.Huffman.tableB1_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB2_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB3_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB4_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB5_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB6_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB7_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB8_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB9_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB10_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB11_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB12_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB13_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB14_prefixCode
+#print axioms JBIG2.Spec.Huffman.tableB15_prefixCode
+
+-- wave 13: JBIG2Spec/MmrTables.lean
+#print axioms JBIG2.Spec.Mmr.modeCodes_prefixFree
+#print axioms JBIG2.Spec.Mmr.whiteCodes_prefixFree
+#print axioms JBIG2.Spec.Mmr.blackCodes_prefixFree
+#print axioms JBIG2.Spec.Mmr.runCodes_prefixFree
+#print axioms JBIG2.Spec.Mmr.terminating_values
+#print axioms JBIG2.Spec.Mmr.makeUp_values
+#print axioms JBIG2.Spec.Mmr.extendedMakeUp_values
+#print axioms JBIG2.Spec.Mmr.code_lengths
+#print axioms JBIG2.Spec.Mmr.lookup_of_mem
+#print axioms JBIG2.Spec.Mmr.lookup_eofb
+
+-- wave 13: JBIG2Spec/Mmr.lean
+#print axioms JBIG2.Spec.Mmr.length_paint
+#print axioms JBIG2.Spec.Mmr.decodeRow_length
+#print axioms JBIG2.Spec.Mmr.decodeRows_wf
+#print axioms JBIG2.Spec.Mmr.decode_wf
+
+-- wave 14: JBIG2/Generic.lean
+#print axioms JBIG2.Generic.validate_toSpec
+
+-- wave 14: JBIG2Spec/GenericRoundTrip.lean
+#print axioms JBIG2.Spec.GenericRoundTrip.pixelAt_congr
+#print axioms JBIG2.Spec.GenericRoundTrip.contextOf_congr
+#print axioms JBIG2.Spec.GenericRoundTrip.agreeBefore_set
+#print axioms JBIG2.Spec.GenericRoundTrip.agreeBefore_nextRow
+#print axioms JBIG2.Spec.GenericRoundTrip.pixelLoop_rt
+#print axioms JBIG2.Spec.GenericRoundTrip.typical_get
+#print axioms JBIG2.Spec.GenericRoundTrip.copyLoop_rt
+#print axioms JBIG2.Spec.GenericRoundTrip.decodeMany_split
+#print axioms JBIG2.Spec.GenericRoundTrip.rowLoop_rt
+#print axioms JBIG2.Spec.GenericRoundTrip.decode_encode
+#print axioms JBIG2.Spec.GenericRoundTrip.c6_generic_roundTrip
+#print axioms JBIG2.Spec.GenericRoundTrip.skipZero_none
+
+-- wave 14: JBIG2Encode/Mmr.lean (C7, encoder side; not required by the guard)
+#print axioms JBIG2.Encode.Mmr.readRun_runBits
+#print axioms JBIG2.Encode.Mmr.decodeRow_encodeRow
+#print axioms JBIG2.Encode.Mmr.decodeRows_encodeRows
+#print axioms JBIG2.Encode.Mmr.decode_encode
+
+-- wave 14: JBIG2/Huffman.lean
+#print axioms JBIG2.Huffman.size_fillRange
+#print axioms JBIG2.Huffman.size_buildEntries
+#print axioms JBIG2.Huffman.allOK_set
+#print axioms JBIG2.Huffman.allOK_fillRange
+#print axioms JBIG2.Huffman.allOK_addCode
+#print axioms JBIG2.Huffman.allOK_buildEntries
+#print axioms JBIG2.Huffman.peekBitsPad_lt
+
+-- wave 14: JBIG2Spec/HuffmanEquiv.lean
+#print axioms JBIG2.Spec.HuffmanEquiv.codeBits_add_mul
+#print axioms JBIG2.Spec.HuffmanEquiv.codeBits_bitsToNat
+#print axioms JBIG2.Spec.HuffmanEquiv.bitsToNat_inj
+#print axioms JBIG2.Spec.HuffmanEquiv.bitsToNat_take_div
+#print axioms JBIG2.Spec.HuffmanEquiv.take_window
+#print axioms JBIG2.Spec.HuffmanEquiv.length_window
+#print axioms JBIG2.Spec.HuffmanEquiv.prefix_mem_eq
+#print axioms JBIG2.Spec.HuffmanEquiv.lookup_none
+#print axioms JBIG2.Spec.HuffmanEquiv.lookup_some
+#print axioms JBIG2.Spec.HuffmanEquiv.decode_of_mem
+#print axioms JBIG2.Spec.HuffmanEquiv.decodeFrom_sound
+#print axioms JBIG2.Spec.HuffmanEquiv.decode_sound
+#print axioms JBIG2.Spec.HuffmanEquiv.finish_len
+#print axioms JBIG2.Spec.HuffmanEquiv.assignCodes_wellCoded
+#print axioms JBIG2.Spec.HuffmanEquiv.readBitsAux_le
+#print axioms JBIG2.Spec.HuffmanEquiv.readBits_spec
+#print axioms JBIG2.Spec.HuffmanEquiv.readValueR_rel
+#print axioms JBIG2.Spec.HuffmanEquiv.rel_trans
+#print axioms JBIG2.Spec.HuffmanEquiv.finishHit_rel
+#print axioms JBIG2.Spec.HuffmanEquiv.entry_hit
+#print axioms JBIG2.Spec.HuffmanEquiv.slow_hit
+#print axioms JBIG2.Spec.HuffmanEquiv.FastTable.decode_rel
+#print axioms JBIG2.Spec.HuffmanEquiv.c4_huffman_fast_rel
+#print axioms JBIG2.Spec.HuffmanEquiv.c4_huffman_fast_eq
+#print axioms JBIG2.Spec.HuffmanEquiv.c4_ofTable
+#print axioms JBIG2.Spec.HuffmanEquiv.readNormalLines_spec
+#print axioms JBIG2.Spec.HuffmanEquiv.parseUserLines_spec
+#print axioms JBIG2.Spec.HuffmanEquiv.parseUserLines_limit
+
+-- wave 15: JBIG2Spec/Refine.lean
+#print axioms JBIG2.Spec.Refine.decode_isSome
+#print axioms JBIG2.Spec.Refine.pixelLoop_dims
+#print axioms JBIG2.Spec.Refine.rowLoop_dims
+#print axioms JBIG2.Spec.Refine.decode_dims
+#print axioms JBIG2.Spec.Refine.offsets_length
+#print axioms JBIG2.Spec.Refine.offsets_causal
+#print axioms JBIG2.Spec.Refine.validate_causal
+#print axioms JBIG2.Spec.Refine.refContext_lt
+#print axioms JBIG2.Spec.Refine.contextOf_lt
+#print axioms JBIG2.Spec.Refine.contextOf_lt_contextCount
+#print axioms JBIG2.Spec.Refine.sltpContext_lt
+#print axioms JBIG2.Spec.Refine.nominalAT_ok
+
+-- wave 15: JBIG2/Mmr.lean
+#print axioms JBIG2.Mmr.size_fillRange
+#print axioms JBIG2.Mmr.size_buildEntries
+#print axioms JBIG2.Mmr.allOK_set
+#print axioms JBIG2.Mmr.allOK_fillRange
+#print axioms JBIG2.Mmr.allOK_addCode
+#print axioms JBIG2.Mmr.allOK_buildEntries
+#print axioms JBIG2.Mmr.runTable_codes
+-- wave 15: JBIG2Spec/GenericEquiv.lean (task 3.6, C6 first half)
+#print axioms JBIG2.Spec.GenericEquiv.step_sim
+#print axioms JBIG2.Spec.GenericEquiv.skipAt_toSpec
+#print axioms JBIG2.Spec.GenericEquiv.contextOf_toSpec
+#print axioms JBIG2.Spec.GenericEquiv.generalRow_sim
+#print axioms JBIG2.Spec.GenericEquiv.copyRow_dims
+#print axioms JBIG2.Spec.GenericEquiv.copyRow_get
+#print axioms JBIG2.Spec.GenericEquiv.copyLoop_get
+#print axioms JBIG2.Spec.GenericEquiv.copyRow_toSpec
+#print axioms JBIG2.Spec.GenericEquiv.context_testBit
+#print axioms JBIG2.Spec.GenericEquiv.contextOf_testBit
+#print axioms JBIG2.Spec.GenericEquiv.context_eq
+#print axioms JBIG2.Spec.GenericEquiv.shl_testBit
+#print axioms JBIG2.Spec.GenericEquiv.bit_testBit
+#print axioms JBIG2.Spec.GenericEquiv.bitAt_toUInt8
+#print axioms JBIG2.Spec.GenericEquiv.rowReg_shift
+#print axioms JBIG2.Spec.GenericEquiv.rowReg_load
+#print axioms JBIG2.Spec.GenericEquiv.rowReg_start
+#print axioms JBIG2.Spec.GenericEquiv.rowAbove_bits
+#print axioms JBIG2.Spec.GenericEquiv.getI_set_ne
+#print axioms JBIG2.Spec.GenericEquiv.getI_set_self
+#print axioms JBIG2.Spec.GenericEquiv.FastInv.regs
+#print axioms JBIG2.Spec.GenericEquiv.getI_agree
+#print axioms JBIG2.Spec.GenericEquiv.ob_next
+#print axioms JBIG2.Spec.GenericEquiv.rowFun_set
+#print axioms JBIG2.Spec.GenericEquiv.fastInv_shift
+#print axioms JBIG2.Spec.GenericEquiv.fastInv_load
+#print axioms JBIG2.Spec.GenericEquiv.toSpec_last
+#print axioms JBIG2.Spec.GenericEquiv.toSpec_aligned
+#print axioms JBIG2.Spec.GenericEquiv.fastRow_sim
+#print axioms JBIG2.Spec.GenericEquiv.fastInv_start
+#print axioms JBIG2.Spec.GenericEquiv.rowLoop_sim
+#print axioms JBIG2.Spec.GenericEquiv.c6_generic_fast_rel
+#print axioms JBIG2.Spec.GenericEquiv.c6_generic_fast_eq
+#print axioms JBIG2.Spec.GenericEquiv.c6_generic_fast_some
+#print axioms JBIG2.Spec.GenericEquiv.contextCount_toSpec
+#print axioms JBIG2.Spec.GenericEquiv.c6_decodeRegion
+#print axioms JBIG2.Spec.GenericEquiv.c6_decodeRegion_complete
+-- wave 16: JBIG2Spec/RefineRoundTrip.lean (4.3)
+#print axioms JBIG2.Spec.RefineRoundTrip.contextOf_congr
+#print axioms JBIG2.Spec.RefineRoundTrip.rowTypical_implicit
+#print axioms JBIG2.Spec.RefineRoundTrip.pixelLoop_rt
+#print axioms JBIG2.Spec.RefineRoundTrip.rowLoop_rt
+#print axioms JBIG2.Spec.RefineRoundTrip.decode_encode
+#print axioms JBIG2.Spec.RefineRoundTrip.c8_refine_roundTrip
+#print axioms JBIG2.Encode.Refine.encodeBytes
+
+-- wave 16: JBIG2/Refine.lean
+#print axioms JBIG2.Refine.validate_toSpec
+
+-- wave 16: JBIG2/Page.lean
+#print axioms JBIG2.Bitmap.height_growTo
+#print axioms JBIG2.Bitmap.height_cropTo
+
+-- wave 16: JBIG2Spec/MmrEquiv.lean (C7)
+#print axioms JBIG2.Spec.MmrEquiv.peekPad_eq
+#print axioms JBIG2.Spec.MmrEquiv.Fwd.refl
+#print axioms JBIG2.Spec.MmrEquiv.Fwd.trans
+#print axioms JBIG2.Spec.MmrEquiv.Base.fwd
+#print axioms JBIG2.Spec.MmrEquiv.readCode_rel
+#print axioms JBIG2.Spec.MmrEquiv.readRun_rel
+#print axioms JBIG2.Spec.MmrEquiv.refB1B2_spec
+#print axioms JBIG2.Spec.MmrEquiv.changesOf_eq
+#print axioms JBIG2.Spec.MmrEquiv.get_paint
+#print axioms JBIG2.Spec.MmrEquiv.rowOf_paint
+#print axioms JBIG2.Spec.MmrEquiv.decodeRow_eq
+#print axioms JBIG2.Spec.MmrEquiv.decodeRows_eq
+#print axioms JBIG2.Spec.MmrEquiv.ERel.mono
+#print axioms JBIG2.Spec.MmrEquiv.decodeRow_rel
+#print axioms JBIG2.Spec.MmrEquiv.decodeRows_rel
+#print axioms JBIG2.Spec.MmrEquiv.skipEofb_rel
+#print axioms JBIG2.Spec.MmrEquiv.c7_mmr_fast_eq
+#print axioms JBIG2.Spec.MmrEquiv.bitsOfList_packBits
+#print axioms JBIG2.Spec.MmrEquiv.c7_mmr_spec_roundTrip_tail
+#print axioms JBIG2.Spec.MmrEquiv.c7_mmr_spec_roundTrip
+#print axioms JBIG2.Spec.MmrEquiv.c7_mmr_roundTrip
+
+-- wave 17: JBIG2Spec/HuffmanRoundTrip.lean (C4 inversion)
+#print axioms JBIG2.Spec.HuffmanRoundTrip.encode_sound
+#print axioms JBIG2.Spec.HuffmanRoundTrip.encode_eq_none_iff
+#print axioms JBIG2.Spec.HuffmanRoundTrip.offsetFor_spec
+#print axioms JBIG2.Spec.HuffmanRoundTrip.readValue_offset
+#print axioms JBIG2.Spec.HuffmanRoundTrip.code_ne_nil
+#print axioms JBIG2.Spec.HuffmanRoundTrip.c4_huffman_roundTrip
+#print axioms JBIG2.Spec.HuffmanRoundTrip.decode_encode
+#print axioms JBIG2.Spec.HuffmanRoundTrip.decodeSeq_encodeSeq
+#print axioms JBIG2.Spec.HuffmanRoundTrip.decodeSeq_encodeMany
+#print axioms JBIG2.Spec.HuffmanRoundTrip.c4_huffman_fast_roundTrip
+#print axioms JBIG2.Spec.HuffmanRoundTrip.c4_huffman_fast_roundTrip_bytes
+#print axioms JBIG2.Spec.HuffmanRoundTrip.mem_assignCodes
+#print axioms JBIG2.Spec.HuffmanRoundTrip.encode_isSome_of_line
+#print axioms JBIG2.Spec.HuffmanRoundTrip.encode_oob_isSome
+#print axioms JBIG2.Spec.HuffmanRoundTrip.chain_covers
+#print axioms JBIG2.Spec.HuffmanRoundTrip.encode_isSome_of_chain
+#print axioms JBIG2.Spec.HuffmanRoundTrip.complete_of_shape
+#print axioms JBIG2.Spec.HuffmanRoundTrip.line_mem_of_assignCodes
+#print axioms JBIG2.Spec.HuffmanRoundTrip.encode_none_of_noOob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB1_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB1_noOob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB2_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB2_oob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB3_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB3_oob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB4_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB4_noOob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB5_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB5_noOob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB6_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB6_noOob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB7_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB7_noOob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB8_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB8_oob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB9_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB9_oob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB10_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB10_oob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB11_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB11_noOob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB12_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB12_noOob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB13_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB13_noOob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB14_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB14_noOob
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB15_complete
+#print axioms JBIG2.Spec.HuffmanRoundTrip.tableB15_noOob
+
+-- wave 17: JBIG2Spec/RefineEquiv.lean (C8 fast = spec)
+#print axioms JBIG2.Spec.RefineEquiv.tri_eq
+#print axioms JBIG2.Spec.RefineEquiv.window_tri
+#print axioms JBIG2.Spec.RefineEquiv.contextList_nil
+#print axioms JBIG2.Spec.RefineEquiv.contextList_eq
+#print axioms JBIG2.Spec.RefineEquiv.contextOf_toSpec
+#print axioms JBIG2.Spec.RefineEquiv.implicitAt_toSpec
+#print axioms JBIG2.Spec.RefineEquiv.generalRow_sim
+#print axioms JBIG2.Spec.RefineEquiv.refReg_shift
+#print axioms JBIG2.Spec.RefineEquiv.refReg_load
+#print axioms JBIG2.Spec.RefineEquiv.refByte_bits
+#print axioms JBIG2.Spec.RefineEquiv.refReg_start
+#print axioms JBIG2.Spec.RefineEquiv.refInv_start
+#print axioms JBIG2.Spec.RefineEquiv.refInv_shift
+#print axioms JBIG2.Spec.RefineEquiv.refInv_load
+#print axioms JBIG2.Spec.RefineEquiv.regs_of
+#print axioms JBIG2.Spec.RefineEquiv.context_testBit
+#print axioms JBIG2.Spec.RefineEquiv.refContext_testBit
+#print axioms JBIG2.Spec.RefineEquiv.contextOf_testBit
+#print axioms JBIG2.Spec.RefineEquiv.context_eq
+#print axioms JBIG2.Spec.RefineEquiv.implicit_eq
+#print axioms JBIG2.Spec.RefineEquiv.fastRow_sim
+#print axioms JBIG2.Spec.RefineEquiv.rowLoop_sim
+#print axioms JBIG2.Spec.RefineEquiv.c8_refine_fast_rel
+#print axioms JBIG2.Spec.RefineEquiv.c8_refine_fast_eq
+#print axioms JBIG2.Spec.RefineEquiv.c8_refine_fast_some
+#print axioms JBIG2.Spec.RefineEquiv.contextCount_toSpec
+#print axioms JBIG2.Spec.RefineEquiv.c8_decodeRegion
+#print axioms JBIG2.Spec.RefineEquiv.c8_decodeRegion_complete

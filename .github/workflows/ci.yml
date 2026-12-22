@@ -94,6 +94,16 @@ jobs:
       - name: Extract and verify PDF-embedded streams
         run: python3 -I scripts/extract-pdf-jbig2.py --manifest
 
+      # Reference decoder for the page / region comparisons in the tests (they skip without it).
+      - name: Install jbig2dec
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update -q && sudo apt-get install -y -q jbig2dec
+          else
+            brew install jbig2dec
+          fi
+          jbig2dec --version
+
       - name: Tests
         run: lake exe tests
 
