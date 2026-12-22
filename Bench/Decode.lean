@@ -3,7 +3,7 @@ import JBIG2.Image
 /-!
 # Compiled decoder benchmark (Plan.md §6, §8.6, task 10.1a, T.88 7.1, Annex D)
 
-    bench [--stages] [--embedded] [--dead-refs] INPUT OUTPUT [GLOBALS]
+    bench [--stages | --in-process N] [--embedded] [--dead-refs] INPUT OUTPUT [GLOBALS]
 
 Decode once and write concatenated P4 pages with jbig2dec's padding convention.
 `GLOBALS` is only valid for an embedded stream. Use strict defaults except for
@@ -13,6 +13,11 @@ the optional retention tolerance `--dead-refs` for the T.89 stripe cases.
 includes embedded segment ordering. Validation includes page selection. Decode
 includes page make-up. Output includes PBM formatting, writes and flushing.
 Input reads and process startup are outside these intervals.
+
+`--in-process N` reads input files once. On each of N newlines from stdin,
+time a fresh production decode including parsing, validation and any globals.
+After the timer stops, overwrite OUTPUT with all pages and print the elapsed
+nanoseconds. The driver checks each output before requesting another run.
 -/
 
 open JBIG2
@@ -58,10 +63,30 @@ private def staged (inp : Input) (embedded : Bool) (opt : DecodeOptions) (output
     ",\"decode_ns\":" ++ toString (decoded - validated) ++
     ",\"output_ns\":" ++ toString (written - decoded) ++ "}")
 
+-- Keep each call inside the request loop and force the production decoder
+-- between the two clock reads. Only the input bytes and options are shared.
+@[noinline] private def sample (bytes : ByteArray) (g : Option ByteArray) (embedded : Bool)
+    (opt : DecodeOptions) (output : String) : ExceptT Error IO Unit := do
+  let start ← IO.monoNanosNow
+  let pages ← forceStage fun _ =>
+    if embedded then (fun p => #[p]) <$> decodeEmbedded Limits.default g bytes opt
+    else decodeFile Limits.default bytes opt
+  let stop ← IO.monoNanosNow
+  writePages output pages
+  IO.println (stop - start)
+  (← IO.getStdout).flush
+
 private def run (input output : String) (globals : Option String) (embedded stages : Bool)
-    (opt : DecodeOptions) : ExceptT Error IO Unit := do
+    (count : Nat) (opt : DecodeOptions) : ExceptT Error IO Unit := do
   let bytes ← IO.FS.readBinFile input
   let g ← globals.mapM fun path => IO.FS.readBinFile path
+  if count > 0 then
+    let stdin ← IO.getStdin
+    for _ in [:count] do
+      unless (← stdin.getLine) == "\n" do
+        throwThe IO.Error (IO.userError "expected a benchmark request")
+      sample bytes g embedded opt output
+    return
   if stages then
     return ← staged { main := bytes, globals := g.getD ByteArray.empty } embedded opt output
   let pages ← liftExcept (if embedded then
@@ -70,14 +95,19 @@ private def run (input output : String) (globals : Option String) (embedded stag
   writePages output pages
 
 private def usage : IO UInt32 := do
-  IO.eprintln "usage: bench [--stages] [--embedded] [--dead-refs] INPUT OUTPUT [GLOBALS]"
+  IO.eprintln "usage: bench [--stages | --in-process N] [--embedded] [--dead-refs] INPUT OUTPUT [GLOBALS]"
   return 2
 
 /-- Exit with 0 on success, 1 for a decoder error or 2 for usage and I/O errors. -/
 def main (args : List String) : IO UInt32 := do
+  let (count, args) := match args with
+    | "--in-process" :: n :: rest => (n.toNat?.filter (· > 0), rest)
+    | _ => (some 0, args)
+  let some count := count | return ← usage
   let flags := args.takeWhile (·.startsWith "--")
   unless flags.all (fun f => ["--stages", "--embedded", "--dead-refs"].contains f) do
     return ← usage
+  if count > 0 && flags.contains "--stages" then return ← usage
   let embedded := flags.contains "--embedded"
   let paths := args.drop flags.length
   let input :: output :: rest := paths | return ← usage
@@ -85,7 +115,7 @@ def main (args : List String) : IO UInt32 := do
     return ← usage
   let opt : DecodeOptions := { graph := { deadRefs := flags.contains "--dead-refs" } }
   try
-    match ← (run input output rest.head? embedded (flags.contains "--stages") opt).run with
+    match ← (run input output rest.head? embedded (flags.contains "--stages") count opt).run with
     | .ok () => return 0
     | .error e =>
       IO.eprintln s!"bench: {repr e}"
