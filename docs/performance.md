@@ -234,3 +234,53 @@ accounted for about 59% of instructions on `042_1.jb2`. Byte composition
 alone took 47% on `obj9.jb2e`. On `042_3.jb2`, composition took 28%
 and MMR change scanning took 22%. The smaller halftone pages spent over
 a third of their instructions in the composition row loop.
+
+### After waves 119 and 120
+
+The same command and timing boundaries as the initial Lean run apply.
+The compiled decoder now uses checked word cursors for composition,
+a common-case MQ step, byte-based MMR transitions, row-local MQ registers
+for unmasked generic regions, specialized pattern placement and bounded
+Huffman lookahead. All comparisons check the visible bits of every page.
+
+2026-12-22T17:11:35.090091+00:00 · Linux-7.0.14-sailor.8-arm64-16k-aarch64-with-glibc2.41 · jbig2dec 0.20 · leanprover/lean4:v4.36.0
+
+Single-thread process medians over 7 runs. Stage times from the separate Lean warm-up. All times in ms.
+
+| input | jbig2dec | Lean | ratio | ≤2× | parse | validate | decode | output |
+|---|---:|---:|---:|---|---:|---:|---:|---:|
+| annex-h.jbig2 | 0.609 | 1.684 | 2.77× | no | 0.011 | 0.017 | 0.284 | 0.025 |
+| 042_1.jb2 | 14.372 | 19.285 | 1.34× | yes | 0.006 | 0.008 | 17.304 | 0.109 |
+| 042_10.jb2 | 7.075 | 14.489 | 2.05× | no | 0.008 | 0.011 | 13.104 | 0.126 |
+| 042_11.jb2 | 4.583 | 12.366 | 2.70× | no | 0.007 | 0.010 | 10.442 | 0.078 |
+| 042_22.jb2 | 46.600 | 32.741 | 0.70× | yes | 0.007 | 0.010 | 30.557 | 0.086 |
+| 042_3.jb2 | 4.440 | 9.561 | 2.15× | no | 0.007 | 0.009 | 8.132 | 0.097 |
+| 042_9.jb2 | 14.872 | 20.674 | 1.39× | yes | 0.013 | 0.016 | 18.176 | 0.085 |
+| amb_1.jb2 | 3.310 | 6.104 | 1.84× | yes | 0.007 | 0.011 | 3.882 | 0.055 |
+| amb_2.jb2 | 2.444 | 5.817 | 2.38× | no | 0.007 | 0.011 | 4.257 | 0.039 |
+| 200-4-0-stripe.jb2 (--dead-refs) | 15.542 | 21.074 | 1.36× | yes | 0.013 | 0.017 | 19.074 | 0.143 |
+| 200-lossless.jb2 | 20.985 | 29.437 | 1.40× | yes | 0.010 | 0.010 | 26.959 | 0.114 |
+| 600-6-45.jb2 | 147.498 | 298.069 | 2.02× | no | 0.008 | 0.010 | 294.020 | 0.449 |
+| 600-lossless.jb2 | 173.267 | 232.364 | 1.34× | yes | 0.008 | 0.009 | 226.494 | 0.880 |
+| obj209.jb2e | 24.968 | 31.159 | 1.25× | yes | 0.007 | 0.009 | 30.435 | 0.126 |
+| obj9.jb2e | 6.306 | 13.585 | 2.15× | no | 0.007 | 0.009 | 12.543 | 0.176 |
+| obj7.jb2e | 27.367 | 35.700 | 1.30× | yes | 0.006 | 0.007 | 33.357 | 0.156 |
+| obj17.jb2e | 10.060 | 19.023 | 1.89× | yes | 0.007 | 0.009 | 16.880 | 0.106 |
+
+17/17 validated, 10 within 2×.
+
+Together these medians total 803.13 ms for Lean and 524.30 ms for jbig2dec.
+Seven individual misses remain. On the small Annex H input, the measured
+Lean stages together account for 0.34 ms of a 1.68 ms process. The decoder
+comparison described under Derived targets requires timing both decoders
+in process if excluding startup.
+
+Callgrind counts for the next round show where work remains.
+
+* On `042_11` the new collective symbol and Huffman code reduced the
+  instruction count from 611 million to 257 million. MMR row decoding
+  and painting together now account for 21% of the total.
+* On `obj9` byte pushes and repeated fills account for 22% and the
+  composition loops for about 20%.
+* On `600-6-45` the masked generic row loop takes 30%. Pattern placement
+  and construction of the skip mask are also significant.
