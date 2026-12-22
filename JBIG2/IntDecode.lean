@@ -384,22 +384,25 @@ private def lcgBytes : Nat → Nat → List UInt8
     let x := (x * 1103515245 + 12345) % 0x80000000
     UInt8.ofNat (x / 0x10000) :: lcgBytes n x
 
-/-- Byte streams: random, `0xFF`-heavy (markers), short (the decoder runs past the end). -/
-private def streams : List (List UInt8) :=
-  ((List.range 24).map fun s => lcgBytes 64 (s + 1)) ++
-  ((List.range 8).map fun s => (lcgBytes 64 (s + 100)).map fun b => if b < 0x60 then 0xFF else b) ++
+/-- Random and `0xFF`-heavy streams of length `n`, plus short and empty streams.
+Pass the length from the guards so importing the decoder does not generate test data. -/
+private def streams (n : Nat) : List (List UInt8) :=
+  ((List.range 24).map fun s => lcgBytes n (s + 1)) ++
+  ((List.range 8).map fun s => (lcgBytes n (s + 100)).map fun b => if b < 0x60 then 0xFF else b) ++
   ((List.range 4).map fun s => lcgBytes 3 (s + 200)) ++ [[]]
 
 /- `IAx`: fast = spec on every stream (OOB included wherever the spec produces it). -/
-#guard streams.all fun data =>
+#guard (streams 64).all fun data =>
   decodeIntsFresh (bytesOf data) 40 == JBIG2.Spec.IntCode.decodeIntsFresh data 40
 /- The random streams do produce OOB and the 32-bit range. -/
-#guard streams.any fun data => (JBIG2.Spec.IntCode.decodeIntsFresh data 40).contains none
-#guard streams.any fun data => (decodeIntsFresh (bytesOf data) 40).any fun
+#guard (streams 64).any fun data => (JBIG2.Spec.IntCode.decodeIntsFresh data 40).contains none
+#guard (streams 64).any fun data => (decodeIntsFresh (bytesOf data) 40).any fun
   | some v => v.natAbs ≥ 4436 | none => false
 /- `IAID` at code lengths 0 … 8: fast = spec. -/
-#guard (List.range 9).all fun len => streams.all fun data =>
-  decodeIdsFresh (bytesOf data) len 30 == JBIG2.Spec.IntCode.decodeIdsFresh data len 30
+#guard
+  let data := streams 64
+  (List.range 9).all fun len => data.all fun bytes =>
+    decodeIdsFresh (bytesOf bytes) len 30 == JBIG2.Spec.IntCode.decodeIdsFresh bytes len 30
 
 /-- Spec side of an interleaved run: tag `0`/`1` = an `IAx` procedure with its own list
 (`IADT`/`IAFS` in the fast layout), tag `2` = `IAID` of length `len` with its own list. IDs
@@ -443,8 +446,10 @@ private def interleaveAgree (len : Nat) (data : List UInt8) (pat : List Nat) : B
       (JBIG2.Spec.MQ.freshContexts 512) (JBIG2.Spec.MQ.freshContexts (2 ^ len))
 
 /- Interleaving two `IAx` procedures and `IAID` on one stream: offsets = separate lists. -/
-#guard (List.range 9).all fun len => (List.range 12).all fun i =>
-  interleaveAgree len (streams.getD i []) (pattern i 40)
+#guard
+  let data := streams 64
+  (List.range 9).all fun len => (List.range 12).all fun i =>
+    interleaveAgree len (data.getD i []) (pattern i 40)
 
 /- jbig2dec-algorithm vectors (`JBIG2Encode/IntCode.lean`, decoded independently there; the
 bytes are literals here, so no encoder import is needed). -/
