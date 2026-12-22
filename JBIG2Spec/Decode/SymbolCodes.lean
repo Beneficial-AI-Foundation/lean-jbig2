@@ -117,7 +117,7 @@ private theorem finish_eq {ft : FastTable} {b : BitReader} {l : Line} {n : Nat}
 theorem decodeReader_eq (ft : FastTable) (hw : WellCoded ft.codes) (b : BitReader) :
     ft.decode b = decodeReader ft.codes b := by
   unfold JBIG2.Huffman.FastTable.decode
-  simp only
+  simp only [JBIG2.Huffman.peek_eq]
   split
   · rename_i l n he
     exact finish_eq hw (entry_hit _ he)

@@ -198,6 +198,18 @@ def limitsLines (n : Nat) : Limits := { Limits.default with maxHuffmanLines := n
 def run : IO Nat := do
   let cases := ((← IO.getEnv "JBIG2_HUFFMAN_CASES").bind String.toNat?).getD 40
   let mut fails := 0
+  -- The sentinel after stop must never contribute to the lookahead.
+  let src : BitReader := ⟨ByteArray.mk #[0xF1, 0x2B, 0x87, 0xFF], 0, 3, .huffman,
+    by decide, by decide⟩
+  for pos in [:25] do
+    if let .ok b := src.skipBits pos then
+      for width in [:20] do
+        fails := fails + (← expect s!"lookahead at {pos}, width {width}"
+          (JBIG2.Huffman.peek b width == b.peekBitsPad width))
+    else fails := fails + (← expect s!"lookahead cursor at {pos}" false)
+  for lens in [[0, 2, 1, 2, 0], [1, 1, 1], [31, 31, 30], [32, 0, 32]] do
+    let t : Table := lens.map fun p => ⟨p, 0, 0, .normal⟩
+    fails := fails + (← expect s!"index assignment {lens}" (assignIndexCodes t == assignCodes t))
   -- Standard tables.
   fails := fails + (← expect "15 standard tables" (standardFastTables.size == 15))
   for n in [1:16] do
@@ -207,7 +219,8 @@ def run : IO Nat := do
       fails := fails + (← checkTable s!"B.{n}" ft cases (1000 * n + 7))
     | none => fails := fails + (← expect s!"B.{n} missing" false)
   -- jbig2dec's self-test stream.
-  fails := fails + (← expect "self-test E9 CB F4 00" (selfTest == some [some 8, some 5, none, some 8]))
+  fails := fails + (← expect "self-test E9 CB F4 00"
+    (selfTest (ByteArray.mk #[0xE9, 0xCB, 0xF4, 0x00]) == some [some 8, some 5, none, some 8]))
   -- An incomplete code: "11" is no code; both fail.
   let inc := FastTable.ofCoded ((assignCodes [⟨1, 0, 0, .normal⟩, ⟨2, 0, 1, .normal⟩]).getD [])
   fails := fails + (← expect "incomplete code fails" (agreeSteps inc (ByteArray.mk #[0xC0])))
