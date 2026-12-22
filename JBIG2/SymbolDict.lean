@@ -402,9 +402,133 @@ def columnRows (b : Bitmap) (x : Nat) : (y n : Nat) → Bitmap → Bitmap
   | _, 0, out => out
   | y, n + 1, out => columnRows b x (y + 1) n (columnBytes b x y 0 out.stride out)
 
+-- When every two-byte source window fits, the stride, offset, and shift are
+-- constant for the whole symbol. The final cut of a class can include padding
+-- or extend beyond the collective bitmap, so retain columnRows for that case.
+private abbrev CutBuffer (size : Nat) := { a : ByteArray // a.size = size }
+
+@[inline] private def cutBitmap (out : Bitmap)
+    (d : CutBuffer (out.stride * out.height)) : Bitmap :=
+  ⟨out.width, out.height, d.val, d.property⟩
+
+@[inline] private def extractByte (a z : UInt8) (sh : UInt16) : UInt8 :=
+  ((((a.toUInt16 <<< 8) ||| z.toUInt16) <<< sh) >>> 8).toUInt8
+
+private def copyBytes (src : @& ByteArray) (sh : UInt16) {size : Nat}
+    (d : CutBuffer size) (i j n : Nat) (hs : i + n < src.size) (hd : j + n ≤ size) :
+    CutBuffer size :=
+  match n with
+  | 0 => d
+  | n + 1 =>
+    let v := extractByte (src[i]'(by omega)) (src[i+1]'(by omega)) sh
+    let a := d.val.set j v (by rw [d.property]; omega)
+    let d' : CutBuffer size := ⟨a, by unfold a; rw [Bitmap.byteArray_size_set, d.property]⟩
+    copyBytes src sh d' (i + 1) (j + 1) n (by omega) (by omega)
+
+private def copyRows (src : @& ByteArray) (ss ds q : Nat) (sh : UInt16) (hq : q + ds < ss)
+    {size : Nat} (d : CutBuffer size) (y n : Nat)
+    (hs : (y + n) * ss ≤ src.size) (hd : (y + n) * ds ≤ size) : CutBuffer size :=
+  match n with
+  | 0 => d
+  | n + 1 =>
+    have hrow : y * ss + ss ≤ src.size := by
+      rw [← Nat.succ_mul]
+      exact Nat.le_trans (Nat.mul_le_mul_right ss (by omega)) hs
+    have hdst : y * ds + ds ≤ size := by
+      rw [← Nat.succ_mul]
+      exact Nat.le_trans (Nat.mul_le_mul_right ds (by omega)) hd
+    let d' := copyBytes src sh d (y * ss + q) (y * ds) ds (by omega) hdst
+    copyRows src ss ds q sh hq d' (y + 1) n
+      (by rwa [show y + 1 + n = y + (n + 1) by omega])
+      (by rwa [show y + 1 + n = y + (n + 1) by omega])
+
+private theorem completeByte (b : Bitmap) (y c : Nat) (hy : y < b.height)
+    (hc : c < b.width / 8) (h : y * b.stride + c < b.data.size) :
+    b.byteAt y c = b.data[y * b.stride + c] := by
+  have hc' : c < b.stride := by unfold Bitmap.stride Bitmap.strideOf; omega
+  rw [Bitmap.byteAt, ite_eq_left (by omega), Bitmap.rowByte, dite_eq_left ⟨hy, hc'⟩]
+
+private theorem copyBytes_eq (b : Bitmap) (x y : Nat) (hy : y < b.height)
+    (n c : Nat) (out : Bitmap) (ho : y < out.height) (hc : c + n ≤ out.stride)
+    (fit : x / 8 + out.stride < b.width / 8)
+    (hs : y * b.stride + (x / 8 + c) + n < b.data.size)
+    (hd : y * out.stride + c + n ≤ out.stride * out.height) :
+    cutBitmap out (copyBytes b.data (x % 8).toUInt16 ⟨out.data, out.size_eq⟩
+      (y * b.stride + (x / 8 + c)) (y * out.stride + c) n hs hd) =
+        columnBytes b x y c n out := by
+  induction n generalizing c out with
+  | zero => rfl
+  | succ n ih =>
+    let v := bitsAt b y (x + 8 * c)
+    have hdst : y * out.stride + c < out.data.size := by
+      rw [out.size_eq]; exact Bitmap.index_lt ho (by omega : c < out.stride)
+    let a := out.data.set (y * out.stride + c) v hdst
+    let out' : Bitmap := ⟨out.width, out.height, a,
+      by unfold a; rw [Bitmap.byteArray_size_set]; exact out.size_eq⟩
+    have step := ih (c + 1) out' ho (by change c + 1 + n ≤ out.stride; omega)
+      fit (by omega) (by change y * out.stride + (c + 1) + n ≤ out.stride * out.height; omega)
+    have hbits : v = extractByte (b.data[y * b.stride + (x / 8 + c)]'(by omega))
+        (b.data[y * b.stride + (x / 8 + c + 1)]'(by omega)) (x % 8).toUInt16 := by
+      unfold v bitsAt
+      dsimp only
+      rw [show (x + 8 * c) / 8 = x / 8 + c by omega, show (x + 8 * c) % 8 = x % 8 by omega,
+        completeByte b y (x / 8 + c) hy (by omega) (by omega),
+        completeByte b y (x / 8 + c + 1) hy (by omega) (by omega)]
+      rfl
+    rw [copyBytes, columnBytes, Bitmap.setByte, dite_eq_left ⟨ho, (by omega : c < out.stride)⟩]
+    unfold v at hbits
+    simp only [out', a, v, hbits, Nat.add_assoc] at step ⊢
+    exact step
+
+private theorem copyRows_eq (b : Bitmap) (x y n : Nat) (out : Bitmap)
+    (fit : x / 8 + out.stride < b.width / 8) (hy : y + n ≤ b.height)
+    (ho : y + n ≤ out.height)
+    (hs : (y + n) * b.stride ≤ b.data.size)
+    (hd : (y + n) * out.stride ≤ out.stride * out.height) :
+    cutBitmap out (copyRows b.data b.stride out.stride (x / 8) (x % 8).toUInt16
+      (by have : b.width / 8 ≤ b.stride := by unfold Bitmap.stride Bitmap.strideOf; omega
+          omega)
+      ⟨out.data, out.size_eq⟩ y n hs hd) = columnRows b x y n out := by
+  induction n generalizing y out with
+  | zero => rfl
+  | succ n ih =>
+    have hsrc : y * b.stride + (x / 8 + 0) + out.stride < b.data.size := by
+      have : b.width / 8 ≤ b.stride := by unfold Bitmap.stride Bitmap.strideOf; omega
+      rw [b.size_eq, Nat.add_zero, Nat.add_assoc]
+      exact Bitmap.index_lt (by omega) (by omega : x / 8 + out.stride < b.stride)
+    have hdst : y * out.stride + 0 + out.stride ≤ out.stride * out.height := by
+      rw [Nat.add_zero, ← Nat.succ_mul, Nat.mul_comm out.stride]
+      exact Nat.mul_le_mul_right _ (by omega)
+    rw [copyRows, columnRows, ← copyBytes_eq b x y (by omega) out.stride 0 out (by omega)
+      (by omega) fit hsrc hdst]
+    simp only [Nat.add_zero]
+    generalize copyBytes _ _ _ _ _ _ _ _ = row
+    exact ih (y + 1) (cutBitmap out row) fit (by omega)
+      (by change y + 1 + n ≤ out.height; omega)
+      (by rwa [show y + 1 + n = y + (n + 1) by omega])
+      (by rw [show y + 1 + n = y + (n + 1) by omega]; exact hd)
+
 /-- Columns `x … x + w − 1` of `b` (as `Spec.SymbolDict.columns`), a new `w × height` bitmap. -/
 def columns (b : Bitmap) (x w : Nat) : Bitmap :=
-  columnRows b x 0 b.height (Bitmap.alloc w b.height false)
+  let dst := Bitmap.alloc w b.height false
+  if h : x / 8 + dst.stride < b.width / 8 then
+    have hq : x / 8 + dst.stride < b.stride :=
+      Nat.lt_of_lt_of_le h (by unfold Bitmap.stride Bitmap.strideOf; omega)
+    cutBitmap dst (copyRows b.data b.stride dst.stride (x / 8) (x % 8).toUInt16 hq
+      ⟨dst.data, dst.size_eq⟩ 0 b.height
+      (by rw [b.size_eq, Nat.zero_add, Nat.mul_comm]; exact Nat.le_refl _)
+      (by rw [Nat.zero_add, Nat.mul_comm]; exact Nat.le_refl _))
+  else columnRows b x 0 b.height dst
+
+/-- Direct byte copies and the padded column algorithm agree, including all padding bits. -/
+theorem columns_eq (b : Bitmap) (x w : Nat) :
+    columns b x w = columnRows b x 0 b.height (Bitmap.alloc w b.height false) := by
+  unfold columns
+  dsimp only
+  split
+  · rename_i fit
+    exact copyRows_eq b x 0 b.height _ fit (by omega) (by simp) _ _
+  · rfl
 
 /-- 6.5.5 step 4 d (as `Spec.SymbolDict.splitColumns`): the collective bitmap cut left to
 right by the widths `ws[i …]` (from pixel `x`), pushed onto `syms`. -/

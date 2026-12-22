@@ -77,19 +77,20 @@ private theorem search_hit {cs : CodedTable} {bits : List Bool} {l : Line} {n : 
     · exact (prefix_mem_eq hw.1 hit hx hp).symm
 
 private theorem search_miss {ft : FastTable} (hw : WellCoded ft.codes) {b : BitReader}
-    (hm : JBIG2.Huffman.slowFind ft.nums (b.peekBitsPad maxPrefLen) = none) :
+    (hm : JBIG2.Huffman.slowFind ft.nums (b.peekBitsPad ft.window) = none) :
     search ft.codes b.remBits = none := by
   unfold search
   apply List.find?_eq_none.mpr
   intro x hx he
   have hl := (hw.2 x hx).2
   unfold JBIG2.Huffman.slowFind at hm
-  apply List.find?_eq_none.mp hm (JBIG2.Huffman.numOf x)
+  apply List.find?_eq_none.mp hm (JBIG2.Huffman.numOfAt ft.window x)
     (by rw [ft.nums_eq]; exact List.mem_map_of_mem hx)
-  simp only [JBIG2.Huffman.numOf, Bool.and_eq_true, beq_iff_eq]
+  simp only [JBIG2.Huffman.numOfAt, JBIG2.Huffman.scale_eq, Bool.and_eq_true, beq_iff_eq]
   refine ⟨decide_eq_true hl, ?_⟩
+  replace hl := ft.fits_window hx hl
   rw [BitReader.peekBitsPad_eq]
-  have div := bitsToNat_take_div (window b.remBits maxPrefLen) x.2.length
+  have div := bitsToNat_take_div (window b.remBits ft.window) x.2.length
     (by rw [window, length_window]; exact hl)
   unfold window at div
   rw [length_window, take_window _ hl] at div
@@ -202,6 +203,7 @@ private theorem indexTable_eq (lens : List Nat) (which off : Nat) :
     Except.map FastTable.codes (JBIG2.TextSegment.indexTable lens which off) =
       indexTable lens which off := by
   unfold JBIG2.TextSegment.indexTable indexTable
+  rw [JBIG2.Huffman.assignIndexCodes_eq]
   cases Huffman.assignCodes _ <;> rfl
 
 private theorem runLengths_eq :

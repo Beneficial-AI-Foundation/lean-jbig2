@@ -335,8 +335,9 @@ theorem columns_work (b : Bitmap) (x w : Nat) :
     (columns b x w).width = w ∧ (columns b x w).height = b.height := by
   let dst := Bitmap.alloc w b.height false
   obtain ⟨eq,hw,hh⟩ := cutRows_eq b x 0 b.height dst
+  rw [columns_eq]
   refine ⟨?_,hw,hh⟩
-  unfold meterColumns columns
+  unfold meterColumns
   dsimp only
   rw [eq, Bitmap.size_eq, Nat.mul_add, Nat.mul_one, Nat.mul_comm b.height dst.stride]
   simp only [dst, Bitmap.width_alloc, Bitmap.height_alloc, Bitmap.stride, packed, Prod.mk.injEq]
