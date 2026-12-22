@@ -5,3 +5,5 @@
 corpus/files
 .claude/worktrees/
 __pycache__/
+# Local ITU reference, see docs/standard.md §1.1
+/docs/ITU-T_T_88__08_2018.pdf

@@ -35,7 +35,7 @@ Classes (one per stream):
              recorded one;
   lenient    the strict options refuse the stream, the lenient ones decode it to jbig2dec's
              page (dimensions = the dictionary), and the stream is on LENIENT_PDF (dead
-             references, ...: task 7.4 decides the defaults);
+             references, ...: see docs/deviations-from-spec.md §2);
   unexplained anything else (including poppler differing on a feature not on POPPLER_WEAK,
              or a lenient-only stream not on LENIENT_PDF).
 
@@ -98,7 +98,7 @@ EQUIV_042 = "artifex-tests/jbig2/042_1.jb2"
 KNOWN_PDF = {
     "pdf.js/test/pdfs/jbig2_file_header/":
         ("the embedded stream starts with a JBIG2 file header (ISO 32000 7.4.7 forbids it); "
-         "decodeEmbedded and jbig2dec 0.20 -e refuse it; 7.4 decides", ("refuse",)),
+         "decodeEmbedded and jbig2dec 0.20 -e refuse it; reject in both modes", ("refuse",)),
     "pdfium/testing/resources/pixel/bug_867501/":
         ("wrong /Length: the stream is cut before its region data (Gotchas 0.8); jbig2dec: "
          "'page has no image'", ("refuse",)),
@@ -114,12 +114,12 @@ KNOWN_PDF = {
          "symbol data needs a value) and by jbig2dec 0.20 (FATAL 'OOB in single "
          "refinement/aggregate coded symbol data'; its published checksum is the white page "
          "known_WHITE_PAGE_DECODED); poppler: the white page with symbol-dictionary errors; as "
-         "the file-format 042_13.jb2 (Tests/AnnexH.lean refDeviations); 7.4 triages",
+         "the file-format 042_13.jb2 (Tests/AnnexH.lean refDeviations); reject draft coding",
          ("refuse",)),
     "artifex-tests/pdf/Jbig2_042_14/":
         ("refused by us (huffman: the Huffman variant of 042_13) and by jbig2dec 0.20 (FATAL "
          "'invalid number of symbols in aggregate glyph', white page); poppler: the white "
-         "page; as the file-format 042_14.jb2 (Tests/AnnexH.lean refDeviations); 7.4 triages",
+         "page; as the file-format 042_14.jb2 (Tests/AnnexH.lean refDeviations); reject draft coding",
          ("refuse",)),
 }
 

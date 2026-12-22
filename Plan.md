@@ -313,7 +313,7 @@ Each phase ends at a milestone with a checkable exit criterion; each phase is on
 | **5 — Symbols and text** | Symbol dictionaries and text regions, arithmetic and Huffman, with refinement and aggregation; the reference encoder for both | **M5**: C9 proved for the arithmetic path without refinement, the rest tested against the spec; every corpus stream without halftones is bit-identical to jbig2dec |
 | **6 — Halftones** | Pattern dictionaries, grey-scale decoding, halftone regions | **M6**: C10 proved; every conformance stream and the Annex H.1 example decode bit-identically to jbig2dec and to the published reference bitmaps and checksums |
 | **7 — Embedded streams and the public API** | The embedded organisation with global segments, multi-page and random-access files, the consumer API, PDF conventions; the PDF-extracted corpus; recorded deviations | **M7**: every stream of the PDF-extracted corpus decodes through `decodeEmbedded` bit-identically to jbig2dec and to a decoder of independent lineage, or its deviation is recorded and agreed |
-| **8 — Equivalence end to end** | C9 completed for refinement, aggregation and Huffman; C11 composed from the stage theorems; C12 with the reference encoder; the S3 resource theorem | **M8**: C9 (all paths), C11, C12, S2 and S3 proved; `#print axioms` clean |
+| **8 — Equivalence end to end** | C9 completed for refinement, aggregation and Huffman; C11 composed from the stage theorems; C12 with the reference encoder; the S3 resource theorem | **M8**: C9 (all paths), C11, C12, S2 and S3 proved, axioms clean, T.88 (08/2018) audit complete |
 | **9 — safe-pdf integration** | Lake dependency of safe-pdf (pinned commit; a safe-pdf Decisions entry), `Quarantine.JBIG2` adapter (`/JBIG2Globals`, dimensions, sample convention, `/Decode`, `/ImageMask`), worker path, source PDFs with JBIG2 images | **M9**: safe-pdf renders every JBIG2 image of its corpus, matches MuPDF/pdf.js within the image tolerance, no placeholder boxes for JBIG2 |
 | **10 — Speed** | The techniques of §6, profiled; parallel page decoding | **M10**: the §6 target met on the benchmark set, with numbers in the ledger |
 | **11 — Hardening** | Fuzzing (mutation of conformance and corpus streams and of reference-encoder output, public fuzzing corpora as seeds, a crafted stream for every CVE class of §8), lenient mode with its conservativity theorem (lenient = strict on valid streams), independent kernel re-check (lean4lean, as safe-pdf) | **M11**: no crash or limit escape in N CPU-hours of fuzzing; every CVE-class stream rejected or bounded |
@@ -393,7 +393,8 @@ speed and hardening. jpeg2000-lean began with the opposite order and the human r
 * safe-pdf's `Limits` map onto this library's `Limits` (image area, total decoded bytes).
 * The decode runs inside safe-pdf's confined worker like every other render.
 * Record the decoder as a Lake dependency in safe-pdf's Decisions ledger, pinned by full Git
-  revision. Both packages use `leanprover/lean4:v4.36.0`; the decoder has no transitive Lake
+  revision. Follow jpeg2000-lean for checkout and CI access (HTTPS Git, `libraryOnly` set
+  to `true`) and for the release archive at the pinned revision. Both packages use `leanprover/lean4:v4.36.0`; the decoder has no transitive Lake
   dependencies. From the first commit the decoder's module roots are its own (`JBIG2`,
   `JBIG2Spec`, `JBIG2Encode`), so they cannot collide with safe-pdf's or jpeg2000-lean's
   (whose roots are `JPEG2000`, `Spec`, `Encode`), and its test, benchmark and fuzz targets
@@ -442,16 +443,19 @@ proposed here, to confirm with this plan):**
 - **The 2018 edition, bi-level only**: the extended template of Amendment 2 is in scope;
   the colour extension of Amendment 3 is out of scope and rejected as `unsupported`.
 
+**Decided 2026-12-16**
+- The repository uses the [MIT License](LICENSE). External corpus files retain their own terms.
+- safe-pdf fetches this library the same way it fetches jpeg2000-lean (§9).
+
+- Apply both absolute and input-relative work limits per segment (see `docs/api.md`).
+- Reject the pre-standard `042_13` and `042_14` encodings in both modes. Compatibility
+  remains unplanned unless a human explicitly requests it.
+- Keep the verified T.88 (08/2018) PDF in `docs/` under its own terms. Complete the
+  [specification audit](docs/spec-audit.md) before M8.
+
 **Open — revisit at the marked milestone:**
-- *The text of T.88* (M0): the 2000 edition and its amendments are free downloads from the
-  ITU; for the 2018 edition only the conformance ZIP was confirmed as free. If the 2018 text
-  cannot be fetched, the transcription follows the 2000 edition plus Amendment 2, which
-  cover every procedure in scope, and says so.
 - *The sample convention in PDF* (M7): confirmed against two readers, since the PDF standard
   is silent.
-- *Licence of the conformance files and of this repository* (M0): fetch-only unless the
-  files' licence allows committing; the repository licence is the human's choice
-  (jpeg2000-lean and safe-pdf are MIT).
 - *The second oracle* (M0): which decoder of independent lineage is practical in CI
   (poppler's `pdfimages` reads only PDFs; hayro-jbig2 needs a Rust toolchain).
 - *A shared MQ package* (M2): once both decoders exist, whether the MQ coder should move to
@@ -461,8 +465,6 @@ proposed here, to confirm with this plan):**
   M8.
 - *What real PDFs violate* (M7): the PDF corpus decides which deviations the strict decoder
   tolerates, each recorded in `docs/deviations-from-spec.md`.
-- *Access to the private repositories from the consumer's CI* (M9): safe-pdf's hosted CI
-  could not fetch the private jpeg2000-lean; the same question will arise here.
 
 ---
 

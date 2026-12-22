@@ -41,6 +41,7 @@ end AxiomsSelfCheck
 /-! ## Project theorems (one line per top-level theorem, grouped by task) -/
 
 -- Phase 0, task 0.2: limits (JBIG2/Limits.lean)
+#print axioms JBIG2.Limits.work_fits
 #print axioms JBIG2.Limits.check_ok_iff
 #print axioms JBIG2.Limits.check_error
 #print axioms JBIG2.Limits.check_eq_error_iff

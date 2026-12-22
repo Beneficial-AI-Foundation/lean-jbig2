@@ -1180,7 +1180,7 @@ def annexHCheck : IO Nat := do
 
 /-- Streams that dominate the full walk's time (task 6.8, measured compiled): jbig2dec 0.20
 takes ~80 s on `lenient_failing_region` (warns "too many NINSTANCES") and ~22 s on
-`malformed_symbol_dictionary_garbage_data`, on which our decoder takes ~80 s before refusing
+`malformed_symbol_dictionary_garbage_data`, on which our decoder formerly took ~80 s before refusing
 it. Walked only with `JBIG2_CORPUS=1`. -/
 def slowStreams : List String :=
   ["lenient_failing_region.jbig2", "malformed_symbol_dictionary_garbage_data.jbig2"]

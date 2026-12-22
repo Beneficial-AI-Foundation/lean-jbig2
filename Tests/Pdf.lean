@@ -71,10 +71,10 @@ def knownPdf : List (String × String × Expect) :=
       "/Width /Height 400×400, page information 3562×851 (Gotchas 0.8)", .dims 3562 851),
     ("artifex-tests/pdf/Jbig2_042_13/",
       "refused by us and by jbig2dec 0.20 (FATAL, published checksum = white page), poppler: \
-      white page; as 042_13.jb2 (Tests.AnnexH refDeviations); 7.4 triages", .refuse),
+      white page; as 042_13.jb2 (Tests.AnnexH refDeviations); reject draft coding", .refuse),
     ("artifex-tests/pdf/Jbig2_042_14/",
       "refused by us and by jbig2dec 0.20 (FATAL, white page), poppler: white page; as \
-      042_14.jb2 (Tests.AnnexH refDeviations); 7.4 triages", .refuse) ]
+      042_14.jb2 (Tests.AnnexH refDeviations); reject draft coding", .refuse) ]
 
 /-- Streams that only `DecodeOptions.lenient` decodes (path substring, reason). -/
 def lenientPdf : List (String × String) :=

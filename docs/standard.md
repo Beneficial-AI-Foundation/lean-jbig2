@@ -3,45 +3,35 @@
 This page records which text of ITU-T T.88 the specification (`JBIG2Spec/`) follows, where
 each clause and annex lands in the code, what the 2018 edition added and how the project
 treats it, what Annex H contains, and what the PDF standard says about embedded JBIG2
-streams. The text of the standard is never committed to this repository; this page
-paraphrases it and cites clause numbers, field names and flag names only.
+streams. The 2018 reference PDF belongs in `docs/` under its own terms. The
+[specification audit](spec-audit.md) tracks acquisition and review.
 
 ## 1. Edition followed and provenance
 
-**Status (2026-12-16): no text of T.88 has been read yet in this project.** The ITU host
-could not be reached from the sandbox, so every clause number below comes from secondary
-sources: other decoders' code comments and our own byte-level walk of the Annex H.1
-stream. These are listed in §1.2. The sources are consistent with one another, but none of
-them is the standard.
+**Acquired 2026-12-16.** The cover identifies T.88 (08/2018). The history on
+page i lists edition 2.0, approved 2018-08-29, identifier `11.1002/1000/13688`.
+The PDF metadata title still says 02/2000. The clause map below was prepared from
+secondary sources and awaits the dedicated review against the downloaded text.
 
-**Edition targeted: T.88 (08/2018), identical to ISO/IEC 14492:2019.** Clause numbers in the
-ledger, in module docs and on this page are those of the 2018 edition, as cited by the
-SerenityOS decoder, which was written against the 2018 PDF (see below). If the 2018 text
-cannot be obtained, Plan §10 falls back to 02/2000 + Amendment 2. Before relying on that
-fallback, check whether its clause numbering differs from the 2018 numbering used here.
-Amendment 3 inserted clause 6.8 and possibly later subclauses of 7.4.
+### 1.1 Verified downloads
 
-### 1.1 What was tried (2026-12-16)
+| Reference | Bytes | SHA-256 |
+|---|---:|---|
+| [ITU package](https://www.itu.int/rec/T-REC-T.88-201808-I/en) | 7,952,601 | `e2a3c458c4d28d5a835c0815fd9b23e197dbc1b83fe81d8e8d8b2ac413d8f22f` |
+| `docs/ITU-T_T_88__08_2018.pdf` | 4,560,796 | `dff16153d2b959d78e0018bfc0a054bd4ba136b0a156021b03e4743bfa6af2d6` |
+| Annex K `JBIG2_ConformanceData-A20180829.zip` | 122,149 | `fe3de9056d94b20db3a6ab17032c621a7f05b6ecb1db84b4b58d0825fd6b7033` |
+| [Adobe PDF 1.7 / ISO 32000-1](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf) | 22,491,828 | `9de0ca9e8570d6209e8bd48a355be8eb6ec376acfc3fc3ae97cd8730351417ff` |
 
-| URL | Result |
-|---|---|
-| `https://www.itu.int/rec/T-REC-T.88` | HTTP 403 from the sandbox proxy: "Approval required for www.itu.int:443" |
-| `https://www.itu.int/rec/T-REC-T.88-201808-I/en` | same 403 |
-| `https://www.itu.int/rec/T-REC-T.88-200002-I/en` | same 403 |
-| `https://pdfa.org/resource/iso-32000-2/` | HTTP 403, "Approval required for pdfa.org:443" |
-| `https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf` | HTTP 403, "Approval required for opensource.adobe.com:443" |
-| `https://developer.adobe.com/…/PDF_ISO_32000-2.pdf` | HTTP 403, "Approval required for developer.adobe.com:443" |
+Run `python3 -I scripts/fetch-t88.py` to install or verify the local reference.
+The ITU package and PDF matched the independent hashes in the script. The notice
+on page ii requires prior written permission for reproduction. Keep the PDF local
+to the checkout. The bundled software has a separate ICT Link notice.
 
-No attempt was made to get around these blocks. The ITU's amendment PDFs and the 2018
-`!!PDF-E` link were not tried, because the whole host is blocked. No PDF of T.88 or of
-ISO 32000 is held, so no SHA-256 is recorded.
-
-**A lead for the human.** SerenityOS `JBIG2Loader.cpp` (commit below, lines 20–21) says that
-the 2018 specification PDF, `ITU-T_T_88__08_2018.pdf`, is inside the ZIP file on the
-`T-REC-T.88-201808-I` page. That is the free "software" ZIP (`T-REC-T.88-201808-I!!SOFT-ZST-E`,
-about 7.9 MB) noted by the wave-0 survey. If true, the 2018 text is a free download and the
-Plan §10 question resolves to "08/2018". This needs one fetch from an unblocked host. Keep
-the ZIP out of the repository, and record its SHA-256 and size here.
+The archive and Adobe download are cached in `.lake/references/`. The 26 Annex K
+files (10 streams and 16 bitmaps) passed ZIP integrity checks and are extracted
+in `.lake/references/annex-k/` with a SHA-256 inventory. Integration with the
+automated corpus remains pending. The PDF Association returned HTTP 403 for
+ISO 32000-2 and the candidate Adobe PDF 2.0 URL returned HTTP 404.
 
 ### 1.2 Secondary sources actually read (all via GitHub, 2026-12-16)
 
@@ -230,7 +220,7 @@ Both SerenityOS and hayro-jbig2 accept these streams under a "quirks" or lenient
 ## 6. PDF embedding (ISO 32000 §7.4.7, the `JBIG2Decode` filter)
 
 ISO 32000-1 §7.4.7 was read in full by the wave-0 survey [L]. ISO 32000-2 has **not** been
-read: every PDF host tried is blocked (§1.1). PDF 1.7 §3.3.6 is the same clause; [S] quotes
+read (§1.1). PDF 1.7 §3.3.6 is the same clause; [S] quotes
 it. Paraphrase:
 
 * PDF uses only the **embedded organisation** (Annex D.3). The JBIG2 file header, end-of-page
@@ -265,8 +255,7 @@ it. Paraphrase:
 
 ## 7. When the text becomes available
 
-1. Fetch the 2018 PDF (inside the software ZIP if [S] is right). Keep it in a scratch
-   directory, never in the repository, and record its SHA-256 and size in §1.
+1. Acquisition and checksum verification are complete (§1.1).
 2. Re-check every row tagged [S], [J], [H], [L] or [W] above. Settle the three open points
    of §3 and the segment header bit 7, and name the colour palette subclause and Annexes F,
    G, I and J.
