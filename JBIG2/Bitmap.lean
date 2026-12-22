@@ -12,7 +12,8 @@ whose stride is `((width - 1) >> 3) + 1`, and of a PBM P4 raster).
 
 * `Bitmap.new L w h fill` checks the size with `checkBitmapSize` (Plan.md §3 rule 3:
   sides against `maxPageSide`, area in `Nat` against `maxPageArea`) **before** allocating;
-  `Bitmap.alloc` is the unchecked allocation behind it.
+  `Bitmap.alloc` reserves the full packed size and `pushN` fills it from shared 4 KiB
+  blocks. Striped page growth uses the same fill with a nonempty prefix.
 * `get b x y` is total: every pixel outside the bitmap reads as 0 (`false`), as the
   template pixels of 6.2.5.3 and 6.3.5.3 require; `getI` takes `Int` coordinates.
   `set b x y v` is total too: a write outside the bitmap changes nothing. Indexing is by
@@ -162,36 +163,103 @@ theorem byteArray_getElem_push (a : ByteArray) (v : UInt8) (j : Nat)
   simp only [ByteArray.push, ByteArray.getElem_eq_getElem_data, Array.getElem_push]
   rfl
 
-/-- `n` copies of `v` pushed onto `acc` (tail recursive; the allocation loop of `alloc`). -/
-def pushN (acc : ByteArray) (v : UInt8) : Nat → ByteArray
+-- The scalar loop for very short buffers and arbitrary non-bitmap bytes.
+private def pushBytes (acc : ByteArray) (v : UInt8) : Nat → ByteArray
   | 0 => acc
-  | n + 1 => pushN (acc.push v) v n
+  | n + 1 => pushBytes (acc.push v) v n
+
+-- Build the two read-only fill blocks once, by doubling a single byte.
+private def makeBlock (v : UInt8) : Nat → ByteArray
+  | 0 => ByteArray.empty.push v
+  | k + 1 =>
+    let b := makeBlock v k
+    b.fastAppend b
+
+private def blockSize : Nat := 4096
+private def whiteBlock := makeBlock 0 12
+private def blackBlock := makeBlock 0xff 12
+
+private def appendBlocks (block : @& ByteArray) (acc : ByteArray) : Nat → ByteArray
+  | 0 => acc
+  | n + 1 => appendBlocks block (acc.fastAppend block) n
+
+-- `alloc` starts with capacity for the entire bitmap. Page growth also uses
+-- this function, so keep geometric growth when more capacity is needed.
+private def fillBytes (block : @& ByteArray) (acc : ByteArray) (n : Nat) : ByteArray :=
+  let dst := appendBlocks block acc (n / blockSize)
+  let tail := n % blockSize
+  if tail = 0 then dst else block.copySlice 0 dst dst.size tail false
+
+/-- Append `n` copies of `v`, preserving the original prefix. Bulk copies of
+white and black blocks cover bitmap allocation and striped page growth. -/
+def pushN (acc : ByteArray) (v : UInt8) (n : Nat) : ByteArray :=
+  if n < 4 then pushBytes acc v n
+  else if v = 0 then fillBytes whiteBlock acc n
+  else if v = 0xff then fillBytes blackBlock acc n
+  else pushBytes acc v n
+
+private theorem pushBytes_data (acc : ByteArray) (v : UInt8) (n : Nat) :
+    (pushBytes acc v n).data = acc.data ++ Array.replicate n v := by
+  induction n generalizing acc with
+  | zero => simp [pushBytes]
+  | succ n ih => simp [pushBytes, ih, Array.replicate_succ']
+
+private theorem makeBlock_data (v : UInt8) (k : Nat) :
+    (makeBlock v k).data = Array.replicate (2 ^ k) v := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp [makeBlock, ih, Nat.pow_succ, Nat.mul_two]
+
+private theorem appendBlocks_data (block acc : ByteArray) (v : UInt8)
+    (h : block.data = Array.replicate blockSize v) (n : Nat) :
+    (appendBlocks block acc n).data = acc.data ++ Array.replicate (blockSize * n) v := by
+  induction n generalizing acc with
+  | zero => simp [appendBlocks]
+  | succ n ih =>
+    rw [appendBlocks, ih, ByteArray.fastAppend_eq, ByteArray.data_append, h,
+      Array.append_assoc, Array.replicate_append_replicate, Nat.mul_succ, Nat.add_comm blockSize]
+
+private theorem fillBytes_data (block acc : ByteArray) (v : UInt8)
+    (h : block.data = Array.replicate blockSize v) (n : Nat) :
+    (fillBytes block acc n).data = acc.data ++ Array.replicate n v := by
+  have tail := Nat.mod_lt n (show 0 < blockSize by decide)
+  have total := Nat.div_add_mod n blockSize
+  unfold fillBytes
+  dsimp only
+  split
+  · rename_i hz
+    rw [appendBlocks_data _ _ _ h, show blockSize * (n / blockSize) = n by omega]
+  · have suffix (d : ByteArray) (i : Nat) : d.extract (d.size + i) d.data.size = ByteArray.empty := by
+      rw [ByteArray.extract_eq_empty_iff, ByteArray.size_data]; omega
+    rw [ByteArray.copySlice_eq_append, ByteArray.extract_zero_size, suffix]
+    simp only [ByteArray.data_append, ByteArray.data_extract, ByteArray.data_empty,
+      Array.append_empty, Nat.zero_add, h, Array.extract_replicate, Nat.sub_zero,
+      Nat.min_eq_left (Nat.le_of_lt tail), appendBlocks_data _ _ _ h, Array.append_assoc,
+      Array.replicate_append_replicate, total]
+
+private theorem pushN_data (acc : ByteArray) (v : UInt8) (n : Nat) :
+    (pushN acc v n).data = acc.data ++ Array.replicate n v := by
+  unfold pushN
+  split
+  · exact pushBytes_data _ _ _
+  split
+  · subst v; exact fillBytes_data _ _ _ (makeBlock_data 0 12) _
+  split
+  · subst v; exact fillBytes_data _ _ _ (makeBlock_data 0xff 12) _
+  · exact pushBytes_data _ _ _
 
 /-- Size after `pushN`. -/
 theorem size_pushN (acc : ByteArray) (v : UInt8) (n : Nat) :
     (pushN acc v n).size = acc.size + n := by
-  induction n generalizing acc with
-  | zero => rfl
-  | succ n ih => simp only [pushN, ih, ByteArray.size_push]; omega
+  rw [← ByteArray.size_data, pushN_data, Array.size_append, Array.size_replicate,
+    ByteArray.size_data]
 
 /-- Bytes after `pushN`: the old bytes, then `v`. -/
 theorem getElem_pushN (acc : ByteArray) (v : UInt8) (n i : Nat)
     (hi : i < (pushN acc v n).size) :
     (pushN acc v n)[i] = if h : i < acc.size then acc[i] else v := by
-  induction n generalizing acc with
-  | zero =>
-    simp only [pushN] at hi ⊢
-    simp [hi]
-  | succ n ih =>
-    simp only [pushN] at hi ⊢
-    rw [ih]
-    by_cases h1 : i < acc.size
-    · have h2 : i < (acc.push v).size := by rw [ByteArray.size_push]; omega
-      rw [dite_eq_left h2, dite_eq_left h1, byteArray_getElem_push, dite_eq_left h1]
-    · rw [dite_eq_right h1]
-      by_cases h2 : i < (acc.push v).size
-      · rw [dite_eq_left h2, byteArray_getElem_push, dite_eq_right h1]
-      · rw [dite_eq_right h2]
+  simp only [ByteArray.getElem_eq_getElem_data, pushN_data, Array.getElem_append,
+    Array.getElem_replicate, ByteArray.size_data]
 
 /-! ### Indices -/
 
