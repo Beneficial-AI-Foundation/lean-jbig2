@@ -6,12 +6,13 @@ Usage gate: 95%
 Design document: Plan.md
 Loop scope: phases 0–11
 
-**Active goal — complete all phases (0–11) in Plan.md and this ledger.**
-Resumed 2026-12-22 after cleanup. Finish all tasks and milestone checks,
-verify CI and mark the stacked PRs ready for human review.
+**All phases (0–11) completed on 2026-12-22.** All 413 ledger tasks and
+twelve milestone checks passed. The [stack](#branches-and-prs) is ready
+for human review. See the [M10 measurements](docs/performance.md#m10-verification-at-6aac39a)
+and [M11 campaign](docs/fuzzing.md) for the final results.
+
 [LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32)
 merged on 2026-12-22 and [post-merge CI](https://github.com/Beneficial-AI-Foundation/leanpdf/actions/runs/51050294314) passed.
-The decoder PRs remain stacked for human review and merging.
 
 ## How to read this file
 * Status: `todo` · `doing (date)` · `done (date)` · `blocked (why)` · `split (into …)`.
@@ -45,8 +46,8 @@ The decoder PRs remain stacked for human review and merging.
 | 7 | `phase-7-api` | `phase-6-halftone` | [#8](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/8) | ready (2026-12-16) |
 | 8 | `phase-8-equivalence` | `phase-7-api` | [#9](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/9) | ready (2026-12-16) |
 | 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | [#10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) | ready (2026-12-20) |
-| 10 | `phase-10-speed` | `phase-9-safe-pdf` | [#11](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/11) | awaiting-ci |
-| 11 | `phase-11-hardening` | `phase-10-speed` | — | none |
+| 10 | `phase-10-speed` | `phase-9-safe-pdf` | [#11](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/11) | ready (2026-12-22) |
+| 11 | `phase-11-hardening` | `phase-10-speed` | [#12](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/12) | ready (2026-12-22) |
 States: none · draft · awaiting-ci · ready (<date>) · changes-requested · merged · closed.
 
 ## Phase 0 — Infrastructure
@@ -174,7 +175,7 @@ Plan.md §7 row 6, §5.2 "Halftones"; T.88 6.6, 6.7, 7.4.4, 7.4.5, Annex C. Exit
 | 6.9 | Resource bound (Plan §3 rule 3, S3): our decoder spends ~81 s on the 3 KB hayro `malformed_symbol_dictionary_garbage_data.jbig2` before refusing it (huge exported-symbol count / export runs — jbig2dec warns "exporting 4294967243 symbols, capping"); find the unbounded work (export runs? empty height classes? per-symbol allocation before a count check?), bound it by a `Limits` check before the work (the spec's acceptance must not change unless the input exceeds limits — rule 5), add a regression test with a time bound | 6.8 | `JBIG2/SymbolDict.lean`, `JBIG2/SymbolSegment.lean`, `Tests/SymbolDict.lean` | wt | done (2026-12-16) |
 | 6.10 | M6 gap: conformance streams `042_13` and `042_14` have a published reference bitmap (`042.bmp`) but both we and jbig2dec 0.20 refuse them (042_13: OOB in a one-instance refinement, symbolDict b=1; 042_14: Huffman). Find out whether the streams are valid: what SerenityOS (its tests include the UBC streams? check `Tests/LibGfx`) and hayro (`tests/`) do with them, read the failing segment by hand (`walk-segments.py`, our error offset), compare with T.88 6.5.8.2.2 as quoted by SerenityOS; if our decoder is wrong, fix it (spec first, fast follows by rule 5; proofs stay green); if the streams are non-conforming, document precisely why and what a decoder would have to tolerate to produce `042.bmp`, and record it for 7.4 | 6.6 | `JBIG2Spec/SymbolDict.lean`, `JBIG2/SymbolDict.lean`, `JBIG2Spec/Text.lean`, `JBIG2/Text.lean`, `Tests/AnnexH.lean`, `docs/deviations-from-spec.md` (new) | wt | done (2026-12-16) |
 | 6.7 | M6 check | 6.1–6.6, 6.9, 6.10 | — | solo | done (2026-12-16) |
-Exit criterion checked: [x] (2026-12-16, with two recorded deviations for the human to agree: (1) conformance streams `042_13`/`042_14` are non-conforming pre-standard encodings (1999; REFAGGNINST = 1 coded as a one-instance text region) refused by us, jbig2dec, SerenityOS and hayro — `docs/deviations-from-spec.md` §1, tolerance decided in 7.4; (2) the Annex H.1 reference images live in the T.88 text, unavailable in the sandbox — comparison pending. Otherwise: C10 `JBIG2.Spec.HalftoneEquiv.c10_patternDict_fast_rel`/`c10_grayScale_fast_rel`/`c10_halftone_fast_rel`/`c10_decodeRegions` (+ segment-level soundness/completeness), axioms ⊆ {propext, Classical.choice, Quot.sound}; annex-h.jbig2 = jbig2dec (3 pages); 65/67 published jbig2dec document checksums match (the other 2 are jbig2dec's own `known_WHITE_PAGE_DECODED` for 042_13/14); 142 pages equal to the published reference bitmaps `042.bmp`/`amb.bmp`/`bitmap.bmp`; all supported types over the corpus: 374 streams, 250 identical to jbig2dec, 0 unexplained)
+Exit criterion checked: [x] (2026-12-16, with two findings subsequently resolved: (1) conformance streams `042_13`/`042_14` are non-conforming pre-standard encodings (1999; REFAGGNINST = 1 coded as a one-instance text region) refused by us, jbig2dec, SerenityOS and hayro — `docs/deviations-from-spec.md` §1, tolerance decided in 7.4; (2) the [Annex H review](docs/annex-h-audit.md) subsequently matched the three pages against the published images. The user confirmed the legacy refusals on 2026-12-16. Otherwise: C10 `JBIG2.Spec.HalftoneEquiv.c10_patternDict_fast_rel`/`c10_grayScale_fast_rel`/`c10_halftone_fast_rel`/`c10_decodeRegions` (+ segment-level soundness/completeness), axioms ⊆ {propext, Classical.choice, Quot.sound}; annex-h.jbig2 = jbig2dec (3 pages); 65/67 published jbig2dec document checksums match (the other 2 are jbig2dec's own `known_WHITE_PAGE_DECODED` for 042_13/14); 142 pages equal to the published reference bitmaps `042.bmp`/`amb.bmp`/`bitmap.bmp`; all supported types over the corpus: 374 streams, 250 identical to jbig2dec, 0 unexplained)
 
 ## Phase 7 — Embedded streams and the public API
 Plan.md §7 row 7, §1 "What we build", §9; T.88 7.1, clause 8, Annex D; ISO 32000 §7.4.7. Exit: **M7**: every stream of the PDF-extracted corpus decodes through `decodeEmbedded` bit-identically to jbig2dec and to a decoder of independent lineage, or its deviation is recorded and agreed.
@@ -634,12 +635,13 @@ Milliseconds, 21 pairs, same CPU. The four stage columns are a separate warm-up.
 Plan.md §7 row 11, §8.8–8.9. Exit: **M11**: no crash or limit escape in N CPU-hours of fuzzing; every CVE-class stream rejected or bounded.
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 11.1 | Fuzz harness: mutation of corpus, conformance and reference-encoder streams with tight and default `Limits`; each case reproducible from (seed, index); disagreement with the spec decoder and, optionally, jbig2dec reported | 7.1 | `Fuzz/`, `scripts/fuzz.sh` | new | todo |
-| 11.2 | One crafted stream per bug class of Plan §8.9, built with the reference encoder's writers, each rejected or decoded within limits | 7.1, 8.4 | `Tests/Adversarial.lean`, `Tests/adversarial/` | new | todo |
-| 11.3 | Lenient mode and its conservativity theorem (lenient = strict on every stream strict accepts) | 8.3 | `JBIG2/Lenient.lean`, `JBIG2Spec/Lenient.lean` | new | todo |
-| 11.4 | Independent kernel re-check (lean4lean pinned by commit as a CI tool, as safe-pdf) | 8.8 | `scripts/lean4lean-check.sh` | new | todo |
-| 11.5 | M11 check (fuzz campaign) | 11.1–11.4 | — | solo | todo |
-Exit criterion checked: [ ]
+| 11.1 | Fuzz harness: mutation of corpus, conformance and reference-encoder streams with tight and default `Limits`; each case reproducible from (seed, index); disagreement with the spec decoder and, optionally, jbig2dec reported | 7.1 | `Fuzz/`, `scripts/fuzz.sh`, `scripts/fuzz.py` | wt | done (2026-12-22) |
+| 11.2 | One crafted stream per bug class of Plan §8.9, built with the reference encoder's writers, each rejected or decoded within limits | 7.1, 8.4 | `Tests/Adversarial.lean`, `Tests/adversarial/` | wt | done (2026-12-22) |
+| 11.3 | Lenient mode and its conservativity theorem (lenient = strict on every stream strict accepts) | 8.3 | `JBIG2/Lenient.lean`, `JBIG2Spec/Lenient.lean`, `Tests/Lenient.lean` | wt | done (2026-12-22) |
+| 11.3a | Plan §4 S5. Add opt-in recovery with explicit per-segment diagnostics, preserved default pixels and continued processing of independent regions. Keep resource exhaustion, structural errors and unsupported encodings visible. | 11.3 | JBIG2/Recovery.lean, JBIG2Spec/Recovery.lean, Tests/Recovery.lean | wt | done (2026-12-22) |
+| 11.4 | Independent kernel re-check (lean4lean pinned by commit as a CI tool, as safe-pdf) | 8.8 | `scripts/lean4lean-check.sh`, JBIG2Spec/Decode/OrderedMap.lean, .github/workflows/ci.yml | wt | done (2026-12-22) |
+| 11.5 | M11 check (fuzz campaign) | 11.1–11.4 incl. 11.3a | docs/fuzzing.md, docs/fuzz-results.json, scripts/check-hayro.py, CI and final verification documentation | solo | done (2026-12-22) |
+Exit criterion checked: [x] M11 on 2026-12-22. [Campaign report](docs/fuzzing.md) and [per-seed totals](docs/fuzz-results.json). Recorded target ≥3600 worker CPU-seconds. Actual 3709.433184 s for 244000 cases at 2c7cdf4, with the identical compiled fuzz worker at 69cac37. No crashes, timeouts or detected limit escapes. All 542560 specification comparisons and 106720 S3 replays agreed. All [24 deterministic cases](Tests/adversarial/README.md) rejected or bounded as expected. All 41 suites passed with JBIG2_CORPUS=1. The independent checker accepted 20976 declarations from all 215 library modules, with no omissions. The latest checkout also passes the separate PNG comparison (159 strict Hayro streams, 161 pages).
 
 ## Gotchas (append-only; read before every wave, pasted into every brief)
 
@@ -977,7 +979,14 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 126 — Pin both workers to a common core and keep concurrent builds out of the benchmark. The initial contended run showed 2.38× for 042_11 despite the same instruction count as wave 125.
 
+* Wave 127 — Meter only reaped worker CPU via --measure-cpu. Empty dictionaries still require a zero export run. Forward and cyclic references hit refNotSmaller first. Strict-first decoding preserves a successful 12-byte case where the raw preset needs 18. Plan §4 local failure reporting is tracked separately as 11.3a.
+
+* Wave 128 — Recovery only skips safe, known-length payloads and keeps the original diagnostics. Never skip failed refinement-aggregation dictionaries, unsupported features or limit refusals. Replaying a private Std inductive helper duplicated a generated declaration. Recursing on src.size - i in expand_go preserves its statement and checks in both kernels.
+
+* Wave 129 — Measure CPU in the compiled children, excluding controller and waiting time. Keep each shard’s seed and index count. The four pinned 1-bit PNGs use filter zero and one inverted palette. Check their visible pixels and crops separately from AnnexH’s BMP comparisons.
+
 ## Decisions and deviations from the design document
+* 2026-12-22 — User confirmed the active goal covers all phases. Use isolated worktrees for Phase 11 implementations to verify compiled fixtures and the independent checker before integration. Preserve the original lenient preset for existing clients. Expose conservative decoding separately because the preset can retain more data than strict decoding.
 * 2026-12-22 — User resumed the full ledger through M11, overriding the earlier M9 stop and usage gates for this run. Continue to verify builds, proofs, tests and the milestone criteria. No merge to main. Use a minimum of one measured CPU-hour of fuzzing as the initial campaign because §7 leaves N unspecified. Extend it if issues arise.
 * 2026-12-19 — The user explicitly resumed Phase 9, authorized LeanPDF J.1 and superseded the old Phase 11 goal. Use this project’s usage gates and parallelism. On Linux use both CLAUDE.md gates and isolated worktrees. LeanPDF’s Windows VM instructions apply only on that machine. Preserve the verified HTTPS pin and all M9 requirements.
 * 2026-12-19 — The user identified LeanPDF as the successor to archived SafePDF. Apply the existing Phase 9 requirements to LeanPDF. The migration review does not resume implementation.
@@ -1160,3 +1169,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-22 — wave 124 (phase 10, PR #11) 10.2m. Matched 21-pair fresh decodes passed --check for all 17, sums 691.66 ms vs 570.83 ms. 042_11 measured 1.99945×, 32% of instructions in MMR rowLoop. Recorded both comparisons in docs/performance.md and added 10.2n–p for repeatability. Checks passed including 38 suites, 2045 theorems, closure and corpus. Commit "wave 124: 10.2m — check the decode-only margin and retain process measurements".
 * 2026-12-22 — wave 125 (phase 10, PR #11) 10.2n, 10.2o, 10.2p. Combined checks passed (38 suites, 2047 theorem checks, closure, hygiene and 730 corpus files). Nine-run in-process medians passed --check on 17/17 inputs (611.12 vs 505.36 ms total, maximum 1.67×). 042_11 fell to 1.63× and 144.85M instructions. Seven-run process comparison 16/17 within 2×, Annex H 2.77×. All outputs validated. Paused for user cleanup before 10.4. Commit "wave 125: 10.2n, 10.2o, 10.2p — improve MMR terminating runs and Huffman lookahead".
 * 2026-12-22 — wave 126 (phase 10, PR #11) 10.4. Verified M10 with taskset -c 5 scripts/bench.sh --in-process --runs 21 --check. All 17 passed, 19 pages validated, maximum 1.69×, sums 610.21 vs 502.60 ms. Whole processes passed 16/17 with startup and file I/O (Annex H 2.92×). 38 suites, 2047 axiom checks, closure, hygiene and 730 corpus files passed. User confirmed the goal covers all phases. Commit "wave 126: 10.4 — verify M10 across all 17 benchmark streams".
+* 2026-12-22 — wave 127 (phase 11, PR #12) 11.1, 11.2, 11.3. 40 suites including all 24 §8.9 fixtures passed, 2055 theorem checks, closure over five entry points, hygiene, 730 corpus files. A 1900-case pilot exercised 549 corpus streams and 760 generated cases, 4202 spec comparisons and 830 S3 replays. Added CI smoke and exact success, retry and C11 proofs for files and embedded streams. Commit "wave 127: 11.1, 11.2, 11.3 — add reproducible fuzzing, 24 regressions and conservative lenient decoders".
+* 2026-12-22 — Phase 10 milestone. Marked PR #11 ready at 4a598a0. Both builds in [Phase 10 CI](https://github.com/Beneficial-AI-Foundation/lean-jbig2/actions/runs/51135459064) passed. The cancelled duplicate run for this commit was on phase-11-hardening, superseded by wave 127.
+* 2026-12-22 — wave 128 (phase 11, PR #12) 11.3a, 11.4. The seven-root closure audit, 2060 axiom checks, 41 suites, seeded smoke, 105 scanner self-tests and 730-file verification passed. scripts/lean4lean-check.sh --strict replayed all 20976 declarations in all 215 tracked library modules, zero rejections, crashes, timeouts or omissions. Recovery preserves strict successes in both organizations and bounds its diagnostic array. Added strict Linux CI replay. Commit "wave 128: 11.3a, 11.4 — recover local payload failures and independently replay the kernel proofs".
+* 2026-12-22 — wave 129 (phase 11, PR #12) 11.5. The M11 campaign passed, with 244000 mutations over 3709.43 worker CPU-seconds, 542560 spec comparisons and 106720 S3 traces. No crash, timeout, or detected limit escape. Full corpus: all 41 suites passed including the 24 §8.9 cases. 2060 axiom checks, seven-root closure audit, 105 hygiene tests and 730 corpus hashes passed. 161/161 strict Hayro pages matched. Independent libraryOnly fetch at 69cac37 returned the same three Annex H pages on all four file paths. All M0–M11 tasks have passed locally. Commit "wave 129: 11.5 — verify M11, record the campaign and close all planned tasks".
+* 2026-12-22 — Phase 11 milestone. Marked [PR #12](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/12) ready at f6e8913. [Ubuntu and macOS CI](https://github.com/Beneficial-AI-Foundation/lean-jbig2/actions/runs/51141855257) passed including the strict independent replay on Linux. All phase branches remain unmerged.

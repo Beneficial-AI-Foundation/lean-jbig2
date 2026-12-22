@@ -2,13 +2,19 @@
 
 For every value of `Limits` and `DecodeOptions`, every finite `ByteArray` and
 every optional globals buffer, the Lean definitions in
-[`JBIG2/Decode.lean`](../JBIG2/Decode.lean) and
-[`JBIG2/Parallel.lean`](../JBIG2/Parallel.lean) give total functions.
+[`JBIG2/Decode.lean`](../JBIG2/Decode.lean),
+[`JBIG2/Parallel.lean`](../JBIG2/Parallel.lean),
+[`JBIG2/Recovery.lean`](../JBIG2/Recovery.lean) and
+[`JBIG2/Lenient.lean`](../JBIG2/Lenient.lean) give total functions.
 
 | Public entry point | Result |
 |---|---|
 | `JBIG2.decodeFile` | `Except Error (Array Page)` |
+| `JBIG2.decodeFileLenient` | `Except Error (Array Page)` |
+| `JBIG2.decodeEmbeddedLenient` | `Except Error Page` |
 | `JBIG2.decodeFileParallel` | `Except Error (Array Page)` |
+| `JBIG2.decodeFileRecovering` | `Except Error (Recovered L (Array Page))` |
+| `JBIG2.decodeEmbeddedRecovering` | `Except Error (Recovered L Page)` |
 | `JBIG2.decodeEmbedded` | `Except Error Page` |
 
 This includes malformed files, truncated segments, all page selections and

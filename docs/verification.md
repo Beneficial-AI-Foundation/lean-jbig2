@@ -97,7 +97,7 @@ uses the diagnostic specification to retain the full public result.
 | ID | Guarantee | Evidence and boundary |
 |---|---|---|
 | S1 | Library code uses checked access or proofs of bounds. Bitmap composition clips to the destination. | Lean's safe definitions and the [source guard](../scripts/hygiene.py) exclude project unsafe code, unchecked indexing, panic calls and foreign declarations. [C5](../JBIG2Spec/CombineEquiv.lean) proves the pixel behavior. This relies on the standard library and runtime for native execution. |
-| S2 | Both public decoders terminate in Lean's logic for every finite input, including malformed data. | The kernel checks recursion and its decrease proofs. The [closure audit](totality.md) inspects actual dependencies of both functions. A returned error is a result. |
+| S2 | The audited decoders terminate in Lean's logic for every finite input, including malformed data. | The kernel checks recursion and its decrease proofs. The [closure audit](totality.md) inspects actual dependencies of these functions. A returned error is a result. |
 | S3 | Output, live payload at reached segment boundaries and cumulative modeled work and allocation are bounded, including paths that fail. | [`s3_decodeFile` and `s3_decodeEmbedded`](../JBIG2Spec/Resources.lean) relate metered calls to the production result and bound costs by functions of limits and input bytes. See [formulas and units](resources.md). |
 
 A successful file decode returns at most `maxPages` pages. An embedded success returns one.
@@ -123,12 +123,21 @@ overhead, capacity rounding and machine arithmetic costs. Applications
 must choose [limits](../JBIG2/Limits.lean) and enforce process budgets.
 
 The public functions are pure and deterministic (Plan S4 and S6).
-They return `Except` values. The broader recovery sketched in S5 is absent. A failure
-returns an error without a partial page or a list of repaired regions.
+The [local recovery API](api.md#recovering-independent-regions) implements
+S5 for safely framed payload errors. Its [conservativity proofs](../JBIG2Spec/Recovery.lean)
+preserve strict successes with an empty issue array and rule out skipping
+unsupported features or resource-limit errors. The report carries a proof
+of its segment-count bound. The S3 meter above covers the original file and
+embedded decoders. It does not measure the diagnostics or speculative
+storage of the optional entry points.
 [Lenient options](api.md#options-decodeoptions) enable specific tolerances.
 They do not guarantee success whenever strict decoding succeeds. One
 [retention test](deviations-from-spec.md#5-what-the-two-presets-accept)
-needs 12 retained bytes in strict mode and 18 in lenient mode.
+needs 12 retained bytes in strict mode and 18 under the raw lenient preset.
+The [strict-first entry points](api.md#preserving-strict-successes) preserve
+every strict success. The [proofs](../JBIG2Spec/Lenient.lean) also give the
+exact retry result on strict failure and agreement with the corresponding
+sequence of specification calls. The two calls each have the same limits.
 
 ## Test evidence
 
@@ -155,6 +164,16 @@ rendering is excluded. For PDF use the [consumer API](api.md) to check
 dimensions and convert samples. C11 ends at the JBIG2 page, before PDF
 rendering. Benchmark targets, fuzz coverage and independent kernel
 rechecking are separate from these claims.
+
+The [separate Hayro comparison](../scripts/check-hayro.py) checks all
+161 pages of the 159 strict streams against four pinned reference PNGs,
+including the declared crops. The Lean test suite itself compares BMPs
+and leaves PNG inflation to this Python check.
+
+See the [M10 measurements](performance.md#m10-verification-at-6aac39a) and
+[M11 campaign](fuzzing.md) for timings, coverage and reproduction.
+The independent replay at `69cac37` checked 20,976 declarations in
+all 215 tracked library modules.
 
 ## Reproduce the checks
 
@@ -195,7 +214,24 @@ python3 -I scripts/fetch-corpus.py --check
 JBIG2_CORPUS=1 lake exe tests
 python3 -I scripts/check-annex-h.py
 python3 -I scripts/check-annex-k.py
+lake build page-dump
+python3 -I scripts/check-hayro.py
 ```
+
+## Independent kernel replay
+
+After `lake build`, run `scripts/lean4lean-check.sh --strict`. The Linux
+CI job uses this mode. The [checker script](../scripts/lean4lean-check.sh)
+pins lean4lean and Batteries by commit and archive SHA-256 and builds them
+in a separate directory. They are not Lake dependencies of the decoder.
+The script enumerates the source modules of all three libraries and requires
+their built artifacts. It checks each exact module name, including umbrella
+modules, against its imports. A missing object, mismatch, rejection, crash
+or timeout fails the check.
+
+Replay rechecks safe, total declarations using another implementation of
+the kernel. That implementation shares design and assumptions with Lean's
+kernel. Its result says nothing about generated native code.
 
 ## Trust assumptions
 

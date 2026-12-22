@@ -1,3 +1,6 @@
+import Tests.Recovery
+import Tests.Lenient
+import Tests.Adversarial
 import Tests.Encode
 import JBIG2
 import JBIG2Spec
@@ -95,6 +98,9 @@ def suites : List Suite :=
     { name := "dictionary-limits", run := JBIG2.Tests.DictionaryLimits.run },
     { name := "field-policy", run := JBIG2.Tests.FieldPolicy.run },
     { name := "parallel", run := JBIG2.Tests.Parallel.run },
+    { name := "lenient", run := JBIG2.Tests.Lenient.run },
+    { name := "adversarial", run := JBIG2.Tests.Adversarial.run },
+    { name := "recovery", run := JBIG2.Tests.Recovery.run },
     { name := "control", run := JBIG2.Tests.Control.run } ]
 
 end JBIG2.Tests
