@@ -1,5 +1,5 @@
 import JBIG2Spec.Resources.MQ
-import JBIG2.Generic
+import JBIG2Spec.GenericEquiv
 
 /-!
 # Generic region resources (Plan §4 S3, T.88 6.2.5 and 7.4.6)
@@ -192,6 +192,7 @@ theorem generic_rows (sltp : Nat) (offs : List (Int × Int)) (sh : Option Generi
       | none =>
         exact next _ _ (generic_general offs skip y w 0 b t)
       | some shape =>
+        simp only [Spec.GenericEquiv.nominalRow_eq]
         exact next _ _ (generic_fast shape skip y w 0 b t (Generic.rowStart b y 1)
           (Generic.rowStart b y 2) 0)
 
@@ -337,7 +338,7 @@ def meteredGeneric (sltp : Nat) (offs : List (Int × Int)) (sh : Option Generic.
     let jobs := if flag then Bitmap.strideOf w else w
     let row := if flag then (Generic.copyRow y jobs 0 b, d)
       else match sh with
-        | some shape => Generic.fastRow shape skip y jobs 0 b d (Generic.rowStart b y 1)
+        | some shape => Generic.nominalRow shape skip y jobs 0 b d (Generic.rowStart b y 1)
             (Generic.rowStart b y 2) 0
         | none => Generic.generalRow offs skip y jobs 0 b d
     let tail := meteredGeneric sltp offs sh tp skip w n (y+1) flag row.1 row.2
