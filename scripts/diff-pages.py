@@ -19,9 +19,10 @@ and compare.  Outcomes per stream: same hash; both fail; a known deviation (KNOW
 with its reason; when it names a stream coding the same image, our hash must equal
 jbig2dec's hash of that stream); otherwise an unexplained difference.
 
-The supported set defaults to the types decoded so far: {36, 38, 39, 40, 42, 43, 48, 49,
-50, 51, 52, 53, 62} (generic regions, intermediate included; refinement regions; page
-information, end of page / stripe / file, profiles, code tables, extension; task 4.7).
+The supported set defaults to the types decoded so far: {0, 4, 6, 7, 36, 38, 39, 40, 42, 43,
+48, 49, 50, 51, 52, 53, 62} (symbol dictionaries and text regions, task 5.6; generic regions,
+intermediate included; refinement regions; page information, end of page / stripe / file,
+profiles, code tables, extension; task 4.7).
 `--types N,...` widens it as later phases add segment types.
 Embedded (PDF) streams are not compared yet: `page-dump` reads files only until task 7.1.
 
@@ -46,7 +47,7 @@ FILES = os.path.join(ROOT, "corpus", "files")
 WALKER = [sys.executable, "-I", os.path.join(ROOT, "scripts", "walk-segments.py")]
 DECODE_REF = [sys.executable, "-I", os.path.join(ROOT, "scripts", "decode-ref.py")]
 FILE_GROUPS = ["jbig2dec", "artifex-tests", "serenity", "hayro-jbig2"]
-DEFAULT_TYPES = {36, 38, 39, 40, 42, 43, 48, 49, 50, 51, 52, 53, 62}
+DEFAULT_TYPES = {0, 4, 6, 7, 36, 38, 39, 40, 42, 43, 48, 49, 50, 51, 52, 53, 62}
 HASH_RE = re.compile(r"^[0-9a-f]{40}$")
 
 # File name -> (reason, stream of the same directory coding the same image or None).
@@ -55,6 +56,26 @@ HASH_RE = re.compile(r"^[0-9a-f]{40}$")
 NYI36 = "jbig2dec 0.20 does not implement the intermediate generic region (36, NYI)"
 PAGE_REF = ("jbig2dec refines against the whole page with DX = DY = 0 instead of the page "
             "area under the region (7.4.7.4)")
+# Symbol dictionaries and text regions (task 5.6). Every hayro stream below codes the image
+# of its reference `honeycomb` (tests/*.rs), which jbig2dec decodes from `symbol.jbig2`; every
+# SerenityOS `bitmap-symbol-*` stream codes the image of `bitmap.jbig2`.
+CTX = ("jbig2dec 0.20 does not implement 'bitmap coding context used/retained' (7.4.2.2 "
+       "steps 3, 7: NYI, the page stays blank)")
+LONGREFS = ("jbig2dec 0.20 decodes nothing for a segment that refers to more than 4 segments "
+            "(long-form referred-segment count): blank page or 'page has no image'")
+TABLEBUILD = ("jbig2dec 0.20's Huffman table builder fails on prefix lengths B.3 accepts "
+              "('ran off the end of the entries table': run-code, symbol ID or user table)")
+HUFFREFINE = ("jbig2dec 0.20 decodes a Huffman-coded refinement with the segment's arithmetic "
+              "state instead of a fresh decoder on the BMSIZE bytes (6.4.11, 6.5.8.2.2; task "
+              "5.1/5.2 choice after SerenityOS): it loses the bit position ('unpopulated huffman "
+              "table entry') or decodes another image")
+TABLESHORT = ("jbig2dec 0.20 rejects a code table segment whose lines end exactly at the end "
+              "of its data (off-by-one length check, JBIG2/Huffman.lean): 'segment too short'")
+LENIENT_ID = ("hayro lenient: a symbol ID >= SBNUMSYMS is malformed here (text b = 2; jbig2dec "
+              "drops the instance, hayro the region); 7.4 decides")
+LENIENT_OOB = ("hayro lenient: a strip without its final OOB is refused here (5.1 strictness: "
+               "an instance beyond SBNUMINSTANCES; jbig2dec stops at SBNUMINSTANCES); 7.4 "
+               "decides")
 KNOWN = {
     # hayro-jbig2: every refine_* stream codes `truchet`, = jbig2dec's generic_template0
     "composite_and_xnor_refine.jbig2": (NYI36, "composite_and_xnor.jbig2"),
@@ -110,6 +131,68 @@ KNOWN = {
     "lenient_reserved_region_flags.jbig2":
         ("hayro lenient: reserved region flag bits are malformed here (1.4); 7.4 decides",
          None),
+    # task 5.6: symbol dictionaries and text regions
+    "symbol_context_reuse.jbig2": (CTX, "symbol.jbig2"),
+    "symbol_context_reuse_refine.jbig2": (CTX, "symbol.jbig2"),
+    "symbol_huffman_context_reuse_refine.jbig2": (CTX, "symbol.jbig2"),
+    "symbol_huffman_context_reuse_refine_table.jbig2": (CTX, "symbol.jbig2"),
+    "symbol_huffman_refine_after_arithmetic.jbig2": (CTX, "symbol.jbig2"),
+    "bitmap-symbol-context-reuse.jbig2": (CTX, "bitmap.jbig2"),
+    "bitmap-symbol-context-reuse-refagg.jbig2": (CTX, "bitmap.jbig2"),
+    "bitmap-symbol-context-reuse-huffman-refagg.jbig2": (CTX, "bitmap.jbig2"),
+    "symbol_many_dictionaries.jbig2": (LONGREFS, "symbol.jbig2"),
+    "huffman_text_refine_custom_sizes_offsets.jbig2": (LONGREFS, "symbol.jbig2"),
+    "bitmap-symbol-manyrefs.jbig2": (LONGREFS, "bitmap.jbig2"),
+    "bitmap-symbol-texthuffrefinecustom.jbig2": (LONGREFS, "bitmap.jbig2"),
+    "bitmap-symbol-texthuffrefinecustomposdims.jbig2": (LONGREFS, "bitmap.jbig2"),
+    "huffman_custom_aggregate_count.jbig2": (TABLEBUILD, "symbol.jbig2"),
+    "huffman_custom_table_long_prefixes.jbig2": (TABLEBUILD, "symbol.jbig2"),
+    "huffman_many_symbols.jbig2": (TABLEBUILD, "symbol.jbig2"),
+    "symbol_huffman_aggregate.jbig2": (TABLEBUILD, "symbol.jbig2"),
+    "symbol_huffman_aggregate_then_refine.jbig2": (TABLEBUILD, "symbol.jbig2"),
+    "bitmap-symbol-symhuffrefine-textrefine.jbig2": (TABLEBUILD, "bitmap.jbig2"),
+    "bitmap-symbol-symhuffrefine-textrefine-export.jbig2": (TABLEBUILD, "bitmap.jbig2"),
+    "bitmap-symbol-symhuffrefineseveral.jbig2": (TABLEBUILD, "bitmap.jbig2"),
+    "huffman_custom_tables.jbig2": (TABLESHORT, "symbol.jbig2"),
+    "huffman_text_refine_custom.jbig2": (TABLESHORT, "symbol.jbig2"),
+    "huffman_text_refine_custom_data_size.jbig2": (TABLESHORT, "symbol.jbig2"),
+    "bitmap-symbol-symhuffrefineone.jbig2": (HUFFREFINE, "bitmap.jbig2"),
+    "symbol_huffman_refine_one.jbig2": (HUFFREFINE, "symbol.jbig2"),
+    "symbol_huffman_refine_offsets.jbig2": (HUFFREFINE, "symbol.jbig2"),
+    **{n + ".jbig2": (HUFFREFINE, "symbol.jbig2") for n in [
+        "huffman_text_refine", "huffman_text_refine_b15", "huffman_text_refine_custom_offsets",
+        "huffman_text_refine_custom_sizes", "huffman_text_refine_custom_x_offset",
+        "huffman_text_refine_different_offset_tables", "huffman_text_refine_global_tables",
+        "huffman_text_refine_large_offsets", "symbol_huffman_refine_text_refine",
+        "symbol_huffman_refine_text_refine_export"]},
+    **{n + ".jbig2": (HUFFREFINE, "bitmap.jbig2") for n in [
+        "bitmap-symbol-texthuffrefine", "bitmap-symbol-texthuffrefineB15",
+        "bitmap-symbol-texthuffrefinecustomdims", "bitmap-symbol-texthuffrefinecustompos-global",
+        "bitmap-symbol-texthuffrefinecustompos", "bitmap-symbol-texthuffrefinecustomsize"]},
+    "text_instance_far_left.jbig2":
+        ("jbig2dec 0.20 renders an instance placed far to the left differently from hayro's "
+         "reference image (honeycomb)", "symbol.jbig2"),
+    "lenient_failing_region.jbig2": (LENIENT_ID, None),
+    "lenient_symbol_out_of_range.jbig2": (LENIENT_ID, None),
+    "lenient_missing_final_oob.jbig2": (LENIENT_OOB, None),
+    "lenient_missing_final_oob_huffman.jbig2": (LENIENT_OOB, None),
+    "lenient_missing_reference.jbig2":
+        ("hayro lenient: a reference to a missing segment (refMissing, segmentGraph); 7.4 "
+         "decides", None),
+    "malformed_symbol_dictionary_garbage_data.jbig2":
+        ("hayro malformed: garbage symbol dictionary data, refused here (symbolDict b = 4) "
+         "as by hayro; jbig2dec decodes something", None),
+    "malformed_huffman_value_out_of_range.jbig2":
+        ("hayro malformed: a user-table value past 32 bits; Huffman values are unbounded Int "
+         "here (JBIG2/Huffman.lean), hayro refuses them, jbig2dec refuses the table "
+         "(off-by-one)", None),
+}
+
+# Streams on which jbig2dec 0.20 does not terminate (minutes of CPU, killed by the timeout):
+# not given to the oracle; our decoder must refuse them (hayro's malformed set).
+JBIG2DEC_LOOPS = {
+    "malformed_symbol_dictionary_empty_height_classes.jbig2":
+        "hayro malformed: height classes without symbols; refused here (symbolDict b = 7)",
 }
 
 
@@ -180,6 +263,11 @@ def ref_hash(path):
 def compare(lean, path, ref_cache):
     name = os.path.basename(path)
     ls, lv = lean_hash(lean, path)
+    if name in JBIG2DEC_LOOPS:
+        if ls == "error":
+            return "both_fail", (f"both fail {path}: lean {lv} | jbig2dec does not terminate "
+                                 f"(not run) -- {JBIG2DEC_LOOPS[name]}")
+        return "unexplained", f"DIFFER {path}: lean {ls} {lv}, expected a refusal"
     rs, rv = ref_hash(path)
     if rs == "skipped":
         return "skipped", rv

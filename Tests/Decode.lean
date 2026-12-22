@@ -4,10 +4,12 @@ import JBIG2Encode.Mmr
 import JBIG2Encode.Segment
 import JBIG2Encode.SegmentData
 import JBIG2Encode.Refine
+import JBIG2Encode.File
+import JBIG2Encode.Text
 import Tests.Huffman
 
 /-!
-# Tests: the control procedure `JBIG2.decodeFile` (tasks 3.10, 4.7)
+# Tests: the control procedure `JBIG2.decodeFile` (tasks 3.10, 4.7, 5.6)
 
 Plan.md §5.2 "Segments and pages", §8; T.88 7.1, clause 8 (secondary sources only, see
 `JBIG2/Decode.lean`).
@@ -20,8 +22,9 @@ Plan.md §5.2 "Segments and pages", §8; T.88 7.1, clause 8 (secondary sources o
    reference encoders): one page with an MQ and an MMR region; two pages (default pixel 0
    and 1) in the sequential and the random-access organisation; a striped page of unknown
    height built from an unknown-length MQ region, a known-length MMR region and two end of
-   stripe segments (final height = last end row + 1); unsupported types (symbol dictionary
-   0, pattern dictionary 16, a necessary unknown extension) → `unsupported` with
+   stripe segments (final height = last end row + 1); a symbol dictionary with a short
+   header → `truncated`; unsupported types (pattern dictionary 16, a necessary unknown
+   extension) → `unsupported` with
    the documented details; interleaved pages → `unsupported` stage `page`; a comment
    extension and a profiles segment are ignored; `Limits.maxDecodedBytes` is enforced.
    Task 4.7 (`refineChecks`, `storeChecks`; refinement data from the reference encoder
@@ -35,12 +38,28 @@ Plan.md §5.2 "Segments and pages", §8; T.88 7.1, clause 8 (secondary sources o
    (53) parsed and stored (`State.table?` = `parseCodeTable`), released by a referring
    segment's retention bit 0 and kept with 1, page results released at the end of their
    page, `Limits.maxRetainedBytes` enforced (stored bitmap + page buffer).
+   Task 5.6 (`symbolCodeChecks`, `symbolTextChecks`): the symbol ID Huffman table of
+   7.4.3.1.7 on hand-made bits (run codes 32 and 33, the resulting B.3 codes, the reader at
+   the next byte; a run past SBNUMSYMS `b = 23`, RUNCODE32 first `b = 22`, over-subscribed
+   run codes `b = 21`, no symbols); a hand-coded Huffman symbol dictionary (one height
+   class, uncompressed collective bitmap, export runs) and a Huffman text region coded by
+   `Encode.Text.encodeHuffman` (DT by a referred user table, `Encode.File.sampleTable`)
+   decode to `Encode.Text.compose`'s region, with the references in either order and with
+   standard tables; a missing user table (`b = 20`, `a` = its index), no dictionary, and
+   `maxSymbolsTotal` fail as documented; an intermediate text region (4) is stored, not
+   placed, and the dictionary is stored with its symbols; the bitmap coding context rules of
+   7.4.2.2 (used without a retaining last dictionary `b = 21`, other parameters `b = 22`,
+   Huffman without SDREFAGG `b = 23`, a retaining empty dictionary keeps 2^16 generic
+   contexts and is reused).
 3. **Corpus** (skipped when `corpus/files` is absent; run from the repository root): every
    `.jb2`/`.jbig2` of the `jbig2dec`, `artifex-tests`, `serenity` and `hayro-jbig2` groups
    whose segment types lie in `supportedTypes` is decoded by `decodeFile` and, when
    `jbig2dec` is installed (probed once with `--version`, Gotchas 3.c1), its pages as PBM
    files (concatenated) are compared byte for byte with `jbig2dec -t pbm -o`. Streams on
-   `knownDeviations` do not fail the suite (3.9's findings). Interpreted, the corpus part is
+   `knownDeviations` do not fail the suite (3.9's, 4.7's and 5.6's findings); streams on
+   `jbig2decLoops` are not given to jbig2dec (it does not terminate) and must be refused.
+   `annexHCheck`: Annex H.1 without its pattern dictionaries and halftone regions, three
+   pages, compared with jbig2dec on the same filtered file. Interpreted, the corpus part is
    slow (minutes: the 1728×2339 `042_*` pages); use `runCorpusWith` with a name filter for
    interpreted checks. Compiled, it takes seconds.
 -/
@@ -305,13 +324,11 @@ def gapChecks : IO Nat := do
   let pi := seg 0 .pageInfo 1 (pageInfo 16 8)
   let reg := seg 2 .immediateGeneric 1 (genericData 16 8 0 0 .or patC false)
   let tail := [seg 3 .endOfPage 1 [], seg 4 .endOfFile 0 []]
-  -- a symbol dictionary (type 0): unsupported at its header start, a = 0, b = number
+  -- a symbol dictionary (type 0) whose data header is cut short: truncated
   let sd := seg 1 .symbolDict 1 [0, 0, 1, 2, 3]
-  let file := mkFile ([pi, sd, reg] ++ tail) 1
-  let sdStart := 13 + 11 + 19
-  f := f + (← expect "symbol dictionary → unsupported (segment, a = 0, b = 1, header offset)"
-    (failsWith (decodeFile Limits.default file) .unsupported .segment
-      fun e => e.a == 0 && e.b == 1 && e.offset == sdStart))
+  f := f + (← expect "symbol dictionary with a short header → truncated"
+    (failsWith (decodeFile Limits.default (mkFile ([pi, sd, reg] ++ tail) 1)) .truncated
+      .segment))
   -- a pattern dictionary (16): unsupported until phase 6
   let pd := seg 1 .patternDict 1 [0, 4, 4, 0, 0, 0, 0]
   f := f + (← expect "pattern dictionary → unsupported (a = 16)"
@@ -523,12 +540,214 @@ def storeChecks : IO Nat := do
       (.limitExceeded .retainedBytes) .page))
   return f
 
+/-! ## Task 5.6: symbol dictionary and text region segments -/
+
+/-- Four bits of `v`, MSB first. -/
+def bits4 (v : Nat) : List Bool := [v / 8 % 2 == 1, v / 4 % 2 == 1, v / 2 % 2 == 1, v % 2 == 1]
+
+/-- The 35 RUNCODE prefix lengths of 7.4.3.1.7 step 1: `lens` gives the non-zero ones. -/
+def runLengthBits (lens : List (Nat × Nat)) : List Bool :=
+  ((List.range 35).map fun i => bits4 ((lens.lookup i).getD 0)).flatten
+
+/-- The collective bitmap of the hand-built dictionary: 5 × 3, rows `11011`, `10101`,
+`01110` (`0xD8, 0xA8, 0x70`). -/
+def collective (x y : Nat) : Bool :=
+  let row : Nat := [0xD8, 0xA8, 0x70].getD y 0
+  x < 5 && row / 2 ^ (7 - x) % 2 == 1
+
+/-- The two symbols the dictionary exports: columns 0–1 and 2–4 of `collective`. -/
+def handSymbols : List Spec.Bitmap :=
+  [Spec.Bitmap.ofFn 2 3 collective, Spec.Bitmap.ofFn 3 3 fun x y => collective (x + 2) y]
+
+/-- Flags of a Huffman symbol dictionary with standard tables (B.4, B.2, B.1, B.1). -/
+def huffDictFlags : SymbolDictFlags :=
+  { huff := true, refAgg := false, huffDH := 0, huffDW := 0, huffBMSize := false,
+    huffAggInst := false, ctxUsed := false, ctxRetained := false, template := 0,
+    rTemplate := 0 }
+
+/-- A Huffman symbol dictionary (SDHUFF = 1, SDREFAGG = 0) coded by hand: one height class
+(HCDH = 3 by B.4), widths 2 and 3 (DW = 2, 1, OOB by B.2), an uncompressed collective
+bitmap (BMSIZE = 0 by B.1, then the 3 rows), export runs 0 and 2 (B.1). -/
+def huffDictData (fl : SymbolDictFlags := huffDictFlags) : List UInt8 :=
+  let hdr := Encode.serSymbolDictHeader
+    { flags := fl, atPixels := [], refAtPixels := [], numExSyms := 2, numNewSyms := 2 }
+  let head := (Encode.Huffman.encodeSeq [(Spec.Huffman.codedB4, some 3),
+    (Spec.Huffman.codedB2, some 2), (Spec.Huffman.codedB2, some 1),
+    (Spec.Huffman.codedB2, none), (Spec.Huffman.codedB1, some 0)]).getD []
+  let ex := (Encode.Huffman.encodeSeq [(Spec.Huffman.codedB1, some 0),
+    (Spec.Huffman.codedB1, some 2)]).getD []
+  hdr ++ Encode.Mmr.packBits head ++ [0xD8, 0xA8, 0x70] ++ Encode.Mmr.packBits ex
+
+/-- The user table of the text region (`Encode.File.sampleTable`, for SBHUFFDT). -/
+def sampleCoded : Spec.Huffman.CodedTable :=
+  (Spec.Huffman.assignCodes Encode.File.sampleTable.toTable).getD []
+
+/-- The fixed header of the hand-built Huffman text region (12 × 6 at (0, 0), OR, TOPLEFT,
+two instances; SBHUFFDT = 3 when `userDT`, SBHUFFFS = 3 when `userFS`). -/
+def textHeader (userDT userFS : Bool := false) : TextRegionHeader :=
+  { region := { width := 12, height := 6, x := 0, y := 0, op := .or },
+    flags := { huff := true, refine := false, logStrips := 0, refCorner := 1,
+               transposed := false, combOp := .or, defPixel := false, dsOffset := 0,
+               rTemplate := 0 },
+    huffFlags := some
+      { fs := (if userFS then 3 else 0), ds := 0, dt := (if userDT then 3 else 0),
+        rdw := 0, rdh := 0, rdx := 0, rdy := 0, rsize := 0 },
+    refAtPixels := [], numInstances := 2 }
+
+/-- The plan of the hand-built text region: one strip (STRIPT = −1 + 2), symbol 0 then
+symbol 1 (DT values ≥ 1: B.11 has no 0). -/
+def textPlan : Encode.Text.Plan :=
+  { dt0 := 1, strips := [{ dt := 2, insts := [{ s := 1, t := 0, id := 0 },
+      { s := 2, t := 0, id := 1 }] }] }
+
+/-- The specification's parameters of the hand-built region. -/
+def textParams : Spec.Text.Params := Spec.Text.Params.ofHeader (textHeader true) handSymbols 0
+
+/-- The hand-built Huffman text region data: header, the symbol ID table (RUNCODE1 has the
+only code, `0`; two symbols of length 1), byte alignment, the region coded by
+`Encode.Text.encodeHuffman` with DT by the user table. -/
+def textData (userDT userFS : Bool := false) : List UInt8 :=
+  let tb : Spec.Text.HuffTables :=
+    { fs := Spec.Huffman.codedB6, ds := Spec.Huffman.codedB8,
+      dt := if userDT then sampleCoded else Spec.Huffman.codedB11,
+      rdw := Spec.Huffman.codedB14, rdh := Spec.Huffman.codedB14,
+      rdx := Spec.Huffman.codedB14, rdy := Spec.Huffman.codedB14, rsize := Spec.Huffman.codedB1,
+      symCodes := (Spec.Huffman.assignCodes [⟨1, 0, 0, .normal⟩, ⟨1, 0, 1, .normal⟩]).getD [] }
+  Encode.serTextRegionHeader (textHeader userDT userFS) ++
+    Encode.Mmr.packBits (runLengthBits [(1, 1)] ++ [false, false]) ++
+    Encode.Mmr.packBits ((Encode.Text.encodeHuffman textParams tb textPlan).getD [])
+
+/-- The hand-built file: a global code table (0), page information (1), the Huffman
+dictionary (2), a text region of type `t` referring to `refs` (3), end of page and file. -/
+def textFile (t : SegmentType := .immediateText) (refs : List Nat := [0, 2])
+    (userDT userFS : Bool := false) (dict : List UInt8 := huffDictData) : ByteArray :=
+  mkFile [seg 0 .tables 0 Encode.File.sampleTable.data (retain := ret true false),
+    seg 1 .pageInfo 1 (pageInfo 12 6), seg 2 .symbolDict 1 dict (retain := ret true false),
+    seg 3 t 1 (textData userDT userFS) (refs := refs) (retain := [true, true, true, false, false]),
+    seg 4 .endOfPage 1 [], seg 5 .endOfFile 0 []] 1
+
+/-- 7.4.3.1.7 on hand-made bits (module doc). -/
+def symbolCodeChecks : IO Nat := do
+  let mut f := 0
+  -- RUNCODE2, 3, 32, 33 of length 2: codes 00, 01, 10, 11
+  let runs := runLengthBits [(2, 2), (3, 2), (32, 2), (33, 2)]
+  let rd (bits : List Bool) (tail : List UInt8 := [0xAB]) :=
+    Reader.ofByteArray (pack (Encode.Mmr.packBits bits ++ tail)) .text
+  -- RUNCODE3, RUNCODE32 + 00, RUNCODE33 + 000, RUNCODE2, RUNCODE2 → 3 3 3 3 0 0 0 2 2
+  let body := [false, true, true, false, false, false, true, true, false, false, false,
+    false, false, false, false]
+  match TextSegment.readSymbolCodes 9 (rd (runs ++ body)) with
+  | .ok (ft, r) =>
+    let dec (b : UInt8) := (ft.decode (BitReader.ofByteArray (pack [b]))).toOption.map (·.1)
+    f := f + (← expect "symbol ID table: 3333000 22 → codes (01 → 8, 110 → 2, 100 → 0)"
+      (dec 0x40 == some (some 8) && dec 0xC0 == some (some 2) && dec 0x80 == some (some 0) &&
+        dec 0x00 == some (some 7) && ft.codes.length == 6))
+    f := f + (← expect "symbol ID table: reader at the next byte boundary (byte 20)"
+      (r.pos == 20))
+  | .error e => f := f + (← expect s!"symbol ID table: {errorLine e}" false)
+  f := f + (← expect "RUNCODE33 past SBNUMSYMS → malformed (text, b = 23, a = 1)"
+    (failsWith (TextSegment.readSymbolCodes 2 (rd (runs ++ [true, true, false, false, false])))
+      .malformed .text fun e => e.b == 23 && e.a == 1))
+  f := f + (← expect "RUNCODE32 first → malformed (text, b = 22)"
+    (failsWith (TextSegment.readSymbolCodes 4 (rd (runs ++ [true, false, false, false])))
+      .malformed .text (·.b == 22)))
+  f := f + (← expect "no symbols: only the 35 lengths are read"
+    (match TextSegment.readSymbolCodes 0 (rd runs []) with
+     | .ok (ft, r) => ft.codes.isEmpty && r.pos == 18
+     | .error _ => false))
+  f := f + (← expect "over-subscribed run codes → malformed (text, b = 21, a = 0)"
+    (failsWith (TextSegment.readSymbolCodes 1 (rd (runLengthBits [(1, 1), (2, 1), (3, 1)])))
+      .malformed .text fun e => e.b == 21 && e.a == 0))
+  return f
+
+/-- Segment wiring of symbol dictionaries and text regions (module doc). -/
+def symbolTextChecks : IO Nat := do
+  let mut f := 0
+  let expected := Encode.Text.compose textParams textPlan
+  f := f + (← expect "hand-built text plan is valid" 
+    (Encode.Text.Plan.valid { textParams with symCodeLen := 1 } textPlan))
+  let pageIs (x : Except Error (Array Page)) : Bool :=
+    match x with
+    | .ok pages => pages.size == 1 && pages.all fun p => p.bitmap.toSpec == expected
+    | .error _ => false
+  f := f + (← expect "Huffman dictionary + Huffman text region (user DT table) decode"
+    (pageIs (decodeFile Limits.default (textFile (userDT := true)))))
+  f := f + (← expect "standard DT table, no table referred"
+    (pageIs (decodeFile Limits.default (textFile (refs := [2])))))
+  f := f + (← expect "references in another order (dictionary, then table)"
+    (pageIs (decodeFile Limits.default (textFile (refs := [2, 0]) (userDT := true)))))
+  f := f + (← expect "user DT selected, no table referred → malformed (text, b = 20, a = 0)"
+    (failsWith (decodeFile Limits.default (textFile (refs := [2]) (userDT := true)))
+      .malformed .text fun e => e.b == 20 && e.a == 0))
+  f := f + (← expect "user FS and DT, one table → second table missing (b = 20, a = 1)"
+    (failsWith (decodeFile Limits.default (textFile (userDT := true) (userFS := true)))
+      .malformed .text fun e => e.b == 20 && e.a == 1))
+  f := f + (← expect "no dictionary referred: SBNUMSYMS = 0, no symbol ID code → malformed"
+    (match decodeFile Limits.default (textFile (refs := [0]) (userDT := true)) with
+     | .error e => e.kind == .malformed
+     | .ok _ => false))
+  f := f + (← expect "maxSymbolsTotal 1: the 2-symbol dictionary → limitExceeded"
+    (failsWith (decodeFile { maxSymbolsTotal := 1 } (textFile (userDT := true)))
+      (.limitExceeded .symbolsTotal) .symbolDict))
+  -- an intermediate text region (4): stored, not placed
+  match walkFile Limits.default (textFile (t := .intermediateText) (userDT := true)) 4 with
+  | .ok st =>
+    f := f + (← expect "intermediate text region stored (region result), dictionary stored"
+      ((match st.stored? 3 with
+        | some (.region ri b) => ri.width == 12 && b.toSpec == expected
+        | _ => false) &&
+       (match st.stored? 2 with
+        | some (.dict d) => d.symbols.toList.map Bitmap.toSpec == handSymbols &&
+            d.contexts.isNone && d.bytes == 6
+        | _ => false)))
+  | .error e => f := f + (← expect s!"intermediate text: {errorLine e}" false)
+  f := f + (← expect "intermediate text region: the page stays blank"
+    (match decodeFile Limits.default (textFile (t := .intermediateText) (userDT := true)) with
+     | .ok pages => pages.size == 1 && pages.all fun p => hasPixels p.bitmap 12 6 fun _ _ => false
+     | .error _ => false))
+  -- contexts: "used" needs a retaining last dictionary; Huffman without SDREFAGG has none
+  let arithHd (used retained : Bool) (template : Nat) : List UInt8 :=
+    Encode.serSymbolDictHeader
+      { flags :=
+          { huffDictFlags with
+            huff := false, ctxUsed := used, ctxRetained := retained, template := template },
+        atPixels := if template = 0 then nominalT0 else [⟨3, -1⟩], refAtPixels := [],
+        numExSyms := 0, numNewSyms := 0 }
+  let sd (d : List UInt8) (refs : List Referred) :=
+    decodeSymbolSegment Limits.default (Reader.ofByteArray (pack (d ++ [0, 0, 0, 0]))) refs
+  f := f + (← expect "context used, no dictionary referred → malformed (symbolDict, b = 21)"
+    (failsWith (sd (arithHd true false 0) []) .malformed .symbolDict (·.b == 21)))
+  f := f + (← expect "context used, last dictionary retained none → b = 21, a = 1"
+    (failsWith (sd (arithHd true false 0) [.dict ⟨#[], none⟩]) .malformed .symbolDict
+      fun e => e.b == 21 && e.a == 1))
+  f := f + (← expect "Huffman, SDREFAGG = 0, context retained → malformed (b = 23)"
+    (failsWith (sd (huffDictData { huffDictFlags with ctxRetained := true }) [])
+      .malformed .symbolDict (·.b == 23)))
+  match sd (arithHd false true 0) [] with
+  | .error e => f := f + (← expect s!"empty arithmetic dictionary retaining: {errorLine e}" false)
+  | .ok d0 =>
+    f := f + (← expect "empty dictionary retains 65536 generic contexts, no refinement ones"
+      (match d0.contexts with
+       | some c => c.gb.size == 65536 && c.gr.size == 0 && d0.symbols.isEmpty
+       | none => false))
+    f := f + (← expect "context used from a retaining dictionary of the same parameters"
+      ((sd (arithHd true false 0) [.dict d0]).toBool))
+    f := f + (← expect "context used, another SDTEMPLATE → malformed (b = 22)"
+      (failsWith (sd (arithHd true false 1) [.dict d0]) .malformed .symbolDict (·.b == 22)))
+    f := f + (← expect "context used: the last referred dictionary counts"
+      (failsWith (sd (arithHd true false 0) [.dict d0, .dict ⟨#[], none⟩]) .malformed
+        .symbolDict (·.b == 21)))
+  f := f + (← expect "Huffman dictionary, user DH selected, no table → malformed (b = 20)"
+    (failsWith (sd (huffDictData { huffDictFlags with huffDH := 3 }) []) .malformed
+      .symbolDict (·.b == 20)))
+  return f
+
 /-! ## 3. Corpus -/
 
 /-- Segment type codes decoded so far (generic regions, intermediate included; refinement
 regions; page information, end of page, stripe and file, profiles, code tables, extension;
 task 4.7). -/
-def supportedTypes : List Nat := [36, 38, 39, 40, 42, 43, 48, 49, 50, 51, 52, 53, 62]
+def supportedTypes : List Nat := [0, 4, 6, 7, 36, 38, 39, 40, 42, 43, 48, 49, 50, 51, 52, 53, 62]
 
 /-- jbig2dec 0.20 stops at an intermediate generic region (type 36, NYI). -/
 def nyi36 : String := "jbig2dec 0.20 does not implement the intermediate generic region (36)"
@@ -563,6 +782,62 @@ def refineDeviations : List (String × String × Option String) :=
      "bitmap-refine-tpgron", "bitmap-refine", "bitmap-trailing-7fff-stripped-harder-refine"
    ].map fun n => (n ++ ".jbig2", nyi36, some "bitmap.jbig2"))
 
+/-- The symbol dictionary and text region streams of 5.6 on which we and jbig2dec 0.20
+disagree (the reasons of `scripts/diff-pages.py`, abridged). Every hayro stream here codes
+its reference image `honeycomb`, which jbig2dec decodes from `symbol.jbig2`; every SerenityOS
+`bitmap-symbol-*` stream codes the image of `bitmap.jbig2`. -/
+def symbolDeviations : List (String × String × Option String) :=
+  let ctx := "jbig2dec does not implement bitmap coding context used/retained (NYI)"
+  let longRefs := "jbig2dec decodes nothing for a segment with more than 4 references"
+  let build := "jbig2dec's Huffman table builder fails ('ran off the end of the entries table')"
+  let huffRef := "jbig2dec decodes a Huffman-coded refinement with the segment's arithmetic \
+    state, not a fresh decoder on the BMSIZE bytes (5.1/5.2 choice)"
+  let short := "jbig2dec rejects a code table ending exactly at the end of its data"
+  let lenId := "hayro lenient: symbol ID >= SBNUMSYMS, malformed here; 7.4 decides"
+  let lenOob := "hayro lenient: strip without its final OOB, refused here (5.1); 7.4 decides"
+  let hay (r : String) (ns : List String) := ns.map fun n => (n ++ ".jbig2", r, some "symbol.jbig2")
+  let ser (r : String) (ns : List String) := ns.map fun n => (n ++ ".jbig2", r, some "bitmap.jbig2")
+  hay ctx ["symbol_context_reuse", "symbol_context_reuse_refine",
+    "symbol_huffman_context_reuse_refine", "symbol_huffman_context_reuse_refine_table",
+    "symbol_huffman_refine_after_arithmetic"] ++
+  ser ctx ["bitmap-symbol-context-reuse", "bitmap-symbol-context-reuse-refagg",
+    "bitmap-symbol-context-reuse-huffman-refagg"] ++
+  hay longRefs ["symbol_many_dictionaries", "huffman_text_refine_custom_sizes_offsets"] ++
+  ser longRefs ["bitmap-symbol-manyrefs", "bitmap-symbol-texthuffrefinecustom",
+    "bitmap-symbol-texthuffrefinecustomposdims"] ++
+  hay build ["huffman_custom_aggregate_count", "huffman_custom_table_long_prefixes",
+    "huffman_many_symbols", "symbol_huffman_aggregate", "symbol_huffman_aggregate_then_refine"] ++
+  ser build ["bitmap-symbol-symhuffrefine-textrefine",
+    "bitmap-symbol-symhuffrefine-textrefine-export", "bitmap-symbol-symhuffrefineseveral"] ++
+  hay short ["huffman_custom_tables", "huffman_text_refine_custom",
+    "huffman_text_refine_custom_data_size"] ++
+  hay huffRef ["symbol_huffman_refine_one", "symbol_huffman_refine_offsets",
+    "huffman_text_refine", "huffman_text_refine_b15", "huffman_text_refine_custom_offsets",
+    "huffman_text_refine_custom_sizes", "huffman_text_refine_custom_x_offset",
+    "huffman_text_refine_different_offset_tables", "huffman_text_refine_global_tables",
+    "huffman_text_refine_large_offsets", "symbol_huffman_refine_text_refine",
+    "symbol_huffman_refine_text_refine_export"] ++
+  ser huffRef ["bitmap-symbol-symhuffrefineone", "bitmap-symbol-texthuffrefine",
+    "bitmap-symbol-texthuffrefineB15", "bitmap-symbol-texthuffrefinecustomdims",
+    "bitmap-symbol-texthuffrefinecustompos-global", "bitmap-symbol-texthuffrefinecustompos",
+    "bitmap-symbol-texthuffrefinecustomsize"] ++
+  hay "jbig2dec renders an instance placed far to the left differently from hayro's reference"
+    ["text_instance_far_left"] ++
+  [ ("lenient_failing_region.jbig2", lenId, none),
+    ("lenient_symbol_out_of_range.jbig2", lenId, none),
+    ("lenient_missing_final_oob.jbig2", lenOob, none),
+    ("lenient_missing_final_oob_huffman.jbig2", lenOob, none),
+    ("lenient_missing_reference.jbig2", "hayro lenient: missing referred segment \
+      (segmentGraph); 7.4 decides", none),
+    ("malformed_symbol_dictionary_garbage_data.jbig2", "hayro malformed: refused here as by \
+      hayro; jbig2dec decodes something", none),
+    ("malformed_huffman_value_out_of_range.jbig2", "hayro malformed: Huffman values are \
+      unbounded Int here; hayro refuses > 32 bits, jbig2dec the table", none) ]
+
+/-- Streams on which jbig2dec 0.20 does not terminate: not given to it; we must refuse them
+(hayro's malformed set). -/
+def jbig2decLoops : List String := ["malformed_symbol_dictionary_empty_height_classes.jbig2"]
+
 /-- Streams on which we and jbig2dec 0.20 knowingly disagree (3.9's and 4.7's findings), with the
 reason, and optionally a stream of the same directory coding the same page that jbig2dec
 decodes: our page must then equal jbig2dec's page of that stream. -/
@@ -581,7 +856,7 @@ def knownDeviations : List (String × String × Option String) :=
     ("lenient_mmr_rows_missing.jbig2", "MMR data ends before the last row: truncated (3.7a); \
       jbig2dec leaves the rows white; 7.4 decides", none),
     ("lenient_reserved_region_flags.jbig2", "reserved region flag bits: malformed (1.4); \
-      7.4 decides", none) ] ++ refineDeviations
+      7.4 decides", none) ] ++ refineDeviations ++ symbolDeviations
 
 /-- Runs `jbig2dec -t pbm -o tmp p`: `some (exit code, output bytes, stderr)`, `none` when
 it could not be run. -/
@@ -632,6 +907,10 @@ def runCorpusWith (keep : String → Bool) : IO Nat := do
       nStreams := nStreams + 1
       let ours := decodeFile Limits.default d
       if ours.toBool then nDecoded := nDecoded + 1
+      if jbig2decLoops.contains name then
+        f := f + (← expect s!"{name}: refused (jbig2dec not run: it does not terminate)"
+          (!ours.toBool))
+        continue
       if !tool then
         if let .error e := ours then IO.println s!"    {name}: we fail ({errorLine e})"
         continue
@@ -663,6 +942,43 @@ def runCorpusWith (keep : String → Bool) : IO Nat := do
      else "jbig2dec not installed, comparison skipped"}"
   return f
 
+/-- A sequential file with the segments of `bytes` whose type code is not in `drop` (the
+same headers and data). -/
+def dropTypes (bytes : ByteArray) (drop : List Nat) : Option ByteArray :=
+  match parseFile Limits.default bytes with
+  | .ok pf =>
+    pf.header.map fun fh =>
+      let segs := pf.segments.toList.filter fun s => !drop.contains s.header.type.toCode
+      pack (Encode.serialiseFileHeader { fh with organisation := .sequential } ++
+        (segs.map fun s => Encode.serialiseHeader s.header ++
+          (bytes.extract s.dataStart (s.dataStart + s.dataLen)).toList).flatten)
+  | .error _ => none
+
+/-- Annex H.1 (`annex-h.jbig2`): its pages 1 and 2 hold halftone regions (phase 6), so the
+file is compared without its pattern dictionaries and halftone regions (types 16, 23):
+symbol dictionaries (global and per page), text regions and generic regions on three pages,
+against jbig2dec on the same filtered file. -/
+def annexHCheck : IO Nat := do
+  let p : System.FilePath := "corpus/files/jbig2dec/annex-h.jbig2"
+  if !(← p.pathExists) then return 0
+  let some d := dropTypes (← IO.FS.readBinFile p) [16, 23]
+    | expect "annex-h: filtered file" false
+  let ours := decodeFile Limits.default d
+  let mut f ← expect "annex-h without halftones: three pages" (match ours with
+    | .ok pages => pages.size == 3
+    | .error _ => false)
+  if !(← haveJbig2dec) then return f
+  let (h, tmp) ← IO.FS.createTempFile
+  h.write d
+  h.flush
+  let ref ← runJbig2dec tmp
+  try IO.FS.removeFile tmp catch _ => pure ()
+  f := f + (← expect "annex-h without halftones: pages = jbig2dec's"
+    (match ours, ref with
+     | .ok pages, some (0, out, _) => pbmFile pages == out
+     | _, _ => false))
+  return f
+
 /-- The corpus part over every stream. -/
 def runCorpus : IO Nat := runCorpusWith fun _ => true
 
@@ -678,7 +994,10 @@ def run : IO Nat := do
   f := f + (← gapChecks)
   f := f + (← refineChecks)
   f := f + (← storeChecks)
+  f := f + (← symbolCodeChecks)
+  f := f + (← symbolTextChecks)
   f := f + (← runCorpus)
+  f := f + (← annexHCheck)
   return f
 
 end JBIG2.Tests.Decode

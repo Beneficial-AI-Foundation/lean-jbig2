@@ -1,7 +1,10 @@
 import JBIG2Encode.MQ
 import JBIG2Encode.Generic
+import JBIG2Encode.Halftone
 import JBIG2Encode.File
 import JBIG2Encode.Huffman
+import JBIG2Encode.Text
+import JBIG2Encode.SymbolDict
 import JBIG2Encode.Refine
 import JBIG2Encode.Mmr
 import JBIG2Encode.IntCode
