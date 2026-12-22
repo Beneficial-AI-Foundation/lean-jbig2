@@ -79,7 +79,8 @@ segment data, not the region information's height — the caller (task 3.9) pass
 ## Performance notes
 
 Table-driven code reads (one array access per code), runs painted by whole bytes, the
-reference row scanned by bytes. Loop state is passed as separate arguments, not a record.
+reference row scanned by absolute byte index. A mixed byte is loaded once and its eight
+bit positions are unrolled. Loop state is passed as separate arguments, not a record.
 Every loop runs on explicit fuel: a row on `bitsLeft + 1` mode codes (each consumes a bit),
 a run on `bitsLeft + 1` codes, the rows by structural recursion on `h`, the reference scan
 on `w + 1` steps, a search on `C.size + 1` steps.
@@ -340,11 +341,131 @@ def changesFrom (bm : Bitmap) (y : Nat) : (fuel x : Nat) → (col : Bool) → Ar
       if p != col then changesFrom bm y fuel (x + 1) p (acc.push x)
       else changesFrom bm y fuel (x + 1) col acc
 
+/-- Append the column if the incoming pixel differs from its predecessor. -/
+@[inline] private def pushChange (acc : Array Nat) (x : Nat) (prev p : Bool) : Array Nat :=
+  if p != prev then acc.push x else acc
+
+/-- Scan a mixed byte with constant bit positions, in column order. -/
+@[inline] private def scanByte (v : UInt8) (x : Nat) (col : Bool) (acc : Array Nat) : Array Nat :=
+  let p := Bitmap.bitAt v
+  let acc := pushChange acc x col (p 0)
+  let acc := pushChange acc (x + 1) (p 0) (p 1)
+  let acc := pushChange acc (x + 2) (p 1) (p 2)
+  let acc := pushChange acc (x + 3) (p 2) (p 3)
+  let acc := pushChange acc (x + 4) (p 3) (p 4)
+  let acc := pushChange acc (x + 5) (p 4) (p 5)
+  let acc := pushChange acc (x + 6) (p 5) (p 6)
+  pushChange acc (x + 7) (p 6) (p 7)
+
+/-- Visit the full bytes in a row by absolute index. Each byte accounts for one
+uniform skip or eight pixel steps of `changesFrom`. Delegate at most seven final
+pixels to that scan, with the remaining fuel. -/
+private def scanBytes (bm : Bitmap) (y : Nat) :
+    (n i : Nat) → i + n ≤ bm.data.size → Nat → Nat → Bool → Array Nat → Array Nat
+  | 0, _, _, x, fuel, col, acc => changesFrom bm y fuel x col acc
+  | n + 1, i, hi, x, fuel, col, acc =>
+    let v := bm.data[i]'(by omega)
+    if v == (if col then 0xFF else 0) then
+      scanBytes bm y n (i + 1) (by omega) (x + 8) (fuel - 1) col acc
+    else
+      scanBytes bm y n (i + 1) (by omega) (x + 8) (fuel - 8) (Bitmap.bitAt v 7)
+        (scanByte v x col acc)
+
+/-- A proof model for the unrolled byte scan. Process the last `n` bits starting
+at bit `k` and return the final colour as well as the accumulated changes. -/
+private def scanBits (v : UInt8) (x : Nat) :
+    Nat → Nat → Bool → Array Nat → Bool × Array Nat
+  | 0, _, col, acc => (col, acc)
+  | n + 1, k, col, acc =>
+    let p := Bitmap.bitAt v k
+    scanBits v x n (k + 1) p (pushChange acc (x + k) col p)
+
+private theorem scanBits_eq (bm : Bitmap) (y x : Nat) (v : UInt8)
+    (hx : x % 8 = 0) (hw : x + 8 ≤ bm.width) (hv : bm.rowByte y (x / 8) = v)
+    (n k fuel : Nat) (col : Bool) (acc : Array Nat) (hk : k + n = 8) (hf : n ≤ fuel)
+    (hs : k = 0 → (v == (if col then (0xFF : UInt8) else 0)) ≠ true) :
+    changesFrom bm y fuel (x + k) col acc =
+      changesFrom bm y (fuel - n) (x + 8) (scanBits v x n k col acc).1
+        (scanBits v x n k col acc).2 := by
+  induction n generalizing k fuel col acc with
+  | zero =>
+    have : k = 8 := by omega
+    subst k
+    rfl
+  | succ n ih =>
+    cases fuel with
+    | zero => omega
+    | succ fuel =>
+      have skip : ((x + k) % 8 == 0 && decide (x + k + 8 ≤ bm.width) &&
+          bm.rowByte y ((x + k) / 8) == (if col then (0xFF : UInt8) else 0)) ≠ true := by
+        intro eq
+        simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at eq
+        obtain ⟨⟨h, _⟩, e⟩ := eq
+        apply hs (by omega)
+        rw [show (x + k) / 8 = x / 8 by omega, hv] at e
+        exact beq_iff_eq.mpr e
+      rw [changesFrom, ite_eq_right (by omega), ite_eq_right skip,
+        show (x + k) / 8 = x / 8 by omega, hv, show (x + k) % 8 = k by omega]
+      simp only [scanBits, Nat.succ_sub_succ_eq_sub, Nat.add_assoc]
+      rw [← ih (k + 1) fuel (Bitmap.bitAt v k) (pushChange acc (x + k) col (Bitmap.bitAt v k))
+        (by omega) (by omega) (by omega)]
+      unfold pushChange
+      split
+      · rfl
+      · rename_i he
+        rw [show Bitmap.bitAt v k = col by simpa using he]
+
+private theorem scanBytes_eq (bm : Bitmap) (y : Nat) (hy : y < bm.height)
+    (n i : Nat) (hi : i + n ≤ bm.data.size) (x fuel : Nat) (col : Bool) (acc : Array Nat)
+    (hx : x % 8 = 0) (hw : x + 8 * n ≤ bm.width) (hf : 8 * n < fuel)
+    (hidx : i = y * bm.stride + x / 8) :
+    scanBytes bm y n i hi x fuel col acc = changesFrom bm y fuel x col acc := by
+  induction n generalizing i x fuel col acc with
+  | zero => rfl
+  | succ n ih =>
+    have hv : bm.rowByte y (x / 8) = bm.data[i]'(by omega) := by
+      subst i
+      unfold Bitmap.rowByte
+      rw [dite_eq_left ⟨hy, Bitmap.div8_lt_strideOf (by omega)⟩]
+    rw [scanBytes]
+    by_cases he : (bm.data[i]'(by omega) == (if col then (0xFF : UInt8) else 0)) = true
+    · rw [ite_eq_left he]
+      cases fuel with
+      | zero => omega
+      | succ fuel =>
+        rw [changesFrom, ite_eq_right (by omega : ¬bm.width ≤ x)]
+        simp only [hx, hv, he, decide_eq_true (by omega : x + 8 ≤ bm.width),
+          beq_self_eq_true, Bool.and_self, ↓reduceIte]
+        exact ih _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)
+    · rw [ite_eq_right he, ih _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)]
+      exact (scanBits_eq bm y x _ hx (by omega) hv 8 0 fuel col acc rfl (by omega) (fun _ => he)).symm
+
+private theorem rowEnd_le (bm : Bitmap) (y : Nat) (hy : y < bm.height) :
+    y * bm.stride + bm.width / 8 ≤ bm.data.size := by
+  rw [bm.size_eq]
+  have h := Nat.mul_le_mul_right bm.stride hy
+  rw [Nat.succ_mul, Nat.mul_comm bm.height] at h
+  change _ ≤ bm.stride * bm.height
+  have : bm.width / 8 ≤ bm.stride := by unfold Bitmap.stride Bitmap.strideOf; omega
+  omega
+
 /-- The changing elements of row `y` of `bm`: the increasing columns `x < width` whose pixel
 differs from pixel `x − 1` (pixel `−1` white). Element `k` starts a black run iff `k` is
 even. -/
 def changesOf (bm : Bitmap) (y : Nat) : Array Nat :=
-  changesFrom bm y (bm.width + 1) 0 false #[]
+  if hy : y < bm.height then
+    scanBytes bm y (bm.width / 8) (y * bm.stride) (rowEnd_le bm y hy) 0 (bm.width + 1) false #[]
+  else changesFrom bm y (bm.width + 1) 0 false #[]
+
+/-- The byte scan yields exactly the changes of the column scan, including rows
+outside the bitmap and any partial last byte. -/
+theorem changesOf_eq_changesFrom (bm : Bitmap) (y : Nat) :
+    changesOf bm y = changesFrom bm y (bm.width + 1) 0 false #[] := by
+  unfold changesOf
+  split
+  · rename_i hy
+    exact scanBytes_eq bm y hy _ _ _ _ _ _ _ rfl (by omega) (by omega) rfl
+  · rfl
 
 /-- The first index `k ≥ start` with `C[k] > x`, or `C.size` (`fuel` bounds the steps). -/
 def seekAbove (C : Array Nat) (x : Nat) : (fuel k : Nat) → Nat
@@ -374,7 +495,19 @@ for `a0` (`start` = the imaginary position) of colour `black`, with `a0 < w` whe
 
 /-- ORs `m` into byte `c` of row `y`. -/
 @[inline] def orByte (bm : Bitmap) (y c : Nat) (m : UInt8) : Bitmap :=
-  bm.setByte y c (bm.rowByte y c ||| m)
+  -- Share the bounds check, stride and absolute index between read and write.
+  let s := (bm.width + 7) / 8
+  { bm with
+    data := if h : y < bm.height ∧ c < s then
+      let i := y * s + c
+      have hi : i < bm.data.size := by
+        rw [bm.size_eq]; exact Bitmap.index_lt h.1 h.2
+      bm.data.set i (bm.data[i] ||| m) hi
+    else bm.data
+    size_eq := by
+      split
+      · rw [Bitmap.byteArray_size_set]; exact bm.size_eq
+      · exact bm.size_eq }
 
 /-- Sets the `n` bytes of row `y` from byte `c` to `0xFF`. -/
 def fillBytes (bm : Bitmap) (y : Nat) : (c n : Nat) → Bitmap

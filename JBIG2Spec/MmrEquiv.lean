@@ -885,7 +885,7 @@ private theorem changesFrom_eq (bm : JBIG2.Bitmap) (y : Nat) : ∀ fuel x (col :
 /-- **The changing elements of row `y`** of a bitmap are the spec's. -/
 theorem changesOf_eq (bm : JBIG2.Bitmap) (y : Nat) :
     (JBIG2.Mmr.changesOf bm y).toList = chgFrom (fun z => bm.get z y) bm.width 0 := by
-  unfold JBIG2.Mmr.changesOf
+  rw [JBIG2.Mmr.changesOf_eq_changesFrom]
   rw [changesFrom_eq bm y _ 0 false #[] (Nat.zero_le _) rfl (by omega)]
   rfl
 
@@ -914,8 +914,15 @@ private theorem get_orByte (bm : JBIG2.Bitmap) (y c : Nat) (m : UInt8) (x y' : N
     (JBIG2.Mmr.orByte bm y c m).get x y' =
       (bm.get x y' || (decide (y' = y ∧ x / 8 = c ∧ x < bm.width ∧ y < bm.height) &&
         JBIG2.Bitmap.bitAt m (x % 8))) := by
-  unfold JBIG2.Mmr.orByte
-  rw [JBIG2.Bitmap.get_setByte]
+  have hor : JBIG2.Mmr.orByte bm y c m = bm.setByte y c (bm.rowByte y c ||| m) := by
+    unfold JBIG2.Mmr.orByte JBIG2.Bitmap.setByte JBIG2.Bitmap.rowByte
+    by_cases h : y < bm.height ∧ c < bm.stride
+    · rw [dite_eq_left h, dite_eq_left h]
+      simp only [dite_eq_left (show y < bm.height ∧ c < (bm.width + 7) / 8 from h)]
+      rfl
+    · rw [dite_eq_right h]
+      simp only [dite_eq_right (show ¬(y < bm.height ∧ c < (bm.width + 7) / 8) from h)]
+  rw [hor, JBIG2.Bitmap.get_setByte]
   by_cases h : y' = y ∧ x / 8 = c ∧ x < bm.width ∧ y < bm.height
   · rw [ite_eq_left h, decide_eq_true h, Bool.true_and, JBIG2.Bitmap.bitAt_or _ _ (by omega)]
     obtain ⟨rfl, rfl, hx, -⟩ := h
