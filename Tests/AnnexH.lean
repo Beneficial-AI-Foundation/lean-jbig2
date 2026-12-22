@@ -4,8 +4,9 @@ import Tests.Decode
 /-!
 # Tests: the Annex H.1 example and the conformance groups (Plan.md §8.1, §8.2; task 6.6)
 
-The evidence for the Phase 6 exit (M6): every conformance stream and the Annex H.1 example
-decode bit-identically to jbig2dec and to the published reference bitmaps and checksums.
+Check the Annex H.1 example and selected conformance streams against published
+checksums, BMPs and jbig2dec. The Annex K attachment has separate tests in
+`Tests/AnnexK.lean`.
 Corpus-backed throughout (skipped when `corpus/files` is absent; run from the repository
 root). Every page is produced by `JBIG2.decodeFile` with the strict options unless stated.
 
@@ -14,10 +15,10 @@ root). Every page is produced by `JBIG2.decodeFile` with the strict options unle
    0.20's (`Tests.Decode.annexHHash`); when jbig2dec is usable (probed with `--version`),
    **each page** equals its page of `jbig2dec -t pbm -o` (compared page by page); SerenityOS's
    statement about the stream (`TestImageDecoder.cpp`, recorded in the manifest's `expect`):
-   pages 1 and 2 are the same image and page 3 is page 2 from offset (4, 1). **Pending:** the
-   reference images published with the stream are the figures of T.88 Annex H.1, and no text
-   of T.88 has been obtained (`docs/standard.md` §1, §4) — the suite prints that the
-   comparison is pending; it is not faked.
+   pages 1 and 2 are the same image and page 3 is page 2 from offset (4, 1). The Annex K suite
+   compares the H.1 listing with all three TT1
+   reference BMPs. `scripts/check-annex-h.py` verifies the listing and compares
+   the printed figures with the same BMPs (see `docs/annex-h-audit.md`).
 2. **Published checksums** (`checksums`): jbig2dec's `test_jbig2dec.py`
    (`corpus/files/jbig2dec-checksums/test_jbig2dec.py`, read and parsed here, not copied)
    lists 67 UBC streams with the SHA-1 of the file and of the decoded document (SHA-1 over
@@ -189,9 +190,7 @@ def annexH (tool : Bool) : IO Nat := do
       | _ => f := f + (← expect "annex-h: jbig2dec could not be run" false)
     IO.println s!"  annexh: annex-h.jbig2 {pages.size} pages, document hash \
       {if sha1 (rasters pages) == annexHHash then "= jbig2dec's" else "DIFFERS"}\
-      {if tool then ", each page compared with jbig2dec's" else " (jbig2dec not installed)"}; \
-      comparison with the reference images of T.88 Annex H.1 PENDING (the T.88 text is not \
-      available, docs/standard.md §4)"
+      {if tool then ", each page compared with jbig2dec's" else " (jbig2dec not installed)"}"
   return f
 
 /-! ## 2. Published checksums -/

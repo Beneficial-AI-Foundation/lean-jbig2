@@ -54,6 +54,7 @@ the model of `JBIG2.Spec.TextEquiv` (task 5.7).
 namespace JBIG2.Spec.SymbolDictEquiv
 
 open JBIG2.MQ (Dec)
+open JBIG2.Spec.SymbolDict (emptyClassLimit heightClassFuel exportRunLimit)
 open JBIG2.Spec.IntCodeEquiv (IntCxs IntCall specCall fastCall LayoutRel Regs call_layout
   layoutRel_init)
 open JBIG2.Spec.MQEquiv (Rel CxRel Sim)
@@ -670,29 +671,27 @@ theorem exportLoop_sim (hs : SourceSim fs ss R) (total : Nat) :
         (Spec.SymbolDict.exportLoop ss total fuel index cur flags b)
   | 0, index, cur, idx, flags, a, b, hidx, hlen, hR => by
     rw [JBIG2.SymbolDict.exportLoop, Spec.SymbolDict.exportLoop]
-    by_cases ht : total ≤ index
-    · simp only [ht, ↓reduceIte, eRel_ok_some]; exact ⟨hidx, hR⟩
-    · simp [ht]
+    simp only [eRel_error_none]
   | fuel + 1, index, cur, idx, flags, a, b, hidx, hlen, hR => by
     rw [JBIG2.SymbolDict.exportLoop, Spec.SymbolDict.exportLoop]
-    by_cases ht : total ≤ index
-    · simp only [ht, ↓reduceIte, eRel_ok_some]; exact ⟨hidx, hR⟩
-    · simp only [ht, ↓reduceIte]
-      have h1 := value_sim hs .iaex hR
-      revert h1
-      generalize fs.value .iaex a = A
-      generalize ss.value .iaex b = B
-      rcases A with e | ⟨run, a1⟩ <;> rcases B with _ | ⟨run', b1⟩ <;> simp only [eRel_ok_some,
-        eRel_error_none, eRel_ok_none, eRel_error_some, imp_self, false_implies]
-      rintro ⟨rfl, h1⟩
-      by_cases hb : run < 0 ∨ total < index + run.toNat
-      · simp only [hb, ↓reduceIte, eRel_error_none]
-      · simp only [hb, ↓reduceIte]
-        apply exportLoop_sim hs total fuel
-        · cases cur <;>
-            simp [pushRange_toList, flagIdx_append, flagIdx_replicate, hidx, hlen]
-        · simp [hlen]
-        · exact h1
+    have h1 := value_sim hs .iaex hR
+    revert h1
+    generalize fs.value .iaex a = A
+    generalize ss.value .iaex b = B
+    rcases A with e | ⟨run, a1⟩ <;> rcases B with _ | ⟨run', b1⟩ <;> simp only [eRel_ok_some,
+      eRel_error_none, eRel_ok_none, eRel_error_some, imp_self, false_implies]
+    rintro ⟨rfl, h1⟩
+    by_cases hb : run < 0 ∨ total < index + run.toNat
+    · simp only [hb, ↓reduceIte, eRel_error_none]
+    · simp only [hb, ↓reduceIte]
+      have placed : (if cur then JBIG2.SymbolDict.pushRange idx index run.toNat else idx).toList =
+          flagIdx 0 (flags ++ List.replicate run.toNat cur) := by
+        cases cur <;> simp [pushRange_toList, flagIdx_append, flagIdx_replicate, hidx, hlen]
+      by_cases done : index + run.toNat = total
+      · simp only [done, ↓reduceIte, eRel_ok_some]
+        exact ⟨placed, h1⟩
+      · simp only [done, ↓reduceIte]
+        exact exportLoop_sim hs total fuel _ _ _ _ placed (by simp [hlen]) h1
 
 end Sim
 
@@ -751,21 +750,21 @@ theorem decode_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
       (fun x y => x.1.toSpec = y.1 ∧ R x.2 y.2)
       (JBIG2.SymbolDict.decode p fs a) (Spec.SymbolDict.decode p.toSpec ss b) := by
   unfold JBIG2.SymbolDict.decode Spec.SymbolDict.decode
-  have h1 := heightLoop_sim hs hr hc (2 * p.numNewSyms + 1) p.numNewSyms 0
+  have h1 := heightLoop_sim hs hr hc (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms) 0
     ⟨p.inputSymbols, #[], 0⟩ ⟨[], [], 0⟩ ⟨by simp [JBIG2.SymbolDict.Params.toSpec], rfl, rfl⟩ hR
   have hn : p.toSpec.numNewSyms = p.numNewSyms := rfl
   rw [hn, JBIG2.SymbolDict.Params.total_toSpec]
   revert h1
-  generalize JBIG2.SymbolDict.heightLoop p fs (2 * p.numNewSyms + 1) p.numNewSyms 0
+  generalize JBIG2.SymbolDict.heightLoop p fs (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms) 0
     ⟨p.inputSymbols, #[], 0⟩ a = A
-  generalize Spec.SymbolDict.heightLoop p.toSpec ss (2 * p.numNewSyms + 1) p.numNewSyms
+  generalize Spec.SymbolDict.heightLoop p.toSpec ss (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms)
     ⟨[], [], 0⟩ b = B
   rcases A with e | ⟨st, a1⟩ <;> rcases B with _ | ⟨sst, b1⟩ <;>
     simp only [bRel_ok_some, bRel_error_none, bRel_ok_none, bRel_error_some, imp_self,
       false_implies]
   · rintro ⟨added, hadd, hbad⟩
     simp only [List.nil_append] at hadd
-    generalize Spec.SymbolDict.exportLoop ss p.total (2 * p.total + 2) 0 false [] b1 = E
+    generalize Spec.SymbolDict.exportLoop ss p.total (exportRunLimit p.total) 0 false [] b1 = E
     rcases E with _ | ⟨flags, b2⟩
     · trivial
     · simp only
@@ -782,10 +781,10 @@ theorem decode_sim (hs : SourceSim fs ss R) {p : JBIG2.SymbolDict.Params}
         rw [this, hadd]
         exact hbad
   · rintro ⟨hst, h1⟩
-    have h2 := exportLoop_sim hs p.total (2 * p.total + 2) 0 false #[] [] rfl rfl h1
+    have h2 := exportLoop_sim hs p.total (exportRunLimit p.total) 0 false #[] [] rfl rfl h1
     revert h2
-    generalize JBIG2.SymbolDict.exportLoop fs p.total (2 * p.total + 2) 0 false #[] a1 = A
-    generalize Spec.SymbolDict.exportLoop ss p.total (2 * p.total + 2) 0 false [] b1 = B
+    generalize JBIG2.SymbolDict.exportLoop fs p.total (exportRunLimit p.total) 0 false #[] a1 = A
+    generalize Spec.SymbolDict.exportLoop ss p.total (exportRunLimit p.total) 0 false [] b1 = B
     rcases A with e | ⟨idx, a2⟩ <;> rcases B with _ | ⟨flags, b2⟩ <;> simp only [eRel_ok_some,
       eRel_error_none, eRel_ok_none, eRel_error_some, imp_self, false_implies, bRel_error_none]
     rintro ⟨hidx, h2⟩

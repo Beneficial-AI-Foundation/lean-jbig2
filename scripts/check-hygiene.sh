@@ -6,6 +6,7 @@
 # --no-axioms  run the source scan only (the axioms audit needs the built libraries)
 # Step 1: python3 -I scripts/hygiene.py scan  (forbidden constructs, theorem listing)
 # Step 2: lake env lean scripts/axioms.lean | hygiene.py axioms  (only standard axioms)
+# Step 3: check the logical dependency closure of both decoder entry points
 # Run after `lake build` (step 2 reads the built .olean files of JBIG2, JBIG2Spec,
 # JBIG2Encode). Self-test of the scanner: python3 -I scripts/hygiene.py --self-test
 set -euo pipefail
@@ -32,6 +33,14 @@ if [ "$axioms" = 1 ]; then
   else
     printf '%s\n' "$out" >&2
     echo "scripts/axioms.lean: failed to elaborate" >&2
+    status=1
+  fi
+  if out="$(cd "$root" && lake env lean -DautoImplicit=false -DrelaxedAutoImplicit=false scripts/closure.lean 2>&1)" &&
+      grep -q '^closure: OK ' <<<"$out"; then
+    printf '%s\n' "$out"
+  else
+    printf '%s\n' "$out" >&2
+    echo "scripts/closure.lean: missing or failed decoder closure audit" >&2
     status=1
   fi
 fi

@@ -1,10 +1,11 @@
 import Tests.Decode
+import JBIG2Spec.Decode
 
 /-!
 # Tests: the complete control procedure (task 7.2)
 
-Plan.md §5.2 "Segments and pages"; T.88 7.1, 7.2.4, 7.2.6, clause 8, Annex D.1/D.2 (secondary
-sources only, see `JBIG2/Decode.lean`). Hand-built files reuse the builders of
+Plan.md §5.2 "Segments and pages"; T.88 7.1, 7.2.4, 7.2.6, 7.4.12, 7.4.14–15, clause 8,
+Annex D.1/D.2 (see `docs/audit/profile.md`). Hand-built files reuse the builders of
 `Tests/Decode.lean` (segment headers from `Encode.serialiseHeader`, generic regions from
 `Encode.Generic`/`Encode.Mmr`, the hand-coded Huffman symbol dictionary and the text region
 of `Encode.Text.encodeHuffman`).
@@ -28,12 +29,11 @@ of `Encode.Text.encodeHuffman`).
 4. **End of stripe on several pages** (`stripeChecks`): two striped pages of unknown height,
    interleaved, each finished at its own last end row + 1; a page without end of stripe
    still fails (`b = 6`) while the other page is fine.
-5. **Profiles and extensions** (`extensionChecks`): a profiles segment and comment
-   extensions (global and on a page, one referring to a dictionary) are ignored; an
-   extension's retention bit 0 releases what it refers to; an optional unknown extension is
-   ignored; a necessary unknown one is `unsupported`.
-6. **jbig2dec** (when installed): every hand-built file of 2–5 whose pages do not interleave
-   gives jbig2dec's pages (`jbig2dec -t pbm -o`); for the interleaved file jbig2dec 0.20
+5. **Profiles and extensions** (`extensionChecks`): profile 1 with terminated comments,
+   extension flags and retention. `malformedMetadata` tests malformed-input policy
+   separately. Both presets and both decoders check pixels or exact metadata errors.
+6. **jbig2dec** (when installed): selected hand-built files of 2–5 without interleaving
+   give jbig2dec's pages (`jbig2dec -t pbm -o`); for the interleaved file jbig2dec 0.20
    keeps one current page and draws the regions on the wrong page (a recorded deviation, not
    checked).
 7. **Corpus** (skipped when `corpus/files` is absent): the multi-page streams (`annex-h` in
@@ -360,50 +360,125 @@ def stripeChecks : IO Nat := do
 
 /-! ## 5. Profiles and extensions -/
 
-/-- A comment extension (7.4.15.1) referring to `refs` with retention bits `retain`. -/
+/-- A terminated single-byte comment (7.4.15.1), including the extra zero after the pair. -/
 def comment (num page : Nat) (refs : List Nat := []) (retain : List Bool := ret false false) :
     List UInt8 × List UInt8 :=
+  seg num .extension page (be32 extSingleByteComment ++ [65, 0, 66, 0, 0]) (refs := refs)
+    (retain := retain)
+
+private abbrev Part := List UInt8 × List UInt8
+
+private def profiles (n page : Nat) (ids : List Nat) : Part :=
+  seg n .profiles page (be32 ids.length ++ ids.flatMap be32)
+
+private def metadataFile (before after : List Part) : ByteArray :=
+  mkFile (before ++ [seg 2 .pageInfo 1 (pageInfo 16 8)] ++ after ++
+    [seg 6 .immediateLosslessGeneric 1 (genericData 16 8 0 0 .or patC false),
+     seg 7 .endOfPage 1 [], seg 8 .endOfFile 0 []]) 1
+
+-- Compare both entry points with the expected pixels or complete diagnostic.
+private def checkMetadata (name : String) (bytes : ByteArray)
+    (expected : Except Error Spec.Bitmap := .ok (Spec.Bitmap.ofFn 16 8 patC)) : IO Nat := do
+  let mut f := 0
+  for (mode, opt) in [("strict", DecodeOptions.strict), ("lenient", .lenient)] do
+    let fast := (decodeFile Limits.default bytes opt).map (Array.map Page.toSpec)
+    for (api, out) in [("fast", fast), ("spec", Spec.decodeFile Limits.default bytes opt)] do
+      let ok := match expected, out with
+        | .ok b, .ok #[p] => p.number == 1 && p.bitmap == b
+        | .error e, .error actual => e == actual
+        | _, _ => false
+      f := f + (← check s!"{name} ({mode}, {api})" ok)
+  return f
+
+private def dictionaryFile (mid : List Part) : ByteArray :=
+  mkFile ([seg 0 .symbolDict 0 huffDictData (retain := ret true false)] ++ mid ++
+    [seg 3 .pageInfo 1 (pageInfo 12 6),
+     seg 4 .immediateText 1 textData (refs := [0]) (retain := ret false true),
+     seg 5 .endOfPage 1 [], seg 6 .endOfFile 0 []]) 1
+
+private def shortComment (num page : Nat) (refs : List Nat := [])
+    (retain : List Bool := ret false false) : Part :=
   seg num .extension page (be32 extSingleByteComment ++ [65, 0, 66, 0]) (refs := refs)
     (retain := retain)
+
+private def necessaryFile (word : Nat) : ByteArray :=
+  mkFile [seg 0 .pageInfo 1 (pageInfo 16 8),
+    seg 1 .extension 1 (be32 word ++ [1, 2, 3]), seg 2 .endOfPage 1 [],
+    seg 3 .endOfFile 0 []] 1
+
+-- Invalid under 7.4.12 or 7.4.14–15. These fixtures pin reader tolerances (6.1).
+private def malformedMetadata : IO Nat := do
+  let mut f := 0
+  let globalOne := profiles 0 0 [1]
+  for (name, bytes) in [
+      ("late global list", metadataFile [comment 0 0, profiles 1 0 [1]] []),
+      ("second global list", metadataFile [globalOne, profiles 1 0 [1]] []),
+      ("page list only", metadataFile [] [profiles 3 1 [1]]),
+      ("duplicate page lists", metadataFile [globalOne] [profiles 3 1 [1], profiles 4 1 [1]]),
+      ("page omits global ID", metadataFile [profiles 0 0 [1, 2]] [profiles 3 1 [1]]),
+      ("profile 5 with arithmetic generic", metadataFile [profiles 0 0 [5]] []),
+      ("comment missing final zero", metadataFile [] [shortComment 3 1])] do
+    f := f + (← checkMetadata s!"tolerated {name}" bytes)
+  -- Keep the original combined malformed fixtures as regression cases.
+  let late := dictionaryFile [profiles 1 0 [1, 3], shortComment 2 0 [0] (ret false true)]
+  let ref := decodeFile Limits.default (dictionaryFile [])
+  f := f + (← check "late list, Huffman despite profile 3, short comment"
+    (match ref, decodeFile Limits.default late with
+     | .ok a, .ok b => a.size == 1 && pbmFile a == pbmFile b && a.all (textPageIs · 12 6)
+     | _, _ => false))
+  f := f + (← checkMetadata "tolerated late list and short comment" late
+    (.ok (Encode.Text.compose textParams textPlan)))
+  let onPage := mkFile [seg 0 .pageInfo 1 (pageInfo 16 8), profiles 1 1 [],
+    shortComment 2 1, seg 3 .extension 1 (be32 0x00001234 ++ [1, 2, 3]),
+    seg 4 .immediateGeneric 1 (genericData 16 8 0 0 .or patC false),
+    seg 5 .endOfPage 1 [], seg 6 .endOfFile 0 []] 1
+  f := f + (← checkMetadata "tolerated page-only empty list and short comment" onPage)
+  f := f + (← sameAsJbig2dec "malformed profiles and comment tolerated" onPage)
+  -- Count is at 13 + 11. Length violations fail before any ID list is built.
+  f := f + (← checkMetadata "short profiles"
+    (metadataFile [seg 0 .profiles 0 (be32 2 ++ be32 1)] [])
+    (.error (.truncated .segment 28 8 4)))
+  f := f + (← checkMetadata "excess profiles"
+    (metadataFile [seg 0 .profiles 0 (be32 0 ++ be32 1)] [])
+    (.error (.malformed .segment 28 4 0)))
+  -- Necessary without the mandatory reserved bit (7.4.14).
+  f := f + (← checkMetadata "invalid necessary" (necessaryFile 0x80001234)
+    (.error (.unsupported .segment 54 0x80001234)))
+  return f
 
 /-- Profile and extension checks (module doc, 5). -/
 def extensionChecks : IO Nat := do
   let mut f := 0
-  let base (mid : List (List UInt8 × List UInt8)) : ByteArray :=
-    mkFile ([seg 0 .symbolDict 0 huffDictData (retain := ret true false)] ++ mid ++
-      [seg 3 .pageInfo 1 (pageInfo 12 6),
-       seg 4 .immediateText 1 textData (refs := [0]) (retain := ret false true),
-       seg 5 .endOfPage 1 [], seg 6 .endOfFile 0 []]) 1
-  let ref := decodeFile Limits.default (base [])
-  f := f + (← check "profiles and comments (global, referring to the dictionary) ignored"
-    (match ref, decodeFile Limits.default
-        (base [seg 1 .profiles 0 (be32 2 ++ be32 1 ++ be32 3), comment 2 0 [0] (ret false true)])
-     with
-     | .ok a, .ok b => a.size == 1 && pbmFile a == pbmFile b && a.all (textPageIs · 12 6)
-     | _, _ => false))
-  -- an extension's retention bit 0 for the dictionary releases it (7.2.4): the text region
-  -- referring to it afterwards is refused by validate (strict); deadRefs keeps it stored
-  let dead := base [comment 2 0 [0] (ret false false)]
-  f := f + (← check "extension with retention bit 0 releases the dictionary → deadReference"
-    (failsWith (decodeFile Limits.default dead) .malformed .segmentGraph))
-  f := f + (← check "the same with deadRefs: decodes"
-    ((decodeFile Limits.default dead { graph := { deadRefs := true } }).toBool))
-  -- on a page: a profiles segment and a comment extension of page 1
-  let onPage := mkFile [seg 0 .pageInfo 1 (pageInfo 16 8), seg 1 .profiles 1 (be32 0),
-    comment 2 1, seg 3 .extension 1 (be32 0x00001234 ++ [1, 2, 3]),
-    seg 4 .immediateGeneric 1 (genericData 16 8 0 0 .or patC false),
-    seg 5 .endOfPage 1 [], seg 6 .endOfFile 0 []] 1
-  f := f + (← check "profiles, comment and optional unknown extension on a page ignored"
-    (match decodeFile Limits.default onPage with
-     | .ok #[p] => hasPixels p.bitmap 16 8 patC
-     | _ => false))
-  let nec := mkFile [seg 0 .pageInfo 1 (pageInfo 16 8),
-    seg 1 .extension 1 (be32 0x80001234 ++ [1, 2, 3]), seg 2 .endOfPage 1 [],
-    seg 3 .endOfFile 0 []] 1
-  f := f + (← check "necessary unknown extension → unsupported (segment, a = type)"
-    (failsWith (decodeFile Limits.default nec) .unsupported .segment (·.a == 0x80001234)))
-  f := f + (← sameAsJbig2dec "profiles, comment and optional extension on a page" onPage)
-  return f
+  -- A leading global list, a single page list containing every global ID,
+  -- and one terminated A=B pair in each of the two comment encodings.
+  let valid := metadataFile [profiles 0 0 [1], comment 1 0]
+    [profiles 3 1 [1], seg 4 .extension 1
+      (be32 extMultiByteComment ++ [0, 65, 0, 0, 0, 66, 0, 0, 0, 0])]
+  f := f + (← checkMetadata "profile 1 and terminated comments" valid)
+  f := f + (← sameAsJbig2dec "profile 1 and terminated comments" valid)
+  f := f + (← checkMetadata "opaque private profile ID" (metadataFile [profiles 0 0 [0x01000000]] []))
+  f := f + (← checkMetadata "unknown optional extension"
+    (metadataFile [] [seg 3 .extension 1 (be32 0x1234 ++ [1, 2, 3])]))
+  -- Structurally valid extension type word, with both bits 31 and 29 set.
+  f := f + (← checkMetadata "necessary unknown" (necessaryFile 0xA0001234)
+    (.error (.unsupported .segment 54 0xA0001234)))
+  let kept := dictionaryFile [comment 2 0 [0] (ret false true)]
+  f := f + (← checkMetadata "comment retains dictionary" kept
+    (.ok (Encode.Text.compose textParams textPlan)))
+  -- A clear bit releases the dictionary before the text segment (7.2.4).
+  -- Check the terminated comment and the original malformed fixture.
+  for (name, release) in [("terminated", comment 2 0 [0] (ret false false)),
+      ("short", shortComment 2 0 [0] (ret false false))] do
+    let dead := dictionaryFile [release]
+    f := f + (← check s!"{name} comment releases dictionary → deadReference"
+      (failsWith (decodeFile Limits.default dead) .malformed .segmentGraph
+        (fun e => e.a == 4 && e.b == 0)))
+    for opt in [{ graph := { deadRefs := true } }, DecodeOptions.lenient] do
+      f := f + (← check s!"{name} comment releases dictionary, deadRefs recovers text"
+        (match decodeFile Limits.default dead opt with
+         | .ok #[p] => textPageIs p 12 6
+         | _ => false))
+  return f + (← malformedMetadata)
 
 /-! ## 7. Corpus multi-page streams -/
 

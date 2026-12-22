@@ -1,3 +1,4 @@
+import Tests.Encode
 import JBIG2
 import JBIG2Spec
 import JBIG2Encode
@@ -26,8 +27,15 @@ import Tests.MQ
 import Tests.IntCode
 import Tests.Api
 import Tests.AnnexH
+import Tests.AnnexK
+import Tests.EmbeddedOrder
 import Tests.GeneratedHalftone
 import Tests.Pdf
+import Tests.Padding
+import Tests.GraphPolicy
+import Tests.Selectors
+import Tests.DictionaryLimits
+import Tests.FieldPolicy
 import Tests.Control
 
 /-!
@@ -75,8 +83,16 @@ def suites : List Suite :=
     { name := "generated-text", run := JBIG2.Tests.GeneratedText.run },
     { name := "api", run := JBIG2.Tests.Api.run },
     { name := "annexh", run := JBIG2.Tests.AnnexH.run },
+    { name := "annexk", run := JBIG2.Tests.AnnexK.run },
+    { name := "embedded-order", run := JBIG2.Tests.EmbeddedOrder.run },
     { name := "generated-halftone", run := JBIG2.Tests.GeneratedHalftone.run },
     { name := "pdf", run := JBIG2.Tests.Pdf.run },
+    { name := "encode", run := JBIG2.Tests.Encode.run },
+    { name := "padding", run := JBIG2.Tests.Padding.run },
+    { name := "graphpolicy", run := JBIG2.Tests.GraphPolicy.run },
+    { name := "selectors", run := JBIG2.Tests.Selectors.run },
+    { name := "dictionary-limits", run := JBIG2.Tests.DictionaryLimits.run },
+    { name := "field-policy", run := JBIG2.Tests.FieldPolicy.run },
     { name := "control", run := JBIG2.Tests.Control.run } ]
 
 end JBIG2.Tests

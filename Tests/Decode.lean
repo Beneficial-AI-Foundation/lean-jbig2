@@ -1,4 +1,6 @@
 import JBIG2.Decode
+import JBIG2Spec.Decode
+import JBIG2Encode.SymbolDict
 import JBIG2Encode.Generic
 import JBIG2Encode.Mmr
 import JBIG2Encode.Segment
@@ -39,6 +41,8 @@ Plan.md §5.2 "Segments and pages", §8; T.88 7.1, clause 8 (secondary sources o
    (53) parsed and stored (`State.table?` = `parseCodeTable`), released by a referring
    segment's retention bit 0 and kept with 1, page results released at the end of their
    page, `Limits.maxRetainedBytes` enforced (stored bitmap + page buffer).
+   Task 8.6live3 (`retainedChecks`): both decoders and presets at the retained limit
+   and one byte below, including interleaving, growth and release of a global dictionary.
    Task 5.6 (`symbolCodeChecks`, `symbolTextChecks`): the symbol ID Huffman table of
    7.4.3.1.7 on hand-made bits (run codes 32 and 33, the resulting B.3 codes, the reader at
    the next byte; a run past SBNUMSYMS `b = 23`, RUNCODE32 first `b = 22`, over-subscribed
@@ -643,6 +647,80 @@ def textFile (t : SegmentType := .immediateText) (refs : List Nat := [0, 2])
     seg 3 t 1 (textData userDT userFS) (refs := refs) (retain := [true, true, true, false, false]),
     seg 4 .endOfPage 1 [], seg 5 .endOfFile 0 []] 1
 
+/-! ## Retained results and open page buffers (8.6live3) -/
+
+private abbrev PageImages := Except Error (List Spec.Bitmap)
+
+/-- Verify each decoder against independent pixels or the complete expected error.
+At the exact cap all pages must decode. One byte below, fail at the segment that
+first needs the full charge. The decoded-byte cap still allows the whole output. -/
+private def retainedBoundary (name : String) (need off : Nat) (images : List Spec.Bitmap)
+    (decode : Limits → PageImages × PageImages) : IO Nat := do
+  let mut failures := 0
+  for cap in [need, need - 1] do
+    let limits := { Limits.default with
+      maxRetainedBytes := cap,
+      maxDecodedBytes := (images.map Spec.Bitmap.bytes).sum }
+    let (fast, spec) := decode limits
+    for (path, got) in [("fast", fast), ("spec", spec)] do
+      let ok := match got with
+        | .ok pages => cap == need && pages == images
+        | .error e => cap < need && e == Error.limitExceeded .retainedBytes .page off need cap
+      failures := failures + (← expect s!"retained {name} {path} limit {cap}" ok)
+  return failures
+
+private def retainedFile (opt : DecodeOptions) (name : String) (need off : Nat)
+    (images : List Spec.Bitmap) (segments : List (List UInt8 × List UInt8)) : IO Nat :=
+  let data := mkFile segments images.length
+  retainedBoundary name need off images fun L =>
+    ((decodeFile L data opt).map fun pages => pages.toList.map (·.bitmap.toSpec),
+     (Spec.decodeFile L data opt).map fun pages => pages.toList.map (·.bitmap))
+
+/-- Short sequential headers occupy 11 bytes plus one per reference, file header
+13 and page information data 19. Derive offsets from those sizes without parsing. -/
+private def retainedChecks : IO Nat := do
+  let mut f := 0
+  let tiny := seg 0 .pageInfo 1 (pageInfo 1 1)
+  let unknown := seg 0 .pageInfo 1 (pageInfo 9 unknownPageHeight false true 3)
+  let stripe := seg 2 .endOfStripe 1 (be32 2)
+  let tail := [seg 3 .endOfPage 1 [], seg 4 .endOfFile 0 []]
+  let region := seg 1 .immediateLosslessGeneric 1 (genericData 9 2 0 1 .or patA false)
+  let painted := Spec.Bitmap.ofFn 9 3 fun x y => y != 0 && patA x (y - 1)
+  let pair := [Spec.Bitmap.new 1 1 false, Spec.Bitmap.new 17 2 true]
+  let finish := [seg 3 .endOfPage 2 [], seg 4 .endOfFile 0 []]
+  -- The two exported symbols cost three packed bytes each. The text region
+  -- grows a zero-row page to twelve bytes in the same step that uses them.
+  let dict := seg 0 .symbolDict 0 huffDictData (retain := ret true false)
+  let info := seg 1 .pageInfo 1 (pageInfo 12 unknownPageHeight false true 6)
+  let text (keep : Bool) := seg 2 .immediateLosslessText 1 textData
+    (refs := [0]) (retain := ret false keep)
+  let last := seg 3 .endOfStripe 1 (be32 5)
+  let expected := [Encode.Text.compose textParams textPlan]
+  let globals := pack (dict.1 ++ dict.2)
+  for (mode, opt) in [("strict", DecodeOptions.strict), ("lenient", DecodeOptions.lenient)] do
+    let file := retainedFile opt
+    f := f + (← file s!"{mode} one pixel" 1 24 [.new 1 1 false] (tiny :: tail))
+    f := f + (← file s!"{mode} stripe growth" 6 69 [.new 9 3 false]
+      (unknown :: seg 1 .endOfStripe 1 (be32 0) :: stripe :: tail))
+    f := f + (← file s!"{mode} region growth" 6 54 [painted] (unknown :: region :: stripe :: tail))
+    f := f + (← file s!"{mode} concurrent pages" 7 54 pair
+      (tiny :: seg 1 .pageInfo 2 (pageInfo 17 2 true) :: seg 2 .endOfPage 1 [] :: finish))
+    f := f + (← file s!"{mode} closed page" 6 65 pair
+      (tiny :: seg 1 .endOfPage 1 [] :: seg 2 .pageInfo 2 (pageInfo 17 2 true) :: finish))
+    f := f + (← file s!"{mode} dictionary before page" 7 (35 + dict.2.length) [.new 1 1 false]
+      (dict :: seg 1 .pageInfo 1 (pageInfo 1 1) :: tail))
+    for keep in [false, true] do
+      let need := if keep || opt.graph.deadRefs then 18 else 12
+      let label := s!"{mode} text retain={keep}"
+      f := f + (← file label need (66 + dict.2.length) expected
+        [dict, info, text keep, last, seg 4 .endOfPage 1 [], seg 5 .endOfFile 0 []])
+      -- Put the dictionary in PDF globals. The text offset is in the image stream.
+      let body := pack ([info, text keep, last].flatMap fun (h,d) => h ++ d)
+      f := f + (← retainedBoundary s!"embedded {label}" need 42 expected fun L =>
+        ((decodeEmbedded L (some globals) body opt).map fun p => [p.bitmap.toSpec],
+         (Spec.decodeEmbedded L (some globals) body opt).map fun p => [p.bitmap]))
+  return f
+
 /-- 7.4.3.1.7 on hand-made bits (module doc). -/
 def symbolCodeChecks : IO Nat := do
   let mut f := 0
@@ -677,9 +755,51 @@ def symbolCodeChecks : IO Nat := do
       .malformed .text fun e => e.b == 21 && e.a == 0))
   return f
 
+-- With no symbols, 6.5.10 still reads one zero. Both public presets
+-- must reject a missing code or a nonzero run with the original offset.
+private def zeroTotalChecks : IO Nat := do
+  let mut f := 0
+  let page := seg 0 .pageInfo 1 (pageInfo 1 1)
+  let plan : Encode.SymbolDict.Plan := ⟨[], []⟩
+  let tb : Spec.SymbolDict.HuffTables :=
+    ⟨Spec.Huffman.codedB4, Spec.Huffman.codedB2, Spec.Huffman.codedB1, Spec.Huffman.codedB1⟩
+  for huff in [false, true] do
+    let hdr : SymbolDictHeader :=
+      { flags := { huffDictFlags with huff }, atPixels := if huff then [] else nominalT0,
+        refAtPixels := [], numExSyms := 0, numNewSyms := 0 }
+    let p := Spec.SymbolDict.Params.ofHeader hdr []
+    let coded := if huff then Encode.SymbolDict.encodeHuffmanBytes p tb plan
+      else some (Encode.SymbolDict.encodeArithBytes p plan)
+    let zero : List UInt8 := if huff then [0] else [0x9F, 0xFF, 0xAC]
+    f := f + (← expect s!"zero-total writer, huff={huff}" (coded == some zero))
+    if huff then
+      -- Five B.1 bits consumed, three sentinel bits left.
+      let out := Spec.SymbolDict.decodeHuffman p tb (bitsOfList [7]) []
+      f := f + (← expect "zero-total B.1 consumes one run"
+        (out.map (·.2.1) == some [true, true, true]))
+    let data (body : List UInt8) :=
+      let dict := seg 1 .symbolDict 1 (Encode.serSymbolDictHeader hdr ++ body)
+      pack (page.1 ++ page.2 ++ dict.1 ++ dict.2)
+    for opt in [DecodeOptions.strict, .lenient] do
+      let check (body : List UInt8) (expected : Option Error) :=
+        match decodeEmbedded Limits.default none (data body) opt,
+            Spec.decodeEmbedded Limits.default none (data body) opt, expected with
+        | .ok a, .ok b, none =>
+          a.bitmap.toSpec == Spec.Bitmap.new 1 1 false && b.bitmap == a.bitmap.toSpec
+        | .error a, .error b, some e => a == e && b == e
+        | _, _, _ => false
+      let mode := s!"huff={huff} firstPage={opt.firstPage}"
+      f := f + (← expect s!"zero-total coded zero {mode}" (check zero none))
+      f := f + (← expect s!"zero-total missing run {mode}" (check [] (some
+        (if huff then Error.truncated .symbolDict 51 1 0 else Error.malformed .symbolDict 59 0 9))))
+      f := f + (← expect s!"zero-total oversized run {mode}"
+        (if huff then check [8] (some (Error.malformed .symbolDict 51 0 9))
+         else check [0, 0, 0, 0] (some (Error.malformed .symbolDict 63 0 9))))
+  return f
+
 /-- Segment wiring of symbol dictionaries and text regions (module doc). -/
 def symbolTextChecks : IO Nat := do
-  let mut f := 0
+  let mut f ← zeroTotalChecks
   let expected := Encode.Text.compose textParams textPlan
   f := f + (← expect "hand-built text plan is valid" 
     (Encode.Text.Plan.valid { textParams with symCodeLen := 1 } textPlan))
@@ -730,8 +850,13 @@ def symbolTextChecks : IO Nat := do
             huff := false, ctxUsed := used, ctxRetained := retained, template := template },
         atPixels := if template = 0 then nominalT0 else [⟨3, -1⟩], refAtPixels := [],
         numExSyms := 0, numNewSyms := 0 }
+  -- The original four zero bytes decode to an oversized IAEX value.
+  let bad := pack (arithHd false true 0 ++ [0, 0, 0, 0])
+  f := f + (← expect "retaining dictionary rejects oversized IAEX"
+    (failsWith (decodeSymbolSegment Limits.default (Reader.ofByteArray bad) [])
+      .malformed .symbolDict (fun e => e.a == 0 && e.b == 9)))
   let sd (d : List UInt8) (refs : List Referred) :=
-    decodeSymbolSegment Limits.default (Reader.ofByteArray (pack (d ++ [0, 0, 0, 0]))) refs
+    decodeSymbolSegment Limits.default (Reader.ofByteArray (pack (d ++ [0x9F, 0xFF, 0xAC]))) refs
   f := f + (← expect "context used, no dictionary referred → malformed (symbolDict, b = 21)"
     (failsWith (sd (arithHd true false 0) []) .malformed .symbolDict (·.b == 21)))
   f := f + (← expect "context used, last dictionary retained none → b = 21, a = 1"
@@ -1232,6 +1357,7 @@ def run : IO Nat := do
   f := f + (← gapChecks)
   f := f + (← refineChecks)
   f := f + (← storeChecks)
+  f := f + (← retainedChecks)
   f := f + (← symbolCodeChecks)
   f := f + (← symbolTextChecks)
   f := f + (← halftoneChecks)

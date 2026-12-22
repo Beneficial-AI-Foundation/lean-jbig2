@@ -1459,25 +1459,29 @@ theorem decodeRows_rel (T : JBIG2.Mmr.CodeTable Mode) (hT : Good T) (hTc : T.cod
               simp only [Function.comp_apply]
               congr 1; omega
 
+private theorem eofb_iff (b : BitReader) (hlen : 24 ≤ b.remBits.length) :
+    eofbCode <+: b.remBits ↔ JBIG2.Mmr.peekPad b 24 = 0x001001 := by
+  have hE : eofbCode.length = 24 := by decide
+  have hEv : bitsToNat 0 eofbCode = 0x001001 := by decide
+  have hpk : JBIG2.Mmr.peekPad b 24 = bitsToNat 0 (b.remBits.take 24) := by
+    rw [peekPad_eq _ _ (by omega), BitReader.peekBitsPad_eq, List.take_append_of_le_length hlen]
+  rw [hpk, List.prefix_iff_eq_take, hE]
+  constructor
+  · intro he; rw [← he, hEv]
+  · intro hv
+    exact JBIG2.Spec.HuffmanEquiv.bitsToNat_inj (by simp [hE]; omega) (by rw [hEv, hv])
+
 /-- `skipEofb` is the spec's `skipEofb` on the remaining bits. -/
 theorem skipEofb_rel (b : BitReader) :
     (JBIG2.Mmr.skipEofb b).remBits = skipEofb b.remBits ∧ Fwd b (JBIG2.Mmr.skipEofb b) := by
   have hl := BitReader.length_remBits b
   have hE : eofbCode.length = 24 := by decide
-  have hEv : bitsToNat 0 eofbCode = 0x001001 := by decide
   unfold JBIG2.Mmr.skipEofb skipEofb
   by_cases h : b.bpos + 24 ≤ 8 * b.stop
   · rw [dite_eq_left h]
     have hlen : 24 ≤ b.remBits.length := by
       rw [hl]; simp only [BitReader.bitsLeft]; omega
-    have hpk : JBIG2.Mmr.peekPad b 24 = bitsToNat 0 (b.remBits.take 24) := by
-      rw [peekPad_eq _ _ (by omega), BitReader.peekBitsPad_eq, List.take_append_of_le_length hlen]
-    have hiff : eofbCode <+: b.remBits ↔ JBIG2.Mmr.peekPad b 24 = 0x001001 := by
-      rw [hpk, List.prefix_iff_eq_take, hE]
-      constructor
-      · intro he; rw [← he, hEv]
-      · intro hv
-        exact JBIG2.Spec.HuffmanEquiv.bitsToNat_inj (by simp [hE]; omega) (by rw [hEv, hv])
+    have hiff := eofb_iff b hlen
     by_cases hp : JBIG2.Mmr.peekPad b 24 = 0x001001
     · rw [ite_eq_left (by simp [hp]), ite_eq_left (hiff.mpr hp), hE]
       obtain ⟨h1, h2⟩ := advance_spec b 24 h
@@ -1508,6 +1512,33 @@ private theorem toReader_align {p total : Nat} {b : BitReader} (hb : Base p tota
   congr 1
   omega
 
+private theorem initialRows_rel (r : Reader) (w h : Nat) (b0 : BitReader)
+    (hb0 : BitReader.ofReader r .mmr = b0) :
+    ERel r.pos (fun (x : JBIG2.Bitmap × BitReader) (z : List (List Bool) × List Bool) =>
+      x.1.toSpec = ⟨w, h, z.1⟩ ∧ x.2.remBits = z.2 ∧ Fwd b0 x.2 ∧
+        Base r.pos b0.remBits.length x.2)
+      (JBIG2.Mmr.decodeRows w h 0 (JBIG2.Bitmap.alloc w h false) #[] b0)
+      (decodeRows w b0.remBits.length h (List.replicate w false) b0.remBits) := by
+  have hTc : JBIG2.Mmr.modeTable.codes = modeCodes := rfl
+  have hbase : Base r.pos b0.remBits.length b0 := by
+    rw [BitReader.length_remBits, ← hb0]
+    have := r.pos_le
+    simp only [Base, BitReader.bitsLeft, BitReader.ofReader]; omega
+  have hR := decodeRows_rel JBIG2.Mmr.modeTable good_modeTable hTc w h 0
+    (JBIG2.Bitmap.alloc w h false) #[] (fun _ => false) b0 rfl (by simp) hbase
+    (by rw [chgFrom_white])
+    (fun x y' _ => by rw [JBIG2.Bitmap.get_alloc]; simp)
+  have hrep : rowList (fun _ => false) w = List.replicate w false := by
+    simp [rowList, List.map_const']
+  rw [hrep] at hR
+  rw [decodeRows_eq]
+  refine ERel.mono ?_ hR
+  rintro ⟨bm, b⟩ ⟨rows, rest⟩ ⟨g1, g2, g3, g4, g5, -⟩
+  simp only at g1 g2 g3 g4 g5
+  simp only [JBIG2.Bitmap.width_alloc, JBIG2.Bitmap.height_alloc] at g4 g5
+  refine ⟨?_, g2, g3, hbase.fwd g3⟩
+  simp only [JBIG2.Bitmap.toSpec, Spec.Bitmap.ofFn, g4, g5, g1, rowOf, rowList, Nat.zero_add]
+
 /-- **C7, fast = spec** (headline): for every byte reader `r` and every size that passes
 the `Limits` check, the fast MMR decoder and the specification on the remaining bits
 (`(BitReader.ofReader r).remBits`) agree: both fail, with the fast error's offset the spec's
@@ -1519,26 +1550,15 @@ theorem c7_mmr_fast_eq (L : Limits) (w h : Nat) (r : Reader)
         x.1.toSpec = z.1 ∧ (BitReader.ofReader x.2 .mmr).remBits = z.2 ∧ x.2.data = r.data ∧
           x.2.stop = r.stop)
       (JBIG2.Mmr.decode L w h r) (decode w h (BitReader.ofReader r .mmr).remBits) := by
-  have hTc : JBIG2.Mmr.modeTable.codes = modeCodes := rfl
   generalize hb0 : BitReader.ofReader r .mmr = b0
-  have hbase : Base r.pos b0.remBits.length b0 := by
-    rw [BitReader.length_remBits, ← hb0]
-    have := r.pos_le
-    simp only [Base, BitReader.bitsLeft, BitReader.ofReader]; omega
   unfold JBIG2.Mmr.decode
   rw [hL]
   simp only
-  rw [hb0, decodeRows_eq]
+  rw [hb0]
   unfold decode
-  have hR := decodeRows_rel JBIG2.Mmr.modeTable good_modeTable hTc w h 0
-    (JBIG2.Bitmap.alloc w h false) #[] (fun _ => false) b0 rfl (by simp) hbase
-    (by rw [chgFrom_white])
-    (fun x y' _ => by rw [JBIG2.Bitmap.get_alloc]; simp)
-  have hrep : rowList (fun _ => false) w = List.replicate w false := by
-    simp [rowList, List.map_const']
-  rw [hrep] at hR
+  have hR := initialRows_rel r w h b0 hb0
   revert hR
-  cases decodeRowsF (decodeRowT JBIG2.Mmr.modeTable) w h 0 (JBIG2.Bitmap.alloc w h false) #[] b0 with
+  cases JBIG2.Mmr.decodeRows w h 0 (JBIG2.Bitmap.alloc w h false) #[] b0 with
   | error e =>
     cases decodeRows w b0.remBits.length h (List.replicate w false) b0.remBits with
     | error e' => intro hh; exact hh
@@ -1550,19 +1570,67 @@ theorem c7_mmr_fast_eq (L : Limits) (w h : Nat) (r : Reader)
       intro hR
       obtain ⟨bm, b⟩ := x
       obtain ⟨rows, rest⟩ := z
-      obtain ⟨g1, g2, g3, g4, g5, -⟩ := hR
-      simp only at g1 g2 g3 g4 g5
-      simp only [JBIG2.Bitmap.width_alloc, JBIG2.Bitmap.height_alloc] at g4 g5
-      have hb := hbase.fwd g3
+      obtain ⟨g1, g2, g3, hb⟩ := hR
+      simp only at g1 g2 g3 hb
       obtain ⟨e1, e2⟩ := skipEofb_rel b
       have hb' := hb.fwd e2
       obtain ⟨a1, a2, a3⟩ := toReader_align hb' r.stage .mmr
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · simp only [JBIG2.Bitmap.toSpec, Spec.Bitmap.ofFn, g4, g5, g1, rowOf, rowList, Nat.zero_add]
+      refine ⟨g1, ?_, ?_, ?_⟩
       · rw [a1, e1, g2]
       · exact a2.trans (e2.1.trans (g3.1.trans (by rw [← hb0]; rfl)))
       · exact a3.trans (e2.2.1.trans (g3.2.1.trans (by rw [← hb0]; rfl)))
 
+/-- C7 for required EOFB, including shifted offsets for short and incorrect markers. -/
+theorem c7_mmr_fast_eq_terminated (L : Limits) (w h : Nat) (r : Reader)
+    (hL : checkBitmapSize L w h .mmr r.pos = .ok ()) :
+    ERel r.pos (fun (x : JBIG2.Bitmap × Reader) (z : Spec.Bitmap × List Bool) =>
+        x.1.toSpec = z.1 ∧ (BitReader.ofReader x.2 .mmr).remBits = z.2 ∧ x.2.data = r.data ∧
+          x.2.stop = r.stop)
+      (JBIG2.Mmr.decodeTerminated L w h r)
+      (decodeTerminated w h (BitReader.ofReader r .mmr).remBits) := by
+  generalize hb0 : BitReader.ofReader r .mmr = b0
+  unfold JBIG2.Mmr.decodeTerminated
+  rw [hL]
+  simp only
+  rw [hb0]
+  unfold decodeTerminated
+  have hR := initialRows_rel r w h b0 hb0
+  revert hR
+  cases JBIG2.Mmr.decodeRows w h 0 (JBIG2.Bitmap.alloc w h false) #[] b0 with
+  | error e =>
+    cases decodeRows w b0.remBits.length h (List.replicate w false) b0.remBits with
+    | error e' => intro hh; exact hh
+    | ok z => intro hh; exact hh.elim
+  | ok x =>
+    cases decodeRows w b0.remBits.length h (List.replicate w false) b0.remBits with
+    | error e' => intro hh; exact hh.elim
+    | ok z =>
+      intro hR
+      obtain ⟨bm, b⟩ := x
+      obtain ⟨rows, rest⟩ := z
+      obtain ⟨g1, g2, g3, hb⟩ := hR
+      simp only at g1 g2 g3 hb
+      subst rest
+      simp only
+      by_cases hlen : b.bpos + 24 ≤ 8 * b.stop
+      · have hbits : 24 ≤ b.remBits.length := by
+          rw [BitReader.length_remBits]; unfold BitReader.bitsLeft; omega
+        rw [dite_eq_left hlen, ite_eq_left hbits]
+        have hiff := eofb_iff b hbits
+        by_cases hp : JBIG2.Mmr.peekPad b 24 = 0x001001
+        · rw [ite_eq_left (by simp [hp]), ite_eq_left (hiff.mpr hp)]
+          obtain ⟨hf, hs⟩ := advance_spec b 24 hlen
+          obtain ⟨a1, a2, a3⟩ := toReader_align (hb.fwd hf) r.stage .mmr
+          refine ⟨g1, ?_, ?_, ?_⟩
+          · rw [a1, hs]
+          · exact a2.trans (hf.1.trans (g3.1.trans (by rw [← hb0]; rfl)))
+          · exact a3.trans (hf.2.1.trans (g3.2.1.trans (by rw [← hb0]; rfl)))
+        · rw [ite_eq_right (by simp [hp]), ite_eq_right (fun h' => hp (hiff.mp h'))]
+          exact (shiftE_malformed hb 6).symm
+      · have hbits : ¬ 24 ≤ b.remBits.length := by
+          rw [BitReader.length_remBits]; unfold BitReader.bitsLeft; omega
+        rw [dite_eq_right hlen, ite_eq_right hbits]
+        exact (shiftE_truncated hb).symm
 
 /-! ## Decoding inverts the reference encoder through bytes -/
 
@@ -1705,6 +1773,43 @@ theorem c7_mmr_roundTrip (L : Limits) (b : Spec.Bitmap) (hb : b.WF) (eofb : Bool
   revert h
   cases JBIG2.Mmr.decode L b.width b.height
       (Reader.ofByteArray (pack (JBIG2.Encode.Mmr.encodeBytes b eofb ++ tail))) with
+  | error e => intro h; exact h.elim
+  | ok x =>
+    intro h
+    obtain ⟨h1, h2, -, -⟩ := h
+    exact ⟨x.1, x.2, rfl, h1, h2⟩
+
+/-- Requiring EOFB on a terminated encoding preserves every following byte. -/
+theorem c7_mmr_spec_roundTrip_tail_terminated (b : Spec.Bitmap) (hb : b.WF) (tail : List UInt8) :
+    decodeTerminated b.width b.height (bitsOfList (JBIG2.Encode.Mmr.encodeBytes b true ++ tail)) =
+      .ok (b, bitsOfList tail) := by
+  rw [← c7_mmr_spec_roundTrip_tail b hb true tail (.inl rfl)]
+  obtain ⟨w, h, rows⟩ := b
+  obtain ⟨hl, hw⟩ := hb
+  simp only at hl hw
+  subst hl
+  simp only [JBIG2.Encode.Mmr.encodeBytes, bitsOfList_append]
+  rw [bitsOfList_packBits _ _ (Nat.le_refl _)]
+  simp only [JBIG2.Encode.Mmr.encode, ↓reduceIte, List.append_assoc]
+  unfold decodeTerminated decode
+  rw [JBIG2.Encode.Mmr.decodeRows_encodeRows w _ rows _ _ hw]
+  have hE : eofbCode.length = 24 := by decide
+  simp [skipEofb, hE]
+
+/-- The fast required-marker decoder inverts terminated encoding with any byte tail. -/
+theorem c7_mmr_roundTrip_terminated (L : Limits) (b : Spec.Bitmap) (hb : b.WF)
+    (tail : List UInt8)
+    (hL : checkBitmapSize L b.width b.height .mmr 0 = .ok ()) :
+    ∃ bm r', JBIG2.Mmr.decodeTerminated L b.width b.height
+        (Reader.ofByteArray (pack (JBIG2.Encode.Mmr.encodeBytes b true ++ tail))) = .ok (bm, r') ∧
+      bm.toSpec = b ∧ (BitReader.ofReader r' .mmr).remBits = bitsOfList tail := by
+  have h := c7_mmr_fast_eq_terminated L b.width b.height
+    (Reader.ofByteArray (pack (JBIG2.Encode.Mmr.encodeBytes b true ++ tail))) hL
+  rw [BitReader.remBits_ofReader (rd_ofByteArray _ _),
+    c7_mmr_spec_roundTrip_tail_terminated b hb tail] at h
+  revert h
+  cases JBIG2.Mmr.decodeTerminated L b.width b.height
+      (Reader.ofByteArray (pack (JBIG2.Encode.Mmr.encodeBytes b true ++ tail))) with
   | error e => intro h; exact h.elim
   | ok x =>
     intro h

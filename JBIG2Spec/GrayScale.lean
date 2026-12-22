@@ -39,12 +39,10 @@ templates 1–3.
   template's `2^bits` contexts, E.3.7) for all planes in sequence — the state and the contexts
   run on from plane to plane (jbig2dec passes one `as` and one `GB_stats`; SerenityOS one
   decoder and one `contexts`; hayro one decoder and one context vector).
-* GSMMR = 1: each plane is an MMR bitmap (`Spec.Mmr.decode`) starting at a byte boundary:
-  after a plane its optional EOFB is consumed and the bits up to the next byte boundary are
-  skipped (`Spec.Mmr.decode` does both), and the next plane starts there (jbig2dec
-  `jbig2_decode_halftone_mmr`: consumes EOFB, `consumed_bytes += (consumed_bits + 7) / 8`;
-  hayro adds each plane's consumed byte count; SerenityOS requires EOFB after each plane —
-  stricter, not followed: EOFB is optional here as in `Spec.Mmr`). **The skip mask is not
+* GSMMR = 1: each plane starts at a byte boundary. T.88 6.2.6 requires EOFB for every
+  grey-scale plane, including the last. `Spec.Mmr.decodeTerminated` consumes the marker
+  immediately after the rows and aligns to the next byte for the following plane.
+  **The skip mask is not
   used with MMR** (MMR coding has no USESKIP: jbig2dec ignores it and warns when
   HENABLESKIP = 1 with HMMR = 1; hayro's MMR path ignores it); GSTEMPLATE is ignored too.
 
@@ -58,11 +56,11 @@ Everything is unbounded (`Nat` values, no 16-bit `GSVALS` as jbig2dec, which rej
 HBPP > 16); the caller bounds GSW · GSH · GSBPP with `Limits`. Loops are structural on the
 number of planes.
 
-**Sources** (no T.88 text read; secondary sources at the commits pinned in
-`docs/standard.md` §1.2): SerenityOS `JBIG2Loader.cpp` (`grayscale_image_decoding_procedure`,
+**Sources** for MMR framing: T.88 (08/2018) 6.2.6, p. 20 and Annex C.
+Secondary sources (commits pinned in `docs/standard.md` §1.2): SerenityOS
+`JBIG2Loader.cpp` (`grayscale_image_decoding_procedure`,
 quoting C.5 and Table C.4), jbig2dec `jbig2_halftone.c` (`jbig2_decode_gray_scale_image`) and
-`jbig2_mmr.c` (`jbig2_decode_halftone_mmr`), hayro-jbig2 `src/gray_scale.rs`. Re-check
-against the text.
+`jbig2_mmr.c` (`jbig2_decode_halftone_mmr`), hayro-jbig2 `src/gray_scale.rs`.
 -/
 
 namespace JBIG2.Spec.GrayScale
@@ -130,13 +128,13 @@ def arithPlanes (gp : Generic.Params) :
       | some (bs, s, cxs) => some (b :: bs, s, cxs)
 
 /-- Decodes `n` coded `w × h` bit planes in sequence (most significant first) with MMR, each
-starting at a byte boundary (after the previous plane's optional EOFB and alignment, done by
-`Spec.Mmr.decode`). Returns the planes in decoding order and the remaining bits; `none` on an
-MMR error. -/
+starting at a byte boundary (after the previous plane's required EOFB and alignment, done by
+`Spec.Mmr.decodeTerminated`). Returns the planes in decoding order and the remaining bits,
+or `none` on an MMR error. -/
 def mmrPlanes (w h : Nat) : (n : Nat) → List Bool → Option (List Bitmap × List Bool)
   | 0, bits => some ([], bits)
   | n + 1, bits =>
-    match Mmr.decode w h bits with
+    match Mmr.decodeTerminated w h bits with
     | .error _ => none
     | .ok (b, rest) =>
       match mmrPlanes w h n rest with

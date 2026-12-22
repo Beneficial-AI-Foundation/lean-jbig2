@@ -1,4 +1,8 @@
 import JBIG2.SegmentData
+import JBIG2.File
+import JBIG2Encode.File
+import JBIG2Encode.Halftone
+import JBIG2Spec.Decode
 
 /-!
 # Unit tests: data headers of the coded segment types (task 1.5)
@@ -181,6 +185,37 @@ def runText : IO Nat := do
 
 /-! ## Pattern dictionary and halftone region -/
 
+-- One embedded pixel, two patterns (white and black), one coded cell
+-- selecting black. The dictionary is retained until the halftone uses it.
+-- Exercise every syntactically defined flags byte in both public decoders.
+private def embeddedHalftone (d h : Nat) (opt : DecodeOptions) : Bool :=
+  let pats := [Spec.Bitmap.new 1 1 false, Spec.Bitmap.new 1 1 true]
+  let pd : PatternDictHeader := ⟨d % 2 == 1, d / 2, 1, 1, 1⟩
+  let op := (CombOp.ofNat? (h / 16 % 8)).getD .or
+  let fill := h >= 128
+  let flags : HalftoneFlags := ⟨h % 2 == 1, h / 2 % 4, h / 8 % 2 == 1, op, fill⟩
+  let ht : HalftoneHeader := ⟨⟨1, 1, 0, 0, .or⟩, flags, 1, 1, 0, 0, 256, 0⟩
+  let seg (i kind : Nat) (refs body : List UInt8) :=
+    be32 i ++ [kind.toUInt8] ++ refs ++ [1] ++ be32 body.length ++ body
+  let info := seg 0 48 [0] (be32 1 ++ be32 1 ++ be32 0 ++ be32 0 ++ [0, 0, 0])
+  let dict := seg 1 16 [1] (Encode.Halftone.patternDictData pd pats)
+  let region := seg 2 22 [0x20, 1] (Encode.Halftone.halftoneData ht pd pats [[1]])
+  let data := pack (info ++ dict ++ region)
+  let fast := (decodeEmbedded Limits.default none data opt).map Page.toSpec
+  let spec := Spec.decodeEmbedded Limits.default none data opt
+  let rejected (off v : Nat) :=
+    let expected := some (Error.malformed .segment off v 7)
+    err? fast == expected && err? spec == expected
+  if d % 2 == 1 && d != 1 then rejected (info.length + 11) d
+  else if h % 2 == 1 && h % 16 != 1 then rejected (info.length + dict.length + 12 + 17) h
+  else
+    let pixel := match op with
+      | .or | .replace => true
+      | .and | .xnor => fill
+      | .xor => !fill
+    let expected := some (Spec.Bitmap.new 1 1 pixel)
+    fast.toOption.map (·.bitmap) == expected && spec.toOption.map (·.bitmap) == expected
+
 /-- Pattern dictionary headers (7.4.4.1). -/
 def runPattern : IO Nat := do
   let mut f := 0
@@ -188,6 +223,15 @@ def runPattern : IO Nat := do
   f := f + (← expect "pattern fields" (val? ok == some
     { mmr := true, template := 2, width := 8, height := 255, grayMax := 65536 }))
   f := f + (← expect "pattern size 7" (posAfter? ok == some 7))
+  -- Raw 05 round-trips, but segment validation precedes size limits and data reads.
+  let body := rdr [0x05, 8, 255, 0, 1, 0, 0] .patternDict
+  let expected := some (Error.malformed .patternDict 0 5 7)
+  f := f + (← expect "pattern 05 checked before body"
+    (err? (decodePatternDictSegment Limits.default body) == expected &&
+      err? (Spec.decodePatternDictSegment Limits.default body) == expected))
+  for d in List.range 8 do
+    f := f + (← expect s!"embedded pattern strict {d}" (embeddedHalftone d 1 .strict))
+    f := f + (← expect s!"embedded pattern lenient {d}" (embeddedHalftone d 1 .lenient))
   for v in [0x08, 0x10, 0x80, 0xF8] do
     f := f + (← expect s!"pattern reserved {v}"
       (err? (parsePatternDictHeader (rdr [UInt8.ofNat v, 4, 4, 0, 0, 0, 15])) ==
@@ -216,6 +260,17 @@ def runHalftone : IO Nat := do
       gridWidth := 8, gridHeight := 9, gridX := -2, gridY := 2147483647, vecX := 1024,
       vecY := 65535 }))
   f := f + (← expect "halftone size 38" (posAfter? ok == some 38))
+  -- Raw CB round-trips. Rejection precedes dictionary inspection and plane reads.
+  let body := rdr (regionBytes ++ halftoneTail 0xCB) .halftone
+  let pd : PatternDictionary := ⟨default, #[]⟩
+  let expected := some (Error.malformed .halftone 17 0xCB 7)
+  f := f + (← expect "halftone CB checked before body"
+    (err? (decodeHalftoneSegment Limits.default body pd) == expected &&
+      err? (Spec.decodeHalftoneSegment Limits.default body pd.toSpec) == expected))
+  for h in List.range 256 do
+    if h / 16 % 8 < 5 then
+      f := f + (← expect s!"embedded halftone strict {h}" (embeddedHalftone 1 h .strict))
+      f := f + (← expect s!"embedded halftone lenient {h}" (embeddedHalftone 1 h .lenient))
   for v in [0x50, 0x60, 0x70, 0xF0] do
     f := f + (← expect s!"halftone combop undefined {v}"
       (err? (parseHalftoneHeader (rdr (regionBytes ++ halftoneTail (UInt8.ofNat v)))) ==
@@ -229,6 +284,63 @@ def runHalftone : IO Nat := do
   return f
 
 /-! ## Generic and refinement regions -/
+
+-- Every byte, including reserved combinations. Determine the AT extent
+-- independently of the parser and require byte-exact reserialization.
+private def genericHeaderByte (v : Nat) : Bool :=
+  let mmr := v % 2 == 1
+  let template := v / 2 % 4
+  let active := v == 0x10 || v == 0x18
+  let count := if mmr then 0 else if template != 0 then 1 else if active then 12 else 4
+  let ats := (List.range count).flatMap fun i => [i.toUInt8, 0xFF]
+  let bytes := regionBytes ++ [v.toUInt8] ++ ats
+  match parseGenericRegionHeader (rdr (bytes ++ [0xAA])) with
+  | .error e => v >= 32 && e == Error.malformed .segment 17 v 1
+  | .ok (h, r) =>
+    v < 32 && h.flags == ⟨mmr, template, v / 8 % 2 == 1, v >= 16⟩ &&
+      h.flags.effectiveExt == active && (Generic.Params.ofHeader h).ext == active &&
+      (Encode.File.genericParams h).ext == active && h.atPixels.length == count &&
+      r.pos == bytes.length && unknownAtBytes v == ats.length &&
+      Encode.serGenericRegionHeader h == bytes
+
+-- Real coded data. Unused EXTTEMPLATE only changes byte 17. Check the
+-- recovered pixels, or the exact diagnostic for MMR with a nonzero template.
+private def genericFlagDispatch (v : Nat) (unknown : Bool) : Bool :=
+  let mmr := v % 2 == 1
+  let t := v / 2 % 4
+  let ri : RegionInfo := ⟨9, 3, 2, 1, .or⟩
+  let flags : GenericFlags := ⟨mmr, t, v / 8 % 2 == 1, false⟩
+  let hdr : GenericRegionHeader := ⟨ri, flags, if mmr then [] else [px (if t == 1 then 3 else 2) (-1)]⟩
+  let src := Spec.Bitmap.ofFn 9 3 fun x y => (x + 2 * y) % 5 < 2
+  let bytes := Encode.File.genericData hdr src unknown
+  let changed := bytes.set 17 v.toUInt8
+  let withExt := { hdr with flags := { flags with ext := v >= 16 } }
+  let r := rdr changed
+  let fast := decodeGenericSegment Limits.default r unknown
+  let spec := Spec.decodeGenericSegment Limits.default r unknown
+  Encode.File.genericData withExt src unknown == changed &&
+    if mmr && t != 0 then
+      let expected := some (Error.malformed .segment 17 v 7)
+      err? fast == expected && err? spec == expected
+    else
+      fast.toOption.map (fun (info, b) => (info, b.toSpec)) == some (ri, src) &&
+        spec.toOption == some (ri, src)
+
+-- One white pixel (V(0)), immediate generic region. The flags are at
+-- byte 30 (page info) + 11 (segment header) + 17 (region info).
+private def embeddedMMR (v : Nat) (opt : DecodeOptions) : Bool :=
+  let seg (i kind : Nat) (data : List UInt8) :=
+    be32 i ++ [kind.toUInt8, 0, 1] ++ be32 data.length ++ data
+  let fields := be32 1 ++ be32 1 ++ be32 0 ++ be32 0
+  let data := pack (seg 0 48 (fields ++ [0, 0, 0]) ++ seg 1 38 (fields ++ [0, v.toUInt8, 0x80]))
+  let fast := (decodeEmbedded Limits.default none data opt).map Page.toSpec
+  let spec := Spec.decodeEmbedded Limits.default none data opt
+  if v / 2 % 4 == 0 then
+    let white := some (Spec.Bitmap.new 1 1 false)
+    fast.toOption.map (·.bitmap) == white && spec.toOption.map (·.bitmap) == white
+  else
+    let expected := some (Error.malformed .segment 58 v 7)
+    err? fast == expected && err? spec == expected
 
 /-- Generic region headers (7.4.6.1–7.4.6.3). -/
 def runGeneric : IO Nat := do
@@ -248,7 +360,7 @@ def runGeneric : IO Nat := do
   f := f + (← expect "generic mmr no AT" ((val? okM).map (fun h => (h.flags.mmr, h.atPixels)) ==
     some (true, [])))
   f := f + (← expect "generic mmr size 18" (posAfter? okM == some 18))
-  -- MMR with GBTEMPLATE ≠ 0 is kept (left to 3.9)
+  -- Preserve raw syntax even for combinations rejected at dispatch.
   f := f + (← expect "generic mmr template 1 kept"
     (posAfter? (parseGenericRegionHeader (rdr (regionBytes ++ [0x03]))) == some 18))
   -- extended template: 12 AT pixels, 24 bytes
@@ -260,10 +372,22 @@ def runGeneric : IO Nat := do
   f := f + (← expect "generic extended truncated"
     (err? (parseGenericRegionHeader (rdr (regionBytes ++ [0x10] ++ ext.take 23))) ==
       some (Error.truncated .segment 41 1 0)))
-  for v in [0x11, 0x12, 0x14, 0x16, 0x1F] do
-    f := f + (← expect s!"generic EXTTEMPLATE misuse {v}"
-      (err? (parseGenericRegionHeader (rdr (regionBytes ++ [UInt8.ofNat v] ++ ext))) ==
-        some (Error.malformed .segment 17 v 5)))
+  for v in List.range 256 do
+    f := f + (← expect s!"generic header flag byte {v}" (genericHeaderByte v))
+    if v < 0x20 && v % 2 == 1 then
+      f := f + (← expect s!"embedded MMR strict {v}" (embeddedMMR v .strict))
+      f := f + (← expect s!"embedded MMR lenient {v}" (embeddedMMR v .lenient))
+    if v < 0x20 && (v % 2 == 1 || (0x10 < v && v != 0x18)) then
+      for unknown in [false, true] do
+        f := f + (← expect s!"generic flags {v} unknown length {unknown}"
+          (genericFlagDispatch v unknown))
+  -- An invalid header takes precedence over a missing body or row count.
+  let shifted := (rdr ([0, 0, 0] ++ regionBytes ++ [0x1F]) .generic).skip 3
+  for unknown in [false, true] do
+    let expected := some (Error.malformed .generic 20 0x1F 7)
+    f := f + (← expect s!"generic flags before body, unknown length {unknown}"
+      (err? (shifted.bind fun r => decodeGenericSegment Limits.default r unknown) == expected &&
+       err? (shifted.bind fun r => Spec.decodeGenericSegment Limits.default r unknown) == expected))
   for v in [0x20, 0x40, 0x80, 0xE0] do
     f := f + (← expect s!"generic reserved {v}"
       (err? (parseGenericRegionHeader (rdr (regionBytes ++ [UInt8.ofNat v] ++ at8))) ==
@@ -353,7 +477,7 @@ def runExhaustive : IO Nat := do
     match decodeHalftoneFlags .segment 0 v with
     | .ok fl => if fl.encode ≠ v ∨ v / 16 % 8 ≥ 5 then bad := bad + 1
     | .error _ => if v / 16 % 8 < 5 then bad := bad + 1
-    let rejG := v / 32 ≠ 0 ∨ (v / 16 % 2 = 1 ∧ (v % 2 = 1 ∨ v / 2 % 4 ≠ 0))
+    let rejG := v / 32 ≠ 0
     match decodeGenericFlags .segment 0 v with
     | .ok fl => if rejG ∨ fl.encode ≠ v then bad := bad + 1
     | .error _ => if !rejG then bad := bad + 1

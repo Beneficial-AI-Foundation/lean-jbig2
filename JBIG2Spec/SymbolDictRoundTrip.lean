@@ -56,7 +56,7 @@ dictionaries whose symbols are all one-instance refinements (REFAGGNINST = 1).
 
 namespace JBIG2.Spec.SymbolDictRoundTrip
 
-open JBIG2.Spec.SymbolDict (Params Source Loop)
+open JBIG2.Spec.SymbolDict (Params Source Loop emptyClassLimit heightClassFuel exportRunLimit)
 open JBIG2.Encode.SymbolDict
 open JBIG2.IntDecode (IAxKind iaidOffset intContextsSize)
 open JBIG2.Spec.IntCodeEquiv (IntCxs)
@@ -249,9 +249,7 @@ theorem exportLoop_items {src : Source σ} {R : σ → List Item → Prop} (hS :
     refine ⟨s1, ?_, hR⟩
     simp only [List.length_nil, Nat.add_zero] at he
     unfold SymbolDict.exportLoop
-    simp only [show ¬(total ≤ index) by omega, ↓reduceIte, e1, Int.toNat_natCast,
-      show ¬((n : Int) < 0 ∨ total < index + n) by omega, List.append_nil]
-    cases f <;> (unfold SymbolDict.exportLoop; simp [show total ≤ index + n by omega])
+    simp [e1, he]
   | g :: fs, cur, n, index, acc, fuel, s, rest, he, hlt, hf, hR => by
     simp only [List.length_cons] at he hf
     by_cases hg : g = cur
@@ -269,8 +267,8 @@ theorem exportLoop_items {src : Source σ} {R : σ → List Item → Prop} (hS :
         (acc ++ List.replicate n cur) f s1 rest (by omega) (by omega) (by omega) hR
       refine ⟨s2, ?_, hR⟩
       unfold SymbolDict.exportLoop
-      simp only [show ¬(total ≤ index) by omega, ↓reduceIte, e1, Int.toNat_natCast,
-        show ¬((n : Int) < 0 ∨ total < index + n) by omega]
+      simp only [↓reduceIte, e1, Int.toNat_natCast,
+        show ¬((n : Int) < 0 ∨ total < index + n) by omega, show index + n ≠ total by omega]
       rw [e2]
       have : g = !cur := by cases g <;> cases cur <;> simp_all
       subst this
@@ -302,22 +300,29 @@ theorem decode_items {src : Source σ} {R : σ → List Item → Prop} (hS : Ser
     ∃ s', SymbolDict.decode p src s = some (result p plan, s') ∧ R s' rest := by
   simp only [items, List.append_assoc] at hR
   obtain ⟨st', s1, e1, h1, h2, hR⟩ := heightLoop_items hS hc plan.classes
-    (2 * p.numNewSyms + 1) p.numNewSyms ⟨[], [], 0⟩ s _
-    (by have := classes_length_le _ _ _ hok; simp only [newSymbols] at hn; omega)
+    (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms) ⟨[], [], 0⟩ s _
+    (by have := classes_length_le _ _ _ hok
+        simp only [newSymbols] at hn
+        unfold heightClassFuel
+        omega)
     (by simpa [newSymbols] using hn) (by simpa using hok) (by simpa using hR)
   simp only [List.nil_append] at h1 h2
-  have hex : ∃ s2, SymbolDict.exportLoop src p.total (2 * p.total + 2) 0 false [] s1 =
+  have hex : ∃ s2, SymbolDict.exportLoop src p.total (exportRunLimit p.total) 0 false [] s1 =
       some (plan.exportFlags, s2) ∧ R s2 rest := by
     cases hfl : plan.exportFlags with
     | nil =>
       rw [hfl] at hf hR
-      refine ⟨s1, ?_, by simpa [exportRuns] using hR⟩
+      simp only [exportRuns, runsAux, List.map_cons, List.map_nil, List.cons_append,
+        List.nil_append] at hR
+      obtain ⟨s2, e, hR⟩ := value_of hS hR
+      refine ⟨s2, ?_, hR⟩
       unfold SymbolDict.exportLoop
-      simp [← hf]
+      simp [← hf, exportRunLimit, e]
     | cons g gs =>
       rw [hfl] at hf hR
       obtain ⟨s2, e, hR⟩ := exportLoop_items hS p.total (g :: gs) false 0 0 []
-        (2 * p.total + 2) s1 rest (by simp [← hf]) (by simp [← hf]) (by simp [← hf]; omega)
+        (exportRunLimit p.total) s1 rest (by simp [← hf]) (by simp [← hf])
+        (by simp [← hf, exportRunLimit]; omega)
         (by simpa [exportRuns, runItems] using hR)
       exact ⟨s2, by simpa using e, hR⟩
   obtain ⟨s2, e2, hR⟩ := hex

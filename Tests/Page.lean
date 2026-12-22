@@ -1,3 +1,4 @@
+import JBIG2Spec.Decode
 import JBIG2.Page
 import JBIG2.GenericSegment
 import JBIG2.File
@@ -8,8 +9,8 @@ import JBIG2Encode.SegmentData
 /-!
 # Tests: generic region segments and page make-up (task 3.9)
 
-Plan.md §5.2 "Segments and pages", §8; T.88 7.4.6, 7.4.8, 7.4.10, clause 8 (secondary
-sources only, see `JBIG2/Page.lean`).
+Plan.md §5.2 "Segments and pages", §8; T.88 7.4.6, 7.4.8, 7.4.10, clause 8 (see
+`docs/audit/page.md` for the primary-text review and 8.6p1 witnesses).
 
 1. **Hand-built pages**: default pixel 0 and 1 (every pixel, and the padding of `pbm`),
    each combination operator against `CombOp.apply` pixel by pixel, the override rule
@@ -249,7 +250,7 @@ def segmentChecks : IO Nat := do
   let bm := ofFn w h fun x y => (x * 7 + y * 3) % 5 < 2 || x == y
   let mq : Spec.Generic.Params := { width := w, height := h, gbTemplate := 0, atPixels := nominalT0 }
   let mqBytes := Encode.Generic.encodeBytes mq bm.toSpec
-  let mmrBytes := Encode.Mmr.encodeBytes bm.toSpec false
+  let mmrBytes := Encode.Mmr.encodeBytes bm.toSpec true
   for mmr in [false, true] do
     let flags : GenericFlags := { mmr, template := 0, tpgdon := false, ext := false }
     let ats := if mmr then [] else nominalT0
@@ -257,7 +258,8 @@ def segmentChecks : IO Nat := do
     let hdr (hh : Nat) : List UInt8 :=
       Encode.serGenericRegionHeader { region := mkRegion w hh 3 4 .or, flags, atPixels := ats }
     let tag := if mmr then "MMR" else "MQ"
-    match decodeGenericSegment Limits.default (rdr (hdr h ++ coded)) false with
+    let known := if mmr then Encode.Mmr.encodeBytes bm.toSpec false ++ [0, 0] else mqBytes
+    match decodeGenericSegment Limits.default (rdr (hdr h ++ known)) false with
     | .ok (ri, b) => f := f + (← expect s!"{tag} known length" (same b bm && ri.x == 3 && ri.y == 4))
     | .error e => f := f + (← expect s!"{tag} known length ({repr e})" false)
     match decodeGenericSegment Limits.default (rdr (hdr 0xFFFFFFFF ++ coded ++ be32 h)) true with
@@ -451,6 +453,149 @@ def runCorpus : IO Nat := do
   if !haveTool then IO.println "  page: jbig2dec not installed, comparison skipped"
   return f
 
+/-! ## Page references before page growth (T.88 8.2 step 5c) -/
+
+/-- One page-associated segment with no references, or an end-of-file segment. -/
+private def pageSeg (i t : Nat) (data : List UInt8) : List UInt8 :=
+  be32 i ++ [t.toUInt8, 0, if t = 51 then 0 else 1] ++ be32 data.length ++ data
+
+/-- The two-pixel witness in docs/audit/page.md. Template 1, REPLACE, no prediction.
+With reference 11 the two decisions use distinct contexts and give 01. With reference
+00 they share context zero and give 00. -/
+private def refinementStream (h y : Nat) (pixel : Bool) : List UInt8 :=
+  let info := be32 2 ++ be32 h ++ be32 0 ++ be32 0 ++ [if pixel then 6 else 2, 0x80, 1]
+  let region := be32 2 ++ be32 1 ++ be32 0 ++ be32 y ++ [4, 1, 0x3F, 0xFF, 0xAC]
+  pageSeg 0 48 info ++ pageSeg 1 42 region ++ pageSeg 2 50 (be32 y)
+
+/-- Compare visible pixels and page metadata on each public path. -/
+private def refinementChecks : IO Nat := do
+  let mut f := 0
+  for (mode, opt) in [("strict", DecodeOptions.strict), ("lenient", DecodeOptions.lenient)] do
+    for (h, y) in [(1, 0), (unknownPageHeight, 0), (unknownPageHeight, 0xFFFFFFFF)] do
+      for pixel in [true, false] do
+        let body := refinementStream h y pixel
+        let stream := pack body
+        let file := pack (fileId ++ [1] ++ be32 1 ++ body ++ pageSeg 3 49 [] ++ pageSeg 4 51 [])
+        let check := fun (result : Except Error Spec.Page) => match result with
+          | .ok p => y == 0 && p.number == 1 && p.info.height == h && p.defaultPixel == pixel &&
+            p.bitmap == ⟨2, 1, [[false, pixel]]⟩
+          | .error e => y != 0 && e.kind == .limitExceeded .pageSide && e.stage == .page
+        let checkFile := fun (result : Except Error (Array Spec.Page)) => match result with
+          | .ok ps => match ps.toList with
+            | [p] => check (.ok p)
+            | _ => false
+          | .error e => check (.error e)
+        let tag := s!"refinement {mode} h={h} y={y} default={pixel}"
+        f := f + (← expect s!"{tag} file"
+          (checkFile ((decodeFile Limits.tight file opt).map (Array.map Page.toSpec))))
+        f := f + (← expect s!"{tag} spec file" (checkFile (Spec.decodeFile Limits.tight file opt)))
+        f := f + (← expect s!"{tag} embedded"
+          (check ((decodeEmbedded Limits.tight none stream opt).map Page.toSpec)))
+        f := f + (← expect s!"{tag} spec embedded"
+          (check (Spec.decodeEmbedded Limits.tight none stream opt)))
+  -- Allocated zeroes must replace the default too. Only three columns are in the page.
+  let p := (Bitmap.alloc 4 2 false).set 2 1 true
+  let crop := fun (x y : Nat) (fill : Bool) (rows : List (List Bool)) =>
+    let ri : RegionInfo := ⟨4, 2, x, y, .replace⟩
+    let b := pageArea p ri fill
+    let expected : Spec.Bitmap := ⟨4, 2, rows⟩
+    b.data.size == 2 && b.toSpec == expected && Spec.pageArea p.toSpec ri fill == expected
+  let drawn := [false, true, false, false]
+  let blank := [false, false, false, false]
+  let clipped := [true, true, true, false]
+  f := f + (← expect "crop spans existing and missing rows" (crop 1 1 true [drawn, clipped]))
+  f := f + (← expect "crop without default fill" (crop 1 1 false [drawn, blank]))
+  f := f + (← expect "crop at maximum y" (crop 1 0xFFFFFFFF true [clipped, clipped]))
+  f := f + (← expect "crop beyond page width" (crop 4 0xFFFFFFFF true [blank, blank]))
+  return f
+
+/-! ## Page flags, stripe boundaries and ordering (8.6p1) -/
+
+private abbrev ExpectedPage := Except Error (List (List Bool))
+
+/-- The first twelve cases are the wire samples in docs/audit/page.md. Use
+the independent 2×1 white MMR row and template-1 refinement from that replay.
+Error offsets include the 13-byte file header and short segment headers. -/
+private def policyCases (lenient : Bool) : List (String × List UInt8 × Nat × ExpectedPage) :=
+  let info := fun (h flags stripe : Nat) =>
+    pageSeg 0 48 (be32 2 ++ be32 h ++ be32 0 ++ be32 0 ++ [flags.toUInt8] ++ be16 stripe)
+  let eos := fun i row => pageSeg i 50 (be32 row)
+  let region := fun (y op : Nat) => be32 2 ++ be32 1 ++ be32 0 ++ be32 y ++ [op.toUInt8]
+  let clear := fun i y op => pageSeg i 38 (region y op ++ [1, 0x80])
+  let refine := fun op => pageSeg 1 42 (region 0 op ++ [1, 0x3F, 0xFF, 0xAC])
+  let aux := fun op =>
+    let data := region 0 op ++ [1, 0x80]
+    be32 1 ++ [36, 1, 1] ++ be32 data.length ++ data
+  let draw := fun op =>
+    let data := region 0 op ++ [1, 0x3F, 0xFF, 0xAC]
+    be32 2 ++ [42, 0x20, 1, 1] ++ be32 data.length ++ data
+  let u := info unknownPageHeight 12 0x8001
+  let z := [false, false]
+  let o := [true, true]
+  let mixed := [false, true]
+  let strict := fun (e : Error) row => if lenient then Except.ok [row] else Except.error e
+  [("first distance one", u ++ eos 1 1, 2, .ok [o,o]),
+   ("early write below", u ++ clear 1 1 1 ++ eos 2 0 ++ eos 3 1, 4, .ok [o,z]),
+   ("later write above", u ++ eos 1 0 ++ clear 2 0 1 ++ eos 3 1, 4, .ok [z,o]),
+   ("after final stripe", u ++ eos 1 0 ++ clear 2 0 1, 3, .ok [z]),
+   ("no refinement permission", info 1 4 0 ++ refine 4, 2, .ok [mixed]),
+   ("no auxiliary permission", info 1 2 0 ++ aux 0 ++ draw 0, 3, .ok [z]),
+   ("unused intermediate AND", info 1 32 0 ++ aux 1, 2, .ok [z]),
+   ("immediate AND", info 1 4 0 ++ clear 1 0 1, 2, strict (.malformed .page 54 1 1) z),
+   ("early local comment", pageSeg 0 62 (be32 0x20000000 ++ [0]) ++
+      pageSeg 1 48 ((info 1 0 0).drop 11), 2, .ok [z]),
+   ("page refinement OR", info 1 6 0 ++ refine 0, 2, strict (.malformed .refine 54 0 2) o),
+   ("changed operator", info 1 98 0 ++ aux 1 ++ draw 0, 3, strict (.malformed .refine 85 4 3) z),
+   ("permitted auxiliary", info 1 34 0 ++ aux 0 ++ draw 0, 3, .ok [z]),
+   ("first distance zero", info unknownPageHeight 12 0x8000 ++ eos 1 0, 2, .ok [o]),
+   ("separate stripes", u ++ eos 1 0 ++ clear 2 1 1 ++ eos 3 1, 4, .ok [o,z]),
+   ("known striped without marker", info 1 12 0x8001, 1, .ok [o]),
+   ("first distance too large", u ++ eos 1 2, 2, .error (.malformed .page 54 2 5)),
+   ("later distance too large", u ++ eos 1 0 ++ eos 2 2, 3, .error (.malformed .page 69 2 5)),
+   ("repeated end row", u ++ eos 1 0 ++ eos 2 0, 3, .error (.malformed .page 69 0 3)),
+   ("unknown without marker", u, 1, .error (.malformed .page 54 0 6)),
+   ("unknown unstriped", info unknownPageHeight 0 0, 1, .error (.malformed .page 41 0 1)),
+   ("override permitted", info 1 68 0 ++ clear 1 0 1, 2, .ok [z]),
+   ("matching intermediate AND", info 1 38 0 ++ aux 1 ++ draw 1, 3,
+      strict (.malformed .page 85 1 1) z),
+   ("permitted intermediate AND", info 1 102 0 ++ aux 1 ++ draw 1, 3, .ok [z]),
+   ("marker on unstriped page", info 1 0 0 ++ eos 1 0, 2, .error (.malformed .page 54 0 2)),
+   ("past known height", info 1 0 0x8001 ++ eos 1 1, 2, .error (.malformed .page 54 1 4)),
+   ("early region", clear 0 0 0 ++ pageSeg 1 48 ((info 1 0 0).drop 11), 2,
+      .error (.malformed .segmentGraph 13 0 1))]
+
+/-- Page information order 1, 3, 2, with ends in reverse order. -/
+private def orderedPages : ByteArray :=
+  let localSeg := fun (i t p : Nat) (data : List UInt8) =>
+    be32 i ++ [t.toUInt8, 0, p.toUInt8] ++ be32 data.length ++ data
+  let info := fun i p => localSeg i 48 p (be32 p ++ be32 1 ++ be32 0 ++ be32 0 ++ [0,0,0])
+  pack (fileId ++ [1] ++ be32 3 ++ info 0 1 ++ info 1 3 ++ info 2 2 ++
+    localSeg 3 49 2 [] ++ localSeg 4 49 3 [] ++ localSeg 5 49 1 [] ++ pageSeg 6 51 [])
+
+/-- Run the flag and ordering witnesses through both public file decoders. -/
+private def policyChecks : IO Nat := do
+  let mut failures := 0
+  for (mode, opt, lenient) in [("strict", DecodeOptions.strict, false),
+      ("lenient", DecodeOptions.lenient, true)] do
+    let both := fun data =>
+      [("fast", (decodeFile Limits.tight data opt).map (Array.map Page.toSpec)),
+       ("spec", Spec.decodeFile Limits.tight data opt)]
+    for (name, body, n, want) in policyCases lenient do
+      let file := pack (fileId ++ [1] ++ be32 1 ++ body ++ pageSeg n 49 [] ++ pageSeg (n+1) 51 [])
+      for (path, result) in both file do
+        let ok := match result, want with
+          | .ok #[p], .ok rows => p.number == 1 && p.bitmap == ⟨2,rows.length,rows⟩
+          | .error e, .error expected => e == expected
+          | _, _ => false
+        failures := failures + (← expect s!"{name} {mode} {path}" ok)
+    for (path, result) in both orderedPages do
+      let ok := match result with
+        | .ok ps => ps.toList.map (·.number) == [1,3,2] &&
+            ps.all fun p => p.bitmap == Spec.Bitmap.new p.number 1 false
+        | .error _ => false
+      failures := failures + (← expect s!"page information order {mode} {path}" ok)
+  return failures
+
 /-! ## Suite -/
 
 /-- Runs every check; returns the number of failures. -/
@@ -461,6 +606,8 @@ def run : IO Nat := do
   f := f + (← overrideChecks)
   f := f + (← outsideChecks)
   f := f + (← stripedChecks)
+  f := f + (← refinementChecks)
+  f := f + (← policyChecks)
   f := f + (← segmentChecks)
   f := f + (← runCorpus)
   return f

@@ -26,7 +26,8 @@ regions `Encode.Generic`, MMR `Encode.Mmr`, refinement `Encode.Refine`):
   `Builder.add` returns the number, which later segments name in their referred-to list.
 * **Segment data**: page information (`pageInfoData`); generic regions (`genericData`:
   header + MQ data from `Encode.Generic.encodeBytes`, or MMR data from
-  `Encode.Mmr.encodeBytes` without EOFB; with `unknownLength` the region height field is
+  `Encode.Mmr.encodeBytes` with EOFB only for unknown lengths (6.2.6). With
+  `unknownLength` the region height field is
   `0xFFFFFFFF` and the data ends with the end marker — `FF AC` from the MQ flush, `00 00`
   appended for MMR — and the 32-bit row count, 7.2.7); refinement regions (`refineData`:
   header + `Encode.Refine.encodeBytes` against the given reference and offsets); code
@@ -41,20 +42,13 @@ regions `Encode.Generic`, MMR `Encode.Mmr`, refinement `Encode.Refine`):
 HTPS bits and `RANGELEN` in HTRS bits (`RANGELOW` is implicit: the first is HTLOW, each
 next one the previous plus `2^RANGELEN`); then the lower range line's `PREFLEN`, the upper
 range line's `PREFLEN` and, when HTOOB, the OOB line's `PREFLEN`, each in HTPS bits. The
-parser reads normal lines while `CURRANGELOW < HTHIGH`, so a `UserTable` parses back to
-`toTable` exactly when its normal lines form that chain: every line but the last starts
-below HTHIGH and the last one reaches it (`UserTable.chainOk`), and every field fits its
-width (`UserTable.fieldsOk`). `UserTable.toTable` is literally the parser's
-`JBIG2.Huffman.userTable` of the header and the chained normal lines.
+parser reads normal lines while `CURRANGELOW < HTHIGH`. The writer checks can distinguish
+the parser's stopping rule (`UserTable.chainOk`), field widths (`UserTable.fieldsOk`) and
+the exact endpoint required by B.2.3 (`UserTable.exactHigh`). `UserTable.toTable` applies
+`JBIG2.Huffman.userTable` to the header and the chained normal lines.
 
-## Caveats
-
-* `unknownLength` with MMR: `parseFile` measures the data by the **first** `00 00` after
-  the AT bytes (7.2.7), and MMR data may contain `00 00` before its end; the caller must
-  check (the generated-streams suite uses unknown lengths with MQ only, whose data never
-  holds `FF AC` before the flush marker).
-* Nothing here checks well-formedness: the writer writes what it is given (a malformed
-  record yields a malformed stream, as a test may want).
+For unknown-length MMR the final one bit of EOFB prevents the padded last byte from
+overlapping the `00 00` delimiter (7.2.7). The writer assumes well-formed input records.
 -/
 
 namespace JBIG2.Encode.File
@@ -143,25 +137,24 @@ def endOfStripeData (row : Nat) : List UInt8 := serialiseEndOfStripe { endRow :=
 `JBIG2.Generic.Params.ofHeader`, without SKIP). -/
 def genericParams (hd : GenericRegionHeader) : Spec.Generic.Params :=
   { width := hd.region.width, height := hd.region.height, gbTemplate := hd.flags.template,
-    ext := hd.flags.ext, tpgdon := hd.flags.tpgdon, atPixels := hd.atPixels }
+    ext := hd.flags.effectiveExt, tpgdon := hd.flags.tpgdon, atPixels := hd.atPixels }
 
-/-- The coded data of a generic region: MMR without EOFB (`Encode.Mmr.encodeBytes`) when
-the header says MMR, else the MQ data of `Encode.Generic.encodeBytes` (ending with
-`FF AC`). -/
+/-- The coded data of a known-length generic region. MMR omits the optional EOFB.
+MQ ends with `FF AC`. -/
 def genericCoded (hd : GenericRegionHeader) (b : Spec.Bitmap) : List UInt8 :=
   if hd.flags.mmr then Mmr.encodeBytes b false else Generic.encodeBytes (genericParams hd) b
 
 /-- Generic region segment data (7.4.6) coding `b` (whose size must be the header's).
-With `unknownLength` (7.2.7) the region height field is `0xFFFFFFFF` and the data ends with
-the end marker (`FF AC` already closes MQ data; `00 00` is appended for MMR) and the row
-count `b.height`. -/
+With `unknownLength` (7.2.7) the region height field is `0xFFFFFFFF`. MMR requires EOFB
+before byte alignment and the `00 00` delimiter (6.2.6). MQ already ends with `FF AC`.
+The row count follows either marker. -/
 def genericData (hd : GenericRegionHeader) (b : Spec.Bitmap) (unknownLength : Bool := false) :
     List UInt8 :=
-  let coded := genericCoded hd b
   if unknownLength then
+    let coded := if hd.flags.mmr then Mmr.encodeBytes b true ++ [0, 0] else genericCoded hd b
     serGenericRegionHeader { hd with region := { hd.region with height := 0xFFFFFFFF } } ++
-      coded ++ (if hd.flags.mmr then [0, 0] else []) ++ be32 b.height
-  else serGenericRegionHeader hd ++ coded
+      coded ++ be32 b.height
+  else serGenericRegionHeader hd ++ genericCoded hd b
 
 /-- The parameters of the refinement decoding procedure for a refinement region header,
 its reference and the reference offsets (as `JBIG2.Refine.Params.ofHeader`). -/
@@ -231,7 +224,7 @@ def toTable (u : UserTable) : Spec.Huffman.Table :=
 def data (u : UserTable) : List UInt8 :=
   serCodeTable u.header u.normals u.lowerPref u.upperPref u.oobPref
 
-/-- The normal lines form the chain the parser reads (module doc): every line but the last
+/-- The normal lines form the chain the parser reads (module doc): every line
 starts below HTHIGH and the last one ends at or past it; no lines when HTLOW ≥ HTHIGH. -/
 def chainOk (u : UserTable) : Bool :=
   let ls := u.normals
@@ -240,6 +233,13 @@ def chainOk (u : UserTable) : Bool :=
   | some l =>
     ls.all (fun x => decide (x.rangeLow < u.header.high)) &&
       decide (u.header.high ≤ l.rangeLow + 2 ^ l.rangeLen)
+
+/-- B.2.3 requires HTHIGH to be one past the final normal value. Parser agreement
+alone allows an overlapping upper range or a table without normal lines. -/
+def exactHigh (u : UserTable) : Bool :=
+  match u.normals.getLast? with
+  | none => false
+  | some l => u.header.high == l.rangeLow + 2 ^ l.rangeLen
 
 /-- Every field fits its width: HTPS and HTRS in 1–8, each `PREFLEN` below `2^HTPS`, each
 `RANGELEN` below `2^HTRS`, HTLOW and HTHIGH signed 32-bit values. -/
@@ -256,13 +256,13 @@ end UserTable
 
 /-! ## Checks -/
 
-/-- A sample user table: HTPS 3, HTRS 4, HTLOW −5, HTHIGH 30, OOB; normal lines
+/-- A sample user table: HTPS 3, HTRS 4, HTLOW −5, HTHIGH 31, OOB; normal lines
 `(2, 2) (2, 3) (3, 4) (4, 3)` cover −5 … 30. -/
 def sampleTable : UserTable :=
-  { header := { oob := true, prefixSize := 3, rangeSize := 4, low := -5, high := 30 },
+  { header := { oob := true, prefixSize := 3, rangeSize := 4, low := -5, high := 31 },
     lines := [(2, 2), (2, 3), (3, 4), (4, 3)], lowerPref := 5, upperPref := 5, oobPref := 4 }
 
-#guard sampleTable.chainOk && sampleTable.fieldsOk
+#guard sampleTable.chainOk && sampleTable.fieldsOk && sampleTable.exactHigh
 #guard sampleTable.normals.map (·.rangeLow) == [-5, -1, 7, 23]
 -- the segment data parses back to the table (B.2), and B.3 assigns it codes
 #guard match JBIG2.Huffman.parseCodeTable Limits.default

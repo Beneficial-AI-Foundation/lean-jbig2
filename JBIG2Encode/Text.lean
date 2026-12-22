@@ -10,8 +10,7 @@ Plan.md §4 (C9), §5.2 "Symbol dictionaries and text regions", §5.3 (reference
 and proofs only). T.88 (08/2018) 6.4.5 (the decoding procedure this encoder inverts), 6.4.6–
 6.4.10 (strip delta T, first S, subsequent S, instance T, symbol ID), 6.4.11 and Table 12
 (refined instances), Annex A (integer procedures), 6.3 (refinement), Annex B (Huffman tables).
-Secondary-source caveat: no T.88 text has been read in this project; the procedure is the
-specification's (`JBIG2Spec/Text.lean`, after SerenityOS and jbig2dec).
+See `docs/audit/text.md` for the primary-text review and caller requirements.
 
 ## Plans
 
@@ -37,8 +36,13 @@ procedures (`|v| ≤ 4436 + 2³² − 1`), every symbol ID below SBNUMSYMS and b
 that `Spec.Refine.validate` accepts and a well-formed refined bitmap of the refined size.
 `ordered` is the shape encoders produce (`planOf` does): strips by increasing T (DT ≥ 0 after
 the first strip), S nondecreasing within a strip (reference-corner S
-coordinates), CURT in `[0, SBSTRIPS)`. The arithmetic coder needs no ordering (any `Int` delta
-is codable); Huffman needs CURT in range (raw bits) and every value inside its table.
+coordinates), CURT in `[0, SBSTRIPS)`. The arithmetic coder needs no ordering. Huffman needs
+each number to have a table code and each transmitted CURT to fit the raw bits.
+
+For conforming data, observe the field widths in Table 11, including signed 32-bit deltas,
+even when a wider number is codable. CURT must be in range for both coders (implicit zero
+for SBSTRIPS = 1). `valid` alone permits out-of-strip IAIT values. `ordered` checks CURT
+and also imposes the encoder's ordering convention.
 
 ## The arithmetic context layout (`JBIG2.Text`'s)
 

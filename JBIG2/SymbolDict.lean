@@ -110,10 +110,16 @@ remaining data is checked always (as the specification). `decodeRegion` /
 SDNUMINSYMS + SDNUMNEWSYMS (in `Nat`) against `maxSymbolsTotal`, and SBSYMCODELEN ≤ 63
 (where `decodeIAID` equals the specification; `2^SBSYMCODELEN < 2 · total`).
 
+Two structural work limits apply independently of the symbol pixel budget.
+`emptyClassLimit numNewSyms` allows one empty height class per new symbol plus
+1024 more, checked after the class's collective data. `exportRunLimit total`
+includes 1024 extra runs for redundant flag toggles. Exhaustion returns
+`limitExceeded .work` with `a` = requested count and `b` = structural bound.
+
 Error details (`malformed`, stage `symbolDict`): `b` = 1 OOB where a value is required (`a` =
 the `IAx` kind index), 2 refinement ID out of range (`a` = ID), 3 REFAGGNINST ≤ 0, 4 a symbol
-beyond SDNUMNEWSYMS, 5 negative SYMWIDTH, 6 height classes exhausted (fuel), 7 too many empty
-height classes, 8 negative HCHEIGHT, 9 bad export run (`a` = EXINDEX), 10 exported count ≠
+beyond SDNUMNEWSYMS, 5 negative SYMWIDTH, 8 negative HCHEIGHT, 9 bad export run
+(`a` = EXINDEX), 10 exported count ≠
 SDNUMEXSYMS (`a` = count), 11 generic parameters refused (`a` = SDTEMPLATE), 12 refinement
 parameters refused (`a` = SDRTEMPLATE), 13 a procedure the coder does not have (`a` = kind
 index, 14 for direct, 15 for collective), 16 negative or OOB BMSIZE. Truncated collective
@@ -124,7 +130,7 @@ namespace JBIG2.SymbolDict
 
 open JBIG2.MQ (Dec)
 open JBIG2.IntDecode (IAxKind)
-open JBIG2.Spec.SymbolDict (ceilLog2 nextHeight)
+open JBIG2.Spec.SymbolDict (ceilLog2 nextHeight emptyClassLimit heightClassFuel exportRunLimit)
 
 /-! ## Parameters -/
 
@@ -448,7 +454,9 @@ def heightLoop {σ : Type} (p : Params) (src : Source σ) :
     Nat → Nat → Nat → Loop → σ → Except Error (Loop × σ)
   | 0, _, _, st, s =>
     if p.numNewSyms ≤ st.sizes.size then .ok (st, s)
-    else .error (Error.malformed .symbolDict (src.offset s) st.sizes.size 6)
+    else
+      let bound := heightClassFuel p.numNewSyms
+      .error (Error.limitExceeded .work .symbolDict (src.offset s) (bound + 1) bound)
   | fuel + 1, empties, work, st, s =>
     if p.numNewSyms ≤ st.sizes.size then .ok (st, s) else
     match src.value .iadh s with
@@ -467,7 +475,9 @@ def heightLoop {σ : Type} (p : Params) (src : Source σ) :
           | .ok (syms, s) =>
             if ws.size = 0 then
               match empties with
-              | 0 => .error (Error.malformed .symbolDict (src.offset s) 0 7)
+              | 0 =>
+                let bound := emptyClassLimit p.numNewSyms
+                .error (Error.limitExceeded .work .symbolDict (src.offset s) (bound + 1) bound)
               | e + 1 =>
                 heightLoop p src fuel e (work + classWork h ws)
                   (Loop.addClass ⟨#[], sizes, hc⟩ h ws syms) s
@@ -486,19 +496,19 @@ def pushRange (acc : Array Nat) : (i n : Nat) → Array Nat
 symbols instead of the flags): a negative run or one past `total` is an error (`b` = 9). -/
 def exportLoop {σ : Type} (src : Source σ) (total : Nat) :
     Nat → Nat → Bool → Array Nat → σ → Except Error (Array Nat × σ)
-  | 0, index, _, idx, s =>
-    if total ≤ index then .ok (idx, s)
-    else .error (Error.malformed .symbolDict (src.offset s) index 9)
+  | 0, _, _, _, s =>
+    let bound := exportRunLimit total
+    .error (Error.limitExceeded .work .symbolDict (src.offset s) (bound + 1) bound)
   | fuel + 1, index, cur, idx, s =>
-    if total ≤ index then .ok (idx, s) else
     match src.value .iaex s with
     | .error e => .error e
     | .ok (run, s) =>
       if run < 0 ∨ total < index + run.toNat then
         .error (Error.malformed .symbolDict (src.offset s) index 9)
       else
-        exportLoop src total fuel (index + run.toNat) (!cur)
-          (if cur then pushRange idx index run.toNat else idx) s
+        let idx := if cur then pushRange idx index run.toNat else idx
+        if index + run.toNat = total then .ok (idx, s)
+        else exportLoop src total fuel (index + run.toNat) (!cur) idx s
 
 /-! ## The procedure (6.5.5) -/
 
@@ -537,10 +547,11 @@ def finish (p : Params) (st : Loop) (idx : Array Nat) (offset : Nat) : Except Er
 /-- **The symbol dictionary decoding procedure (6.5.5)** over the back end `src` (as
 `Spec.SymbolDict.decode`). -/
 def decode {σ : Type} (p : Params) (src : Source σ) (s : σ) : Except Error (Result × σ) :=
-  match heightLoop p src (2 * p.numNewSyms + 1) p.numNewSyms 0 ⟨p.inputSymbols, #[], 0⟩ s with
+  match heightLoop p src (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms) 0
+      ⟨p.inputSymbols, #[], 0⟩ s with
   | .error e => .error e
   | .ok (st, s) =>
-    match exportLoop src p.total (2 * p.total + 2) 0 false #[] s with
+    match exportLoop src p.total (exportRunLimit p.total) 0 false #[] s with
     | .error e => .error e
     | .ok (idx, s) =>
       match finish p st idx (src.offset s) with

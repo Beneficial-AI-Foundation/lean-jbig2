@@ -188,6 +188,39 @@ def grayCase (p : GrayScale.Params) (pre data : List UInt8) : Nat :=
   | .error _, none => 1
   | _, _ => 2
 
+/-- An unterminated white plane must fail in both decoders. Check the exact fast
+diagnostic at an absolute offset, including any preceding planes and a byte prefix. -/
+private def missingMarker (n : Nat) (data : List UInt8) (want : Error) : Bool :=
+  let p : GrayScale.Params := { mmr := true, bpp := n, width := 1, height := 1, template := 0 }
+  match GrayScale.decode L p (readerOf [0xAB] data), Spec.GrayScale.decode p.toSpec data with
+  | .error e, none => e == want
+  | _, _ => false
+
+/-- Each 1×1 white plane consists of one V0 bit, 24 EOFB bits, then seven padding bits. -/
+private def markerChecks : IO Nat := do
+  let raw : List UInt8 := [0x80]
+  let full : List UInt8 := [0x80, 0x08, 0, 0x80]
+  let data := full ++ full ++ [0xBC]
+  let mut f := 0
+  f := f + (← expect "two MMR planes consume eight bytes and leave the tail"
+    (match GrayScale.mmrPlanes L 1 1 2 (readerOf [0xAB] data),
+        Spec.GrayScale.mmrPlanes 1 1 2 (bitsOfList data) with
+    | .ok (bs, r), some (planes, rest) =>
+      bs.map Bitmap.toSpec == planes && planes == List.replicate 2 (Spec.Bitmap.new 1 1 false) &&
+        r.pos == 9 && rest == bitsOfList [0xBC]
+    | _, _ => false))
+  f := f + (← expect "two bare MMR planes"
+    (missingMarker 2 (raw ++ raw) (Error.truncated .mmr 1)))
+  f := f + (← expect "first MMR plane lacks EOFB"
+    (missingMarker 2 (raw ++ full) (Error.malformed .mmr 1 (a := 6))))
+  f := f + (← expect "alternating EOFB missing from middle MMR plane"
+    (missingMarker 3 (full ++ raw ++ full) (Error.malformed .mmr 5 (a := 6))))
+  f := f + (← expect "alternating EOFB missing from final MMR plane"
+    (missingMarker 2 (full ++ raw) (Error.truncated .mmr 5)))
+  f := f + (← expect "single MMR plane lacks EOFB"
+    (missingMarker 1 raw (Error.truncated .mmr 1)))
+  return f
+
 /-- Section 3. -/
 def grayChecks (n : Nat) : IO Nat := do
   let mut f := 0
@@ -259,12 +292,11 @@ def codedPlane (w h : Nat) (img : List (List Nat)) (j : Nat) : Spec.Bitmap :=
     (v ^^^ (v >>> 1)) >>> j % 2 == 1
 
 /-- The data of a grey-scale image (`Checks.lean`'s `encodeGray`): one MQ stream over all
-planes, or one MMR bitmap per plane (EOFB after every other plane). -/
+planes, or one MMR bitmap per plane (EOFB after each plane). -/
 def encodeGray (p : Spec.GrayScale.Params) (img : List (List Nat)) : List UInt8 :=
   let planes := (List.range p.bpp).reverse.map (codedPlane p.width p.height img)
   if p.mmr then
-    (List.range planes.length).flatMap fun i =>
-      Encode.Mmr.encodeBytes (planes.getD i (Spec.Bitmap.new 0 0 false)) (i % 2 == 0)
+    planes.flatMap fun pl => Encode.Mmr.encodeBytes pl true
   else
     let gp := Spec.GrayScale.genericParams p
     Encode.MQ.encodeFresh (Spec.Generic.contextCount gp)
@@ -576,6 +608,7 @@ def run : IO Nat := do
   let withSpec := (← IO.getEnv "JBIG2_HALFTONE_SPEC") == some "1"
   let mut f := 0
   f := f + (← dictChecks n)
+  f := f + (← markerChecks)
   f := f + (← grayChecks n)
   f := f + (← htChecks n)
   f := f + (← regionChecks)

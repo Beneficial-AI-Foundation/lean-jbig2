@@ -44,11 +44,9 @@ is the procedure; `arithSource` gives `decodeArith` and `huffSource` gives `deco
   (`Spec.Mmr.decode`); the bit position moves past those bytes.
 
 Everything is in `Int`/`Nat`, unbounded (no 32-bit wrap). Termination is structural: the symbols
-of a height class are bounded by the symbols still to decode, the height classes by fuel
-2 · SDNUMNEWSYMS + 1 (each class decodes a symbol or spends one of SDNUMNEWSYMS "empty class"
-credits, so the fuel is never the reason for failure), the export runs by fuel
-2 · (SDNUMINSYMS + SDNUMNEWSYMS) + 2 (hayro's bound). The caller checks SDNUMNEWSYMS against
-`Limits.maxSymbolsPerDict` before calling.
+of a height class are bounded by the symbols still to decode, the height classes by
+`heightClassFuel`, the export runs by `exportRunLimit`.
+The caller checks SDNUMNEWSYMS against `Limits.maxSymbolsPerDict` before calling.
 
 ## Procedure (6.5.5, as quoted by SerenityOS)
 
@@ -58,9 +56,9 @@ credits, so the fuel is never the reason for failure), the export runs by fuel
    TOTWIDTH += SYMWIDTH, and unless SDHUFF = 1 ∧ SDREFAGG = 0 decode the SYMWIDTH × HCHEIGHT
    bitmap (6.5.8); NSYMSDECODED += 1. With SDHUFF = 1 ∧ SDREFAGG = 0 the collective bitmap of the
    class (TOTWIDTH × HCHEIGHT) is decoded and split left to right by the symbol widths.
-5. Export (6.5.10): EXINDEX = 0, CUREXFLAG = 0; while EXINDEX < SDNUMINSYMS + SDNUMNEWSYMS decode
-   EXRUNLENGTH, set that many flags to CUREXFLAG, EXINDEX += EXRUNLENGTH, flip CUREXFLAG. The
-   exported symbols are the flagged ones of SDINSYMS ++ SDNEWSYMS, in order.
+5. Export (6.5.10): start at EXINDEX = 0, CUREXFLAG = 0. Decode EXRUNLENGTH, set that many
+   flags to CUREXFLAG, advance EXINDEX and flip CUREXFLAG. Stop when EXINDEX equals the
+   total. Export the flagged symbols of SDINSYMS ++ SDNEWSYMS in order.
 
 6.5.8.2: REFAGGNINST (IAAI / SDHUFFAGGINST); = 1: decode ID, RDX, RDY and refine SBSYMS[ID]
 (Table 18: GRW = SYMWIDTH, GRH = HCHEIGHT, GRTEMPLATE = SDRTEMPLATE, GRREFERENCEDX = RDX,
@@ -76,8 +74,8 @@ REFCORNER = TOPLEFT, SBDSOFFSET = 0, SBREFINE = 1, SBRTEMPLATE = SDRTEMPLATE, SB
   source refuses them).
 * A non-OOB DW when SDNUMNEWSYMS symbols are already decoded: error (SerenityOS, hayro; jbig2dec
   warns and ends the class).
-* A height class with no symbol: accepted at most SDNUMNEWSYMS times in a dictionary, then error
-  (hayro; jbig2dec and SerenityOS accept any number — no bound for the loop).
+* Height classes without symbols consume the dictionary's structural work budget
+  `emptyClassLimit`. These classes still update HCHEIGHT and consume collective data.
 * REFAGGNINST = 1 is decoded by 6.5.8.2.2 (ID, RDX, RDY, one refinement), never as a
   one-instance text region (all three sources; T.88's own Annex H example needs it). The UBC
   streams `042_13`/`042_14` (dated 03/1999, before T.88) code it the other way and are refused:
@@ -85,11 +83,12 @@ REFCORNER = TOPLEFT, SBDSOFFSET = 0, SBREFINE = 1, SBRTEMPLATE = SDRTEMPLATE, SB
 * REFAGGNINST ≤ 0: error (jbig2dec, hayro). Symbol ID ≥ SDNUMINSYMS + NSYMSDECODED in a
   one-instance refinement: error (all three).
 * EXRUNLENGTH < 0 or EXINDEX + EXRUNLENGTH > SDNUMINSYMS + SDNUMNEWSYMS: error (hayro; jbig2dec
-  caps the run). More than 2 · (SDNUMINSYMS + SDNUMNEWSYMS) + 2 runs: error (hayro; jbig2dec
-  stops at 1000 consecutive empty runs).
+  caps the run). Zero-length runs toggle the flag. Redundant runs consume the same
+  structural work budget as other runs (see `exportRunLimit`).
 * Number of exported symbols ≠ SDNUMEXSYMS: error (SerenityOS, hayro; jbig2dec caps).
-* The export loop is a `while` (jbig2dec, hayro): no run is decoded when SDNUMINSYMS +
-  SDNUMNEWSYMS = 0. SerenityOS uses a `do … while` and reads one run.
+* Step 5 of 6.5.10 tests completion after the first run. With no input or new symbols,
+  exactly one zero must be decoded. A missing Huffman code truncates. With no arithmetic
+  bytes, implicit MQ fill yields a negative IAEX, rejected as a malformed run.
 * Uncompressed collective bitmap: the row padding bits are ignored (jbig2dec, hayro;
   SerenityOS refuses non-zero padding). Not enough bytes: error.
 * Huffman one-instance refinement: fresh `INITDEC` on the BMSIZE bytes (SerenityOS, hayro;
@@ -347,6 +346,15 @@ def nextHeight (h : Nat) (dh : Int) : Option Nat :=
 def Loop.addClass (st : Loop) (h : Nat) (ws : List Nat) (bms : List Bitmap) : Loop :=
   { newSyms := st.newSyms ++ bms, sizes := st.sizes ++ ws.map (·, h), hcHeight := h }
 
+/-- Structural work limit for empty height classes per dictionary. Step 4 of
+6.5.5 permits an immediate OOB. Allow one empty class per new symbol plus
+1024 extra classes even when the dictionary has very few new symbols. -/
+def emptyClassLimit (numNewSyms : Nat) : Nat := numNewSyms + 1024
+
+/-- Each completed class either adds at least one symbol or consumes one
+empty-class credit. One extra step allows the final completion check. -/
+def heightClassFuel (numNewSyms : Nat) : Nat := numNewSyms + emptyClassLimit numNewSyms + 1
+
 /-- 6.5.5 step 4: the height classes. `fuel` bounds the classes, `empties` the classes without
 symbols still accepted (module doc). Stops when NSYMSDECODED ≥ SDNUMNEWSYMS (step 4 a). -/
 def heightLoop {σ : Type} (p : Params) (src : Source σ) :
@@ -376,18 +384,26 @@ def heightLoop {σ : Type} (p : Params) (src : Source σ) :
 
 /-! ## Exported symbols (6.5.10) -/
 
+/-- Structural work limit on 6.5.10 export runs per dictionary. The baseline
+`2 * total + 2` covers every canonical flag sequence. Allow 1024 extra runs
+across the dictionary because zero-length runs can toggle the flag repeatedly
+without advancing EXINDEX. This is a decoder resource policy. -/
+def exportRunLimit (total : Nat) : Nat := 2 * total + 2 + 1024
+
 /-- 6.5.10 steps 2–5: EXINDEX = `index`, CUREXFLAG = `cur`, the flags so far; `fuel` bounds the
 runs. A negative run or one past SDNUMINSYMS + SDNUMNEWSYMS (`total`) is an error. -/
 def exportLoop {σ : Type} (src : Source σ) (total : Nat) :
     Nat → Nat → Bool → List Bool → σ → Option (List Bool × σ)
-  | 0, index, _, flags, s => if total ≤ index then some (flags, s) else none
+  | 0, _, _, _, _ => none
   | fuel + 1, index, cur, flags, s =>
-    if total ≤ index then some (flags, s) else
     match src.value .iaex s with
     | none => none
     | some (run, s) =>
       if run < 0 ∨ total < index + run.toNat then none
-      else exportLoop src total fuel (index + run.toNat) (!cur) (flags ++ List.replicate run.toNat cur) s
+      else
+        let flags := flags ++ List.replicate run.toNat cur
+        if index + run.toNat = total then some (flags, s)
+        else exportLoop src total fuel (index + run.toNat) (!cur) flags s
 
 /-- 6.5.10 steps 6–8: the symbols whose flag is 1, in order. -/
 def selectExported : List Bitmap → List Bool → List Bitmap
@@ -417,10 +433,11 @@ def finish (p : Params) (st : Loop) (flags : List Bool) : Option Result :=
 /-- **The symbol dictionary decoding procedure (6.5.5)** over the back end `src` from state
 `s`: the exported and new symbols and the back-end state, or `none` on error. -/
 def decode {σ : Type} (p : Params) (src : Source σ) (s : σ) : Option (Result × σ) :=
-  match heightLoop p src (2 * p.numNewSyms + 1) p.numNewSyms ⟨[], [], 0⟩ s with
+  match heightLoop p src (heightClassFuel p.numNewSyms) (emptyClassLimit p.numNewSyms)
+      ⟨[], [], 0⟩ s with
   | none => none
   | some (st, s) =>
-    match exportLoop src p.total (2 * p.total + 2) 0 false [] s with
+    match exportLoop src p.total (exportRunLimit p.total) 0 false [] s with
     | none => none
     | some (flags, s) => (finish p st flags).map (·, s)
 

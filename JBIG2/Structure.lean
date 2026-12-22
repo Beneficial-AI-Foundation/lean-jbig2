@@ -17,11 +17,16 @@ are quoted verbatim in comments of SerenityOS `JBIG2Loader.cpp` ([S],
 `validate_segment_header_retention_flags`, `validate_segment_order`, `scan_for_page_size`,
 `scan_for_page_numbers`) at the commit pinned in `docs/standard.md` §1.2; jbig2dec
 `jbig2_segment.c`/`jbig2_page.c` ([J]) checks almost none of them (it warns and goes on).
-Re-check every rule against the text when it arrives.
+See `docs/audit/syntax.md` and `docs/audit/file.md` for the subsequent primary-text review.
 
 ## The result
 
-A `Structure` is the array of segments in stream order (globals first), each a `Node` with
+The validator uses the supplied segment order. Standalone files supply header order.
+For D.3 the public decoders pass `pf.orderEmbedded` after `parseEmbedded` reads globals
+then main. This puts both buffers in segment-number order (7.1) while keeping each
+segment's source and offsets. Direct callers of `validate` must supply that order too.
+
+A `Structure` is the array of segments in validation order, each a `Node` with
 its `Segment`, its resolved page association (`PageAssoc`: `global` for page 0, `page p`
 otherwise; an end-of-file segment is always `global`), its referred-to segments as **indices
 into the array** and the index of its page's page information segment. The invariant
@@ -35,18 +40,18 @@ segments, in order.
 
 ## Rules (each failure is a `Rule`; `Violation.toError` maps it to an `Error`)
 
-Per segment, in stream order:
+Per segment, in validation order:
 
 * `reservedType` — a type code outside 7.3's list (1.2 keeps it as `SegmentType.reserved`).
-* `afterEndOfFile` — a segment after an end-of-file segment (possible only when a globals
-  stream holds one; 1.3 stops reading a stream after it).
+* `afterEndOfFile` — a segment after EOF in validation order. Parsing stops at EOF
+  in each physical buffer. An embedded segment from the other buffer can sort after it.
 * `duplicateNumber` — a segment number seen before (SerenityOS rejects; numbers identify
   segments, 7.2.2). `outOfOrder` — in the sequential and random-access organisations, numbers
   must increase (7.1, quoted by [S]: "the segments must appear in the file in increasing
   order of their segment numbers. However, in the embedded organization (see D.3), this is
   not the case"; gaps are allowed).
 * `refNotSmaller` — a referred-to number not smaller than the segment's own (7.2.5).
-  `refMissing` — a referred-to number that names no **earlier** segment in stream order
+  `refMissing` — a referred-to number that names no **earlier** segment in validation order
   (random-access order equals header order, 1.3).
 * `refType` — the referred type is not allowed for the referring type (7.3.1, `mayRefer`):
   symbol dictionary → symbol dictionaries and tables; text region (4, 6, 7) → symbol
@@ -87,10 +92,10 @@ Per segment, in stream order:
 After the last segment:
 
 * `missingEndOfPage` — sequential and random-access organisations: a page without an end of
-  page segment (7.4.9, [S] "Missing EndOfPage segment"). In the embedded organisation end of
-  page and end of file segments "are not used in PDF" and "should be removed" (ISO 32000-1
-  §7.4.7): neither is required, and their presence is **not** rejected (a "should"; [S]
-  rejects an end of page in an embedded stream — left to 7.4).
+  page segment (7.4.9, [S] "Missing EndOfPage segment"). ISO 32000-1 §7.4.7 requires PDF
+  producers to omit the file header, end-of-page segments and end-of-file segment.
+  Both decoder presets tolerate end-of-page and end-of-file segments in embedded
+  data, subject to the normal graph and payload checks.
 * `pageCount` — a file header page count that differs from the number of page information
   segments ([S] `scan_for_page_numbers`, which counts distinct non-zero associations).
 * `trailingBytes` — bytes after an end-of-file segment (`ParsedFile.trailing`,
@@ -107,8 +112,8 @@ heights) and region sizes by the region stages (`checkBitmapSize`); nothing here
 segment data, so no further declared size is available. Page striping and end-of-stripe
 rows, end of stripe on a non-striped page, a page whose height is unknown ending without an
 end of stripe: they need the page information data — page make-up (3.9). Whether an
-embedded stream holds exactly one page (PDF): 7.4. A reference listed twice by one segment:
-no source rejects it (an intermediate region listed twice is `intermediateReused`).
+embedded stream holds exactly one page (PDF): `embeddedPage` in `JBIG2/Decode.lean`.
+A reference listed twice by one segment: no source rejects it (an intermediate region listed twice is `intermediateReused`).
 
 **Errors** (Plan.md §3 rule 6): stage `segmentGraph`; offset = the header start of the
 offending segment in its own buffer (0 for the file-level rules `pageCount` and
@@ -260,9 +265,9 @@ def Valid (a : Array Node) : Prop := RefsOk a ∧ PageInfoOk a
 structure Structure where
   /-- The file header (`none` for the embedded organisation). -/
   header : Option FileHeader
-  /-- The segments in stream order (globals first). -/
+  /-- The segments in validation order, with their original buffer offsets. -/
   nodes : Array Node
-  /-- Indices of the page information segments, in stream order (one per page). -/
+  /-- Indices of the page information segments, in validation order (one per page). -/
   pages : Array Nat
   /-- References point backwards to allowed types; page information indices are valid. -/
   valid : Valid nodes
@@ -556,16 +561,19 @@ def checkInter (nodes : Array Node) (s : Segment) :
       else checkInter nodes s (used.insert j) js
     else checkInter nodes s used js
 
-/-- Checks and updates the set of segments no longer retained (7.2.4): a reference to a
-dead segment fails (unless tolerated); a retention bit 0 for the `i`-th reference kills the
-referred segment. `bits` are the retention bits of the references, in order. -/
-def checkDead (nodes : Array Node) (s : Segment) (tolerate : Bool) :
-    Std.HashSet Nat → List (Nat × Bool) → Except Violation (Std.HashSet Nat)
-  | dead, [] => .ok dead
-  | dead, (j, keep) :: js =>
-    if dead.contains j && !tolerate then
-      .error (viol s .deadReference ((nodes[j]?).map Node.number |>.getD 0))
-    else checkDead nodes s tolerate (if keep then dead else dead.insert j) js
+/-- Apply a single retention bit after validating the whole reference list.
+Keeping a target cannot undo a release at another position. -/
+def releaseIndex (dead : Std.HashSet Nat) (p : Nat × Bool) : Std.HashSet Nat :=
+  if p.2 then dead else dead.insert p.1
+
+/-- Check 7.2.4 against the set of dead segments at entry. Repeated uses in
+this segment are allowed. Any zero retention bit bars the target from later
+segments. Perform the updates in a second pass over the same list. -/
+def checkDead (nodes : Array Node) (s : Segment) (tolerate : Bool)
+    (dead : Std.HashSet Nat) (bits : List (Nat × Bool)) : Except Violation (Std.HashSet Nat) :=
+  match bits.find? (fun p => dead.contains p.1 && !tolerate) with
+  | some (j, _) => .error (viol s .deadReference ((nodes[j]?).map Node.number |>.getD 0))
+  | none => .ok (bits.foldl releaseIndex dead)
 
 /-- The resolved page association of a header (an end-of-file segment is always
 `global`). -/
@@ -671,7 +679,7 @@ def step (L : Limits) (opt : Options) (fileOrg : Bool) (nodes : Array Node) (aux
         let n : Node := { seg := s, assoc, refs, pageInfo := pi.1 }
         .ok (⟨n, rfl, hrefs, pi.2⟩, aux.update nodes.size n used dead)
 
-/-- The pass over the segments, in stream order (structural recursion on the list). -/
+/-- The pass over the segments, in the supplied order (structural recursion on the list). -/
 def loop (L : Limits) (opt : Options) (fileOrg : Bool) :
     List Segment → (nodes : Array Node) → Aux → Valid nodes →
       Except Violation ({ a : Array Node // Valid a } × Aux)
@@ -715,7 +723,8 @@ def validateV (L : Limits) (pf : ParsedFile) (opt : Options := {}) :
     | .error e => .error e
     | .ok () => .ok { header := pf.header, nodes, pages := aux.pages, valid := hv }
 
-/-- Validates the segment graph of a parsed stream (stage `segmentGraph`; module doc). -/
+/-- Validates the segment graph in the supplied order (stage `segmentGraph`). For embedded
+streams pass `pf.orderEmbedded` to apply logical precedence across both buffers. -/
 def validate (L : Limits) (pf : ParsedFile) (opt : Options := {}) : Except Error Structure :=
   match validateV L pf opt with
   | .ok s => .ok s

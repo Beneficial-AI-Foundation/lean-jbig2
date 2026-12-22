@@ -24,17 +24,18 @@ python3 -I scripts/fetch-corpus.py --check --root DIR  # verify a copy somewhere
 python3 -I scripts/fetch-corpus.py --list --role bench # list entries, no I/O on files
 ```
 
-Standard library only; adapted from jpeg2000-lean@e8114f5 `scripts/fetch-corpus.py`. Paths
-resolve from the script's location, not the current directory. Every run first validates
-the manifest (each file has `path`, `url`, `commit`, `sha256`, `size`, `licence`, `roles`;
-the URL is pinned to the entry's commit and starts with `https://raw.githubusercontent.com/`;
-paths are relative, without `..`, unique and inside their group; roles are declared) and
-stops with exit 1 on any problem. A download goes to `<target>.part`, is rejected and
-deleted if it is larger than the manifest size or its SHA-256 differs, and only then is
-renamed into place. In fetch mode a present file with the wrong size or hash is reported,
-deleted and fetched again. ZIP members with an `extract_to` path are extracted (with
-`zipfile`, from an archive that passed its own hash check) to that path and verified the
-same way; other members are listed only. `--check` never touches the network or the files.
+The script uses the Python standard library and builds on jpeg2000-lean@e8114f5
+`scripts/fetch-corpus.py`. Paths resolve from the script's location. Each run checks
+the manifest for required fields, declared roles and unique relative paths within each
+group. GitHub URLs must use `raw.githubusercontent.com` and include the pinned commit.
+The only other allowed URL is the exact ITU attachment for the pinned T.88 edition.
+
+The fetcher verifies the size and SHA-256 of each download in `<target>.part` before
+renaming it into place. It deletes rejected downloads and replaces corrupt local files.
+For ZIP members it writes only to listed `extract_to` paths, verifying each enclosing
+archive before opening it. Selecting a nested file includes all its enclosing archives.
+`--check` verifies the same files locally without network access or writes.
+
 A group with status `unavailable` is reported on every run (`UNAVAILABLE group …`) and is
 not a failure. The last line is always
 `<mode>: N files verified (B bytes; D downloaded files, A archive members) under <dir>; F fetched; X extracted; K failed; U groups unavailable`.
@@ -43,7 +44,7 @@ not a failure. The last line is always
 
 All GitHub sources are pinned by full commit SHA and fetched from
 `https://raw.githubusercontent.com/<owner>/<repo>/<sha>/<path>`; the local path is
-`<group>/<path in the repository>`. When the manifest was built (2026-12-16) every download
+`<group>/<path in the repository>`. When the manifest was built (2026-12-16) each GitHub download
 was also checked against the git blob SHA-1 of the pinned tree (recorded as
 `git_blob_sha1`, not checked by the fetcher).
 
@@ -55,11 +56,11 @@ was also checked against the git blob SHA-1 of the pinned tree (recorded as
 | `serenity` | [SerenityOS/serenity](https://github.com/SerenityOS/serenity) `5ed6498235ddb6ef5aef8a80a5f0d3863b70e0e5` (2026-12-15), `Tests/LibGfx/test-inputs/jbig2/` | BSD-2-Clause | 254 | available |
 | `hayro-jbig2` | [LaurenzV/hayro](https://github.com/LaurenzV/hayro) `82b252bc7431a7ba9e196620ae2a278d33e8905d` (2026-12-15), `hayro-jbig2/tests/` | Apache-2.0 OR MIT (crate licence; assets carry no separate notice) | 216 | available |
 | `pdf_jbig2` | 12 GitHub repositories, each pinned by commit (see [below](#pdf_jbig2--the-pdf-corpus)) | per source | 153 PDFs + 2 streams; 160 embedded and 11 globals streams extracted | available |
-| `t88-annex-k` | ITU-T T.88 (08/2018) Annex K attachment `T-REC-T.88-201808-I!!SOFT-ZST-E` | see [provenance](standard.md#11-verified-downloads) | 0 | fetched locally, pending manifest integration |
+| `t88-annex-k` | ITU-T T.88 (08/2018) Annex K attachment `T-REC-T.88-201808-I!!SOFT-ZST-E` | see [provenance](standard.md#11-verified-downloads) | 1 ZIP + 1 nested ZIP + 26 data files | available |
 
-Totals: 662 downloaded files and 40 extracted ZIP members (17,087,605 bytes; the
-`pdf_jbig2` group adds 155 files, 4,345,461 bytes), plus 171 files extracted from PDFs
-(below).
+The fetcher verifies **730 files** (26,716,863 bytes), comprising 663 downloads
+and 67 extracted ZIP members. This includes the original 702 files (17,087,605 bytes).
+PDF extraction verifies another 171 files separately (below).
 
 ### `jbig2dec` — the Annex H.1 example
 
@@ -266,7 +267,7 @@ hash is recorded but is not an expected result there.
 * pdf.js `JBIG2Globals.pdf.link` → <https://github.com/pdfminer/pdfminer.six/files/8399364/64.pdf>,
   a scanned page of 5188×6930 with a 315 KB globals stream (inspected once: 444,161 bytes,
   SHA-256 `19c9ab32…28eb`). It is a GitHub issue attachment, not a raw URL pinned to a commit,
-  which is all `fetch-corpus.py` accepts; adding it means allowing that URL prefix.
+  so the fetcher excludes it.
 * pdf.js `jbig2_huffman_1/2.pdf.link` (web.archive.org) and the other `.link` files: not
   GitHub, not fetched.
 * pdfium_tests `third_party/jbig2`: only on pdfium.googlesource.com (the GitHub import ends in
@@ -281,9 +282,26 @@ hash is recorded but is not an expected result there.
 
 ### `t88-annex-k` — T.88 Annex K conformance data
 
-The official package was obtained on 2026-12-16. See [download records](standard.md#11-verified-downloads)
-for provenance and the local cache. The automated manifest still reports this group as
-unavailable until the nested archive is integrated. The counts above exclude these files.
+Run the following commands to fetch just the Annex K group and verify it offline.
+
+```sh
+python3 -I scripts/fetch-corpus.py --group t88-annex-k
+python3 -I scripts/fetch-corpus.py --group t88-annex-k --check
+```
+
+The group pins the [ITU attachment](https://www.itu.int/rec/T-REC-T.88-201808-I/en)
+obtained on 2026-12-16. See the [download records](standard.md#11-verified-downloads)
+for the independent package hash. Under `corpus/files/t88-annex-k/` the fetcher
+stores `t88.zip` and extracts only `Software/JBIG2_ConformanceData-A20180829.zip`
+from it. The documents, copyright notice and sample software stay inside the package.
+The fetcher never executes downloaded code.
+
+The nested archive and its 26 data files use their original basenames in the same
+directory. The manifest pins every size and SHA-256. The ten `.jb2` streams have role
+`conformance`, the twelve output BMPs have role `reference-image` and the four input
+BMPs have role `encoder-input`. For example, `--only codeStreamTest1_TT1.jb2` selects
+one stream and both ZIPs. Verification checks file integrity. Comparing decoded
+pixels with the reference images is a separate conformance test.
 
 ## Benchmark set (Plan §8.6)
 
@@ -331,12 +349,15 @@ A group: `description`, `plan` (Plan sections), `status` (`available` or `unavai
 `commit_date`, `url_prefix` are `null`, and it adds `sources` (name → those four fields,
 `licence`, `files`) and `not_included` (`what`, `url`, `date`, `result`, `why`).
 
+The ITU group and file use `edition` (`T-REC-T.88-201808-I`) in place of Git metadata.
+An extracted archive member may itself have a `members` list with the same schema.
+
 A file entry:
 
 | field | meaning |
 |---|---|
 | `path` | relative to `corpus/files/`: `<group>/<repository path>` |
-| `url`, `commit` | raw URL at the pinned commit, and that commit |
+| `url`, `commit` or `edition` | raw URL at the pinned commit or the official ITU attachment URL and edition |
 | `sha256`, `size` | what the fetcher verifies |
 | `git_blob_sha1` | blob id in the pinned tree (provenance; not checked by the fetcher) |
 | `licence` | short licence id (`AGPL-3.0-or-later`, `none-stated`, `BSD-2-Clause`, `Apache-2.0 OR MIT`, …); details in the group's (for `pdf_jbig2`: the source's) `licence.text` |
