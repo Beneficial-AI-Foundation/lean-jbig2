@@ -13,9 +13,11 @@ require jbig2 from git
   with NameMap.empty.insert `libraryOnly "true"
 ```
 
-`import JBIG2.Image` brings in the whole consumer API. It covers `decodeEmbedded`,
-`decodeFile`, `decodeFileParallel`, `DecodeOptions`, `Page` and its accessors, the PDF helpers, `Limits` and
-`Error`.
+`import JBIG2.Image` provides `decodeEmbedded`, `decodeFile`, `DecodeOptions`,
+`Page` and its accessors, the PDF helpers, `Limits` and `Error`. On the
+hardening branch, `import JBIG2` also provides the parallel, strict-first
+and recovery entry points described below. The older integration pin above
+predates these additions.
 
 ```lean
 import JBIG2.Image
@@ -72,7 +74,7 @@ def JBIG2.decodeFile (L : Limits) (bytes : ByteArray)
   Both standalone organisations require increasing segment numbers in header order.
   Use this entry point for standalone files. `decodeEmbedded` never switches
   automatically to file decoding or strips a file header.
-* **`decodeFileParallel`** returns exactly the same pages or first error as
+* **`decodeFileParallel`** (import `JBIG2.Parallel`) returns exactly the same pages or first error as
   `decodeFile` for every input, limit and option (theorem
   [`decodeFileParallel_eq`](../JBIG2Spec/ParallelEquiv.lean)). It can run two
   immediate generic regions on distinct pages concurrently when adjacent or
@@ -114,6 +116,29 @@ legacy encodings.
 The [conservativity theorems](../JBIG2Spec/Lenient.lean) apply to these
 strict-first entry points. The raw preset still directly enables the
 tolerances in the table above.
+
+### Recovering independent regions
+
+Import `JBIG2.Recovery` for `decodeFileRecovering L bytes pages` or
+`decodeEmbeddedRecovering L globals data pages`. Selection defaults to
+`.all`. A successful call returns a `Recovered` record. Its `value` is the
+array of pages or single embedded page. Inspect `issues` before displaying it.
+An empty array means no payload was skipped. Each entry identifies the
+segment, page (zero for globals), source buffer and original error.
+The report has at most `L.maxSegments` entries.
+
+These calls apply strict rules in one pass. For a malformed or truncated
+known-length region, pattern dictionary, table or non-aggregation symbol
+dictionary with a readable header, the decoder can continue at the next
+validated segment. It leaves earlier painting and unpainted default pixels
+intact. A skipped dictionary publishes no symbols. Dependent payloads can
+therefore generate further issues in stream order.
+
+Framing, graph and page-control errors, unknown lengths on failed payloads,
+unsupported features, resource limits and failed refinement-aggregation
+dictionaries remain fatal. A fatal error returns no partial page. Choose
+this API only when your application can show an incomplete image and
+communicate the missing content to its users.
 
 ## `Page`
 

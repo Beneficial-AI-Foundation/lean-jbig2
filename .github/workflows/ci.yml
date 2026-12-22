@@ -117,3 +117,7 @@ jobs:
       # Source scan + axioms audit (reads the built .olean files).
       - name: Proof hygiene guard
         run: scripts/check-hygiene.sh
+
+      - name: Replay all three libraries with the pinned lean4lean kernel
+        if: runner.os == 'Linux'
+        run: scripts/lean4lean-check.sh --strict --work "$RUNNER_TEMP/lean4lean"

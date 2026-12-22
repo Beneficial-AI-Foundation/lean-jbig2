@@ -2311,3 +2311,8 @@ end AxiomsSelfCheck
 #print axioms JBIG2.decodeEmbeddedLenient_of_error
 #print axioms JBIG2.c11_file_lenient
 #print axioms JBIG2.c11_embedded_lenient
+#print axioms JBIG2.decodeFileRecovering
+#print axioms JBIG2.decodeEmbeddedRecovering
+#print axioms JBIG2.Recovery.localFailure_fatal
+#print axioms JBIG2.decodeFileRecovering_of_ok
+#print axioms JBIG2.decodeEmbeddedRecovering_of_ok

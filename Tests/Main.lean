@@ -1,3 +1,4 @@
+import Tests.Recovery
 import Tests.Lenient
 import Tests.Adversarial
 import Tests.Encode
@@ -99,6 +100,7 @@ def suites : List Suite :=
     { name := "parallel", run := JBIG2.Tests.Parallel.run },
     { name := "lenient", run := JBIG2.Tests.Lenient.run },
     { name := "adversarial", run := JBIG2.Tests.Adversarial.run },
+    { name := "recovery", run := JBIG2.Tests.Recovery.run },
     { name := "control", run := JBIG2.Tests.Control.run } ]
 
 end JBIG2.Tests

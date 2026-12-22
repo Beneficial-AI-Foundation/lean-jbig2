@@ -1,3 +1,4 @@
+import JBIG2.Recovery
 import JBIG2.Lenient
 import JBIG2.Parallel
 import JBIG2.EmbeddedOrder

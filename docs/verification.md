@@ -123,8 +123,13 @@ overhead, capacity rounding and machine arithmetic costs. Applications
 must choose [limits](../JBIG2/Limits.lean) and enforce process budgets.
 
 The public functions are pure and deterministic (Plan S4 and S6).
-They return `Except` values. The broader recovery sketched in S5 is absent. A failure
-returns an error without a partial page or a list of repaired regions.
+The [local recovery API](api.md#recovering-independent-regions) implements
+S5 for safely framed payload errors. Its [conservativity proofs](../JBIG2Spec/Recovery.lean)
+preserve strict successes with an empty issue array and rule out skipping
+unsupported features or resource-limit errors. The report carries a proof
+of its segment-count bound. The S3 meter above covers the original file and
+embedded decoders. It does not measure the diagnostics or speculative
+storage of the optional entry points.
 [Lenient options](api.md#options-decodeoptions) enable specific tolerances.
 They do not guarantee success whenever strict decoding succeeds. One
 [retention test](deviations-from-spec.md#5-what-the-two-presets-accept)
@@ -200,6 +205,21 @@ JBIG2_CORPUS=1 lake exe tests
 python3 -I scripts/check-annex-h.py
 python3 -I scripts/check-annex-k.py
 ```
+
+## Independent kernel replay
+
+After `lake build`, run `scripts/lean4lean-check.sh --strict`. The Linux
+CI job uses this mode. The [checker script](../scripts/lean4lean-check.sh)
+pins lean4lean and Batteries by commit and archive SHA-256 and builds them
+in a separate directory. They are not Lake dependencies of the decoder.
+The script enumerates the source modules of all three libraries and requires
+their built artifacts. It checks each exact module name, including umbrella
+modules, against its imports. A missing object, mismatch, rejection, crash
+or timeout fails the check.
+
+Replay rechecks safe, total declarations using another implementation of
+the kernel. That implementation shares design and assumptions with Lean's
+kernel. Its result says nothing about generated native code.
 
 ## Trust assumptions
 

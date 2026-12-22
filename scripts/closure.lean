@@ -13,7 +13,8 @@ open Lean
 namespace DecoderClosure
 
 private def roots := #[``JBIG2.decodeFile, ``JBIG2.decodeEmbedded, ``JBIG2.decodeFileParallel,
-  ``JBIG2.decodeFileLenient, ``JBIG2.decodeEmbeddedLenient]
+  ``JBIG2.decodeFileLenient, ``JBIG2.decodeEmbeddedLenient,
+  ``JBIG2.decodeFileRecovering, ``JBIG2.decodeEmbeddedRecovering]
 
 private def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
@@ -69,7 +70,7 @@ private def toolchainModule (n : Name) : Bool := [`Init, `Std, `Lean].contains n
 private def audit : CoreM Unit := do
   let env ← getEnv
   let kernel := env.checked.get
-  unless roots.size == 5 do throwError "closure: missing root"
+  unless roots.size == 7 do throwError "closure: missing root"
   for root in roots do
     let some (.defnInfo _) := kernel.find? root | throwError "closure: expected definition {root}"
     unless (← owner env root) == `JBIG2 do throwError "closure: wrong root module {root}"
