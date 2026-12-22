@@ -197,7 +197,8 @@ theorem combine_eq_loop (dst src : Bitmap) (x y : Int) (op : CombOp) :
       let counts := combineCounts dst src x y
       Bitmap.combineRows op src lo hi r c p counts.1 dst (max y 0).toNat
         (max y 0 - y).toNat counts.2 := by
-  unfold Bitmap.combine combineCounts
+  rw [Bitmap.combine_eq]
+  unfold combineCounts
   dsimp only
   split <;> rfl
 

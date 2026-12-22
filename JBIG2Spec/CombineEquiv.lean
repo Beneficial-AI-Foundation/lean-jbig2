@@ -257,14 +257,14 @@ theorem get_combineRows (op : CombOp) (src : Bitmap) (lo hi r c0 p0 nc : Nat) (x
 /-- `combine` keeps the width of the destination. -/
 @[simp] theorem width_combine (dst src : Bitmap) (x y : Int) (op : CombOp) :
     (dst.combine src x y op).width = dst.width := by
-  unfold combine; dsimp only; split
+  rw [combine_eq]; dsimp only; split
   · rw [width_combineRows]
   · rfl
 
 /-- `combine` keeps the height of the destination. -/
 @[simp] theorem height_combine (dst src : Bitmap) (x y : Int) (op : CombOp) :
     (dst.combine src x y op).height = dst.height := by
-  unfold combine; dsimp only; split
+  rw [combine_eq]; dsimp only; split
   · rw [height_combineRows]
   · rfl
 
@@ -276,7 +276,7 @@ theorem get_combine (dst src : Bitmap) (x y : Int) (op : CombOp) (i j : Nat) :
           i < dst.width ∧ j < dst.height then
         op.apply (dst.get i j) (src.get (i - x).toNat (j - y).toNat)
       else dst.get i j := by
-  unfold combine; dsimp only
+  rw [combine_eq]; dsimp only
   split
   · rename_i hov
     rw [get_combineRows op src _ _ _ _ _ _ x (by omega) (by omega) (by omega) (by omega)
