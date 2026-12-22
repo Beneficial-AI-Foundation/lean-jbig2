@@ -46,15 +46,11 @@ reference encoder `JBIG2.Encode.Mmr` (`JBIG2Encode/Mmr.lean`) through bytes.
 
 ## Unfolding the fast decoders
 
-Lean cannot generate the equation lemmas of `JBIG2.Mmr.decodeRow`/`decodeRows`: the check
-reduces `readCode modeTable`, which evaluates the 4096-entry mode table (maximum recursion,
-or minutes and gigabytes with the limits raised). `decodeRowT T` (the same body with the
-table as a parameter, written with `decodeRow`'s own auxiliary matchers) and `decodeRowsF R`
-(the compiled `Nat.brecOn` body of `decodeRows` with the row decoder as a parameter) are
-proved equal to the originals by `delta`, `generalize` of the table (resp. row decoder),
-`revert` and `exact id (fun _ => rfl)` (`decodeRow_eq`, `decodeRows_eq`); the `id` keeps
-`instantiateMVars` from beta-reducing the abstraction, which would make the kernel compare
-the concrete instances. All reasoning is then about an abstract table.
+The mode table has 4096 entries. Use `decodeRowT T` to reason about one row
+over an abstract table without evaluating it. The proof `rowLoop_eq` handles
+the production loop with separate reader fields by induction on fuel.
+For `decodeRowsF R`, abstract the row decoder in the compiled body before
+comparing the two terms by reflexivity (`decodeRows_eqF`).
 -/
 
 namespace JBIG2.Spec.MmrEquiv
@@ -712,8 +708,7 @@ private theorem seekAbove_spec (C : Array Nat) (x : Nat) : ∀ fuel k, k ≤ C.s
 hint. -/
 private theorem firstAbove_spec (C : Array Nat) (hC : C.toList.Pairwise (· < ·)) (x hint : Nat) :
     FirstAbove C.toList x (JBIG2.Mmr.firstAbove C x hint) := by
-  unfold JBIG2.Mmr.firstAbove
-  simp only
+  rw [JBIG2.Mmr.firstAbove_eq]
   apply seekAbove_spec
   · split
     · split
@@ -981,7 +976,7 @@ private theorem size_paint (bm : JBIG2.Bitmap) (y x0 x1 : Nat) :
     (JBIG2.Mmr.paint bm y x0 x1).width = bm.width ∧
       (JBIG2.Mmr.paint bm y x0 x1).height = bm.height := by
   unfold JBIG2.Mmr.paint
-  simp only
+  simp only [JBIG2.Mmr.fillShort_eq]
   split
   · exact ⟨rfl, rfl⟩
   · split
@@ -994,7 +989,7 @@ theorem get_paint (bm : JBIG2.Bitmap) (y x0 x1 x y' : Nat) :
     (JBIG2.Mmr.paint bm y x0 x1).get x y' =
       (bm.get x y' || decide (y' = y ∧ x0 ≤ x ∧ x < x1 ∧ x < bm.width ∧ y < bm.height)) := by
   unfold JBIG2.Mmr.paint
-  simp only
+  simp only [JBIG2.Mmr.fillShort_eq]
   split
   · rename_i h
     cases bm.get x y' <;> bool_omega
@@ -1041,53 +1036,46 @@ private theorem get_paint_ne (bm : JBIG2.Bitmap) {y y' : Nat} (h : y' ≠ y) (x0
 
 /-! ## The fast row decoders over an abstract mode table
 
-Lean cannot generate the equation lemmas of `JBIG2.Mmr.decodeRow` and `JBIG2.Mmr.decodeRows`:
-their definitional checks reduce `readCode modeTable`, which evaluates the 4096-entry mode
-table. `decodeRowT`/`decodeRowsT` are the same functions with the table as a parameter; the
-bridges (`decodeRow_eq`, `decodeRows_eq`) unfold the originals (`delta`), abstract the table
-(`generalize`) and compare by `rfl`, so nothing is evaluated. -/
+`decodeRowT` is the record-based recurrence used for the simulation and
+resource proofs. The production loop threads reader fields separately. -/
 
-/-- `JBIG2.Mmr.decodeRow` with the mode table `T` as a parameter: the same body, written
-with `JBIG2.Mmr.decodeRow`'s own auxiliary matchers so that the bridge compares arguments
-only. -/
+/-- One row over an abstract mode table, with a reader record per step. -/
 def decodeRowT (T : JBIG2.Mmr.CodeTable Mode) (w y : Nat) (C : Array Nat) :
     (fuel : Nat) → JBIG2.Bitmap → BitReader → (a0 : Nat) → (start black : Bool) → (hint : Nat) →
       Except Error (JBIG2.Bitmap × BitReader)
   | 0, _, b, _, _, _, _ => .error (Error.malformed .mmr (b.bpos / 8) (a := 5))
   | fuel + 1, bm, b, a0, start, black, hint =>
-    if (!start && decide (w ≤ a0)) = true then Except.ok (bm, b)
+    if !start && w ≤ a0 then .ok (bm, b)
     else
-      JBIG2.Mmr.decodeRow.match_5 (fun _ => Except Error (JBIG2.Bitmap × BitReader))
-        (JBIG2.Mmr.readCode T 1 b) (fun e => Except.error e)
-        fun m b' =>
-        JBIG2.Mmr.decodeRow.match_3 (fun _ => Except Error (JBIG2.Bitmap × BitReader)) m
-          (fun _ =>
-            JBIG2.Mmr.decodeRow.match_1 (fun _ => Except Error (JBIG2.Bitmap × BitReader))
-              (JBIG2.Mmr.refB1B2 C w a0 start black hint) fun _ p k =>
-              if (!start && black) = true then
-                decodeRowT T w y C fuel (JBIG2.Mmr.paint bm y a0 p) b' (max p a0) false true k
-              else decodeRowT T w y C fuel bm b' p false black k)
-          (fun d =>
-            JBIG2.Mmr.decodeRow.match_1 (fun _ => Except Error (JBIG2.Bitmap × BitReader))
-              (JBIG2.Mmr.refB1B2 C w a0 start black hint) fun q _ k =>
-              let a1 := Spec.Mmr.vTarget w q d
-              if (!start && black) = true then
-                decodeRowT T w y C fuel (JBIG2.Mmr.paint bm y a0 a1) b' (max a1 a0) false false k
-              else decodeRowT T w y C fuel bm b' a1 false (!black) k)
-          (fun _ =>
-            JBIG2.Mmr.readRun.match_1 (fun _ => Except Error (JBIG2.Bitmap × BitReader))
-              (JBIG2.Mmr.readRun black (b'.bitsLeft + 1) b' 0)
-              (fun e => Except.error e) fun r1 b1 =>
-              JBIG2.Mmr.readRun.match_1 (fun _ => Except Error (JBIG2.Bitmap × BitReader))
-                (JBIG2.Mmr.readRun (!black) (b1.bitsLeft + 1) b1 0)
-                (fun e => Except.error e) fun r2 b2 =>
-                let x0 := if start = true then 0 else a0
-                let x1 := min (x0 + r1) w
-                let x2 := min (x1 + r2) w
-                let bm := if black = true then JBIG2.Mmr.paint bm y x0 x1 else JBIG2.Mmr.paint bm y x1 x2
-                decodeRowT T w y C fuel bm b2 x2 false black hint)
-          (fun _ => Except.error (Error.malformed .mmr (b.bpos / 8) (a := 3)))
-          (fun _ => Except.error (Error.malformed .mmr (b.bpos / 8) (a := 4)))
+      match JBIG2.Mmr.readCode T 1 b with
+      | .error e => .error e
+      | .ok (m, b') =>
+        match m with
+        | .pass =>
+          let (_, p, k) := JBIG2.Mmr.refB1B2 C w a0 start black hint
+          if !start && black then
+            decodeRowT T w y C fuel (JBIG2.Mmr.paint bm y a0 p) b' (max p a0) false true k
+          else decodeRowT T w y C fuel bm b' p false black k
+        | .vertical d =>
+          let (q, _, k) := JBIG2.Mmr.refB1B2 C w a0 start black hint
+          let a1 := Spec.Mmr.vTarget w q d
+          if !start && black then
+            decodeRowT T w y C fuel (JBIG2.Mmr.paint bm y a0 a1) b' (max a1 a0) false false k
+          else decodeRowT T w y C fuel bm b' a1 false (!black) k
+        | .horizontal =>
+          match JBIG2.Mmr.readRun black (b'.bitsLeft + 1) b' 0 with
+          | .error e => .error e
+          | .ok (r1, b1) =>
+            match JBIG2.Mmr.readRun (!black) (b1.bitsLeft + 1) b1 0 with
+            | .error e => .error e
+            | .ok (r2, b2) =>
+              let x0 := if start then 0 else a0
+              let x1 := min (x0 + r1) w
+              let x2 := min (x1 + r2) w
+              let bm := if black then JBIG2.Mmr.paint bm y x0 x1 else JBIG2.Mmr.paint bm y x1 x2
+              decodeRowT T w y C fuel bm b2 x2 false black hint
+        | .extension _ => .error (Error.malformed .mmr (b.bpos / 8) (a := 3))
+        | .eol => .error (Error.malformed .mmr (b.bpos / 8) (a := 4))
 
 /-- The type of a row decoder (`JBIG2.Mmr.decodeRow`'s). -/
 abbrev RowDec : Type :=
@@ -1139,15 +1127,45 @@ private theorem decodeRowsF_succ (R : RowDec) (w n y : Nat) (bm : JBIG2.Bitmap) 
         | n + 1 => decodeRowsF R w (n + 1) (y + 1) bm (JBIG2.Mmr.changesOf bm y) b := by
   cases n <;> rfl
 
+private theorem rowLoop_eq (T : JBIG2.Mmr.CodeTable Mode) (ht : T.width = 12)
+    (w y : Nat) (C : Array Nat) (fuel : Nat) (bm : JBIG2.Bitmap) (b : BitReader)
+    (a0 : Nat) (start black : Bool) (hint : Nat) :
+    JBIG2.Mmr.rowLoop T ht w y C fuel bm b.data b.bpos b.stop b.stage b.stop_le b.bpos_le
+      a0 start black hint = decodeRowT T w y C fuel bm b a0 start black hint := by
+  induction fuel generalizing bm b a0 start black hint with
+  | zero => rfl
+  | succ fuel ih =>
+    rw [JBIG2.Mmr.rowLoop, decodeRowT]
+    split
+    · rfl
+    rw [JBIG2.Mmr.withMode_eq T ht b]
+    cases JBIG2.Mmr.readCode T 1 b with
+    | error e => rfl
+    | ok pair =>
+      obtain ⟨m, z⟩ := pair
+      cases m with
+      | extension _ | eol => rfl
+      | pass | vertical =>
+        simp only [JBIG2.Mmr.target_eq, ih]
+      | horizontal =>
+        simp only
+        cases JBIG2.Mmr.readRun black (z.bitsLeft + 1) z 0 with
+        | error => rfl
+        | ok pair =>
+          obtain ⟨r1, b1⟩ := pair
+          simp only
+          cases JBIG2.Mmr.readRun (!black) (b1.bitsLeft + 1) b1 0 with
+          | error => rfl
+          | ok pair =>
+            obtain ⟨r2, b2⟩ := pair
+            exact ih _ _ _ _ _ _
+
 /-- **Bridge**: `JBIG2.Mmr.decodeRow` is `decodeRowT` on the mode table. -/
 theorem decodeRow_eq (w y : Nat) (C : Array Nat) (fuel : Nat) (bm : JBIG2.Bitmap) (b : BitReader)
     (a0 : Nat) (start black : Bool) (hint : Nat) :
     JBIG2.Mmr.decodeRow w y C fuel bm b a0 start black hint =
       decodeRowT JBIG2.Mmr.modeTable w y C fuel bm b a0 start black hint := by
-  delta JBIG2.Mmr.decodeRow JBIG2.Mmr.decodeRow._f decodeRowT decodeRowT._f
-  generalize JBIG2.Mmr.modeTable = T
-  revert T
-  exact id (fun _ => rfl)
+  exact rowLoop_eq JBIG2.Mmr.modeTable rfl w y C fuel bm b a0 start black hint
 
 /-- **Bridge**: `JBIG2.Mmr.decodeRows` is `decodeRowsF` on `JBIG2.Mmr.decodeRow`. -/
 private theorem decodeRows_eqF (w n y : Nat) (bm : JBIG2.Bitmap) (C : Array Nat) (b : BitReader) :
