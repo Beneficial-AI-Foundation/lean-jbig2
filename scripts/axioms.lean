@@ -2301,3 +2301,5 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Bitmap.clearPadding_shape
 #print axioms JBIG2.GrayScale.xorPlane_eq
 #print axioms JBIG2.decodeFileParallel_eq
+#print axioms JBIG2.Mmr.withRun_eq
+#print axioms JBIG2.Huffman.peek_eq
