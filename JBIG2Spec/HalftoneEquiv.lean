@@ -815,9 +815,11 @@ theorem renderRow_rel (p : Params) (pats : Array JBIG2.Bitmap) (planes : List JB
       (JBIG2.Halftone.renderRow p pats planes o mg ng n b)
       (Spec.Halftone.renderRow p (pats.toList.map JBIG2.Bitmap.toSpec) mg ng
         ((List.range' ng n).map fun x => JBIG2.GrayScale.value planes x mg) b.toSpec)
-  | 0, ng, b => by simp [JBIG2.Halftone.renderRow, Spec.Halftone.renderRow]
+  | 0, ng, b => by
+    simp [show JBIG2.Halftone.renderRow p pats planes o mg ng 0 b = .ok b from rfl,
+      Spec.Halftone.renderRow]
   | n + 1, ng, b => by
-    rw [List.range'_succ, List.map_cons, JBIG2.Halftone.renderRow, Spec.Halftone.renderRow,
+    rw [List.range'_succ, List.map_cons, JBIG2.Halftone.renderRow_succ, Spec.Halftone.renderRow,
       getElem?_map_toSpec]
     cases pats[JBIG2.GrayScale.value planes ng mg]? with
     | none => simp
