@@ -2292,3 +2292,8 @@ end AxiomsSelfCheck
 #print axioms JBIG2.SymbolDict.columns_eq
 #print axioms JBIG2.Halftone.renderRow_succ
 #print axioms JBIG2.Spec.GenericEquiv.nominalRow_eq
+#print axioms JBIG2.Mmr.firstAbove_eq
+#print axioms JBIG2.Mmr.fillShort_eq
+#print axioms JBIG2.Mmr.target_eq
+#print axioms JBIG2.Mmr.withMode_eq
+#print axioms JBIG2.Halftone.skipMask_row_succ

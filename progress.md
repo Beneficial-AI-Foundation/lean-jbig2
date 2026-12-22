@@ -593,13 +593,13 @@ Plan.md §7 row 10, §6. Exit: **M10**: the §6 target met on the benchmark set,
 | 10.2e | Improve halftone region throughput with proof. | 10.2a | JBIG2/Halftone.lean, JBIG2Spec/{HalftoneEquiv,Decode/Halftone,Resources/Halftone}.lean | wt | done (2026-12-22) |
 | 10.2f | Optimize Huffman and collective symbol data with proof. | 10.2c | JBIG2/{Huffman,TextSegment,SymbolDict}.lean and corresponding proofs | wt | done (2026-12-22) |
 | 10.2g | Recheck performance after profiling and add tasks for remaining misses. | 10.2d, 10.2e, 10.2f | docs/performance.md | solo | done (2026-12-22) |
-| 10.2h | Bulk-fill bitmap storage with proof and measure obj9 and text pages. | 10.2g | JBIG2/Bitmap.lean and related proofs | wt | todo |
-| 10.2i | Reduce per-run MMR decoding and painting costs with equivalence. | 10.2g | JBIG2/Mmr.lean and related proofs | wt | todo |
-| 10.2j | Accelerate masked generic regions and skip processing with equivalence. | 10.2g | JBIG2/Generic.lean, JBIG2/Halftone.lean and related proofs | wt | todo |
+| 10.2h | Bulk-fill bitmap storage with proof and measure obj9 and text pages. | 10.2g | JBIG2/Bitmap.lean and related proofs | wt | done (2026-12-22) |
+| 10.2i | Reduce per-run MMR decoding and painting costs with equivalence. | 10.2g | JBIG2/Mmr.lean and related proofs | wt | done (2026-12-22) |
+| 10.2j | Accelerate masked generic regions and skip processing with equivalence. | 10.2g | JBIG2/Generic.lean, JBIG2/Halftone.lean and related proofs | wt | done (2026-12-22) |
 | 10.2k | Add matched single-thread in-process decoder measurements for all inputs per docs/performance.md, retaining the process comparison and validating all page bits. | 10.2g | Bench/Decode.lean, scripts/bench* | wt | todo |
 | 10.2l | Optimize composition of text and page bitmaps and small pattern grids with proof. | 10.2h, 10.2j | JBIG2/Combine.lean, JBIG2/Halftone.lean and related proofs | wt | todo |
 | 10.2m | Profile both comparisons, split further work for any misses. | 10.2h, 10.2i, 10.2j, 10.2k, 10.2l | docs/performance.md | solo | todo |
-| 10.3 | Parallel page decoding with pure `Task`s, equal to the sequential decoder by theorem | 10.1 | `JBIG2/Parallel.lean`, `JBIG2Spec/ParallelEquiv.lean` | new | todo |
+| 10.3 | Parallel page decoding with pure `Task`s, equal to the sequential decoder by theorem | 10.1 | `JBIG2/Parallel.lean`, `JBIG2Spec/ParallelEquiv.lean`, `Tests/Parallel.lean` | wt | todo |
 | 10.4 | M10 check | 10.1–10.3 | — | solo | todo |
 Exit criterion checked: [ ]
 
@@ -940,6 +940,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 121 — On Annex H startup costs more than decoding. Compare like with like across all 17 inputs, including input handling and output for both process measurements or excluding both for matched in-process measurements. ThinLTO with native tuning failed to improve target coverage.
 
+* Wave 122 — Use bounded static byte blocks plus copySlice for repeated fills. Carry mode reader fields and SKIP bytes across inner iterations. Keep a scalar fallback for cursor overflow. 10.3 gets an isolated worktree so its new decoder, proof and tests can be checked together.
+
 ## Decisions and deviations from the design document
 * 2026-12-22 — User resumed the full ledger through M11, overriding the earlier M9 stop and usage gates for this run. Continue to verify builds, proofs, tests and the milestone criteria. No merge to main. Use a minimum of one measured CPU-hour of fuzzing as the initial campaign because §7 leaves N unspecified. Extend it if issues arise.
 * 2026-12-19 — The user explicitly resumed Phase 9, authorized LeanPDF J.1 and superseded the old Phase 11 goal. Use this project’s usage gates and parallelism. On Linux use both CLAUDE.md gates and isolated worktrees. LeanPDF’s Windows VM instructions apply only on that machine. Preserve the verified HTTPS pin and all M9 requirements.
@@ -1118,3 +1120,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-22 — wave 119 (phase 10, PR #11) 10.2a, 10.2b, 10.2c. Combined checks passed (37 suites, 2030 axiom checks, closure, hygiene, 730 corpus files). All 17 PBMs match. Five-run process medians put 7/17 within 2×, up from 1/17. Callgrind highlights Generic.fastRow (70% on 042_1), halftone blits on amb_1, and collective symbols and GMP on 042_11. Commit "wave 119: 10.2a, 10.2b, 10.2c — speed up bitmap composition, MQ and MMR scans".
 * 2026-12-22 — wave 120 (phase 10, PR #11) 10.2d, 10.2e, 10.2f. All 37 suites, 2036 theorems, closure, hygiene and 730 corpus checks passed. 17/17 PBMs matched. Seven-run medians met 2× for 10/17 (total 803.13 vs 524.30 ms). Callgrind 042_11 fell from 611M to 257M instructions. Remaining hotspots include MMR, allocation, composition and masked generic rows on 600-6-45. Commit "wave 120: 10.2d, 10.2e, 10.2f — accelerate generic rows, halftones and Huffman symbols".
 * 2026-12-22 — wave 121 (phase 10, PR #11) 10.2g. Recorded seven-run phase timings in docs/performance.md. Rechecked 37 suites, 2036 theorems, closure, hygiene and corpus. Remaining process ratios are Annex H 2.77, 042_10 2.05, 042_11 2.70, 042_3 2.15, amb_2 2.38, 600-6-45 2.02 and obj9 2.15. Added 10.2h–m. Commit "wave 121: 10.2g — record the second profile and split remaining performance work".
+* 2026-12-22 — wave 122 (phase 10, PR #11) 10.2h, 10.2i, 10.2j. All 37 suites, 2041 theorems, closure, hygiene and corpus passed. Nine-run medians: 17/17 PBMs validated, 14/17 within 2×, total 680.87 vs 517.58 ms. Remaining process misses: Annex H 2.75×, 042_11 2.29×, amb_2 2.04×. Callgrind shows 28% MMR row loop on 042_11 and 27% halftone cells on amb_2. Commit "wave 122: 10.2h, 10.2i, 10.2j — bulk-fill bitmaps and accelerate MMR and masked rows".
