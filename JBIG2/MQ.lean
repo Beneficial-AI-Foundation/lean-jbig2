@@ -8,8 +8,8 @@ Plan.md §4 (C2), §5.2 "Arithmetic coder and integers", §6 items 1 and 4, §10
 is ported, not depended on".
 
 A port of jpeg2000-lean@e8114f5 `JPEG2000/MQ.lean` in its post-speed-phase form (the
-allocation-free `Dec.step` of its task 8.2a) into the namespace `JBIG2.MQ`. Every definition
-keeps its name and shape, so that task 2.5 ported `Spec/MQEquiv.lean` and `Spec/MQTable.lean`
+allocation-free `Dec.step` of its task 8.2a) into the namespace `JBIG2.MQ`. Task 2.5 ported
+`Spec/MQEquiv.lean` and `Spec/MQTable.lean`
 by renaming the prefix. What changed: the Tier-1 context helpers (`tier1Inits`,
 `tier1Contexts`) are gone; `freshContexts n` (T.88 E.3.7: `n` contexts reset to `I = 0`,
 `MPS = 0`), `decodeFresh` and `Dec.ofReader` (a decoder over the remaining bytes of a
@@ -68,13 +68,11 @@ path.
 
 `decode` returns `Bool × Dec`, but it is an `@[inline]` wrapper around `step`, which stores
 the decision in the field `bit`: the pair is built and taken apart at each call site, so the
-compiler removes it. `step` folds the five paths of Figure E.15 into scalar selections and
-hands the registers to `renormS`, which runs `RENORMD` on local `UInt32`/`Nat` variables (a
-loop, no record traffic) and ends with the one record update of the decision; a uniquely
-owned `Dec` is updated in place on every path (`{ d with cx := … }` compiles to an in-place
-byte store), so a decision allocates nothing. `renormStep`/`renormLoop`/`renormd` stay as the
-flowchart-shaped reference that jpeg2000-lean's `Spec.MQEquiv.renormS_eq` and
-`Spec.MQEquiv.step_eq_ref` relate `step` to.
+compiler removes it. The inlined `step` returns immediately when `DECODE` needs neither an
+exchange nor `RENORMD`. Only the exchange paths call `renormS`, which shifts local
+`UInt32`/`Nat` registers and updates the context array once on exit. Each path updates a
+uniquely owned `Dec` in place. `renormStep`/`renormLoop`/`renormd` stay as the flowchart
+reference for `Spec.MQEquiv.renormS_eq` and `Spec.MQEquiv.step_eq_ref`.
 -/
 
 namespace JBIG2.MQ
@@ -265,18 +263,28 @@ def renormS (d : Dec) (i : Nat) (ns : UInt8) (bit : Bool) :
         { d with a, c := c <<< 1, ct := ct - 1, pos, cx := ctxSet d.cx i ns, bit }
       else renormS d i ns bit fuel a (c <<< 1) (ct - 1) pos
 
+/-- Record update for a decision needing no exchange or renormalization. Keeping
+this update out of line lets the compiler reuse a unique decoder without incrementing
+and decrementing references to the unchanged buffer and contexts. -/
+@[noinline] def fastMps (d : Dec) (a c : UInt32) (bit : Bool) : Dec :=
+  { d with a, c, bit }
+
+/-- Start the scalar loop on an exchange. Reading the byte position here keeps
+its reference-count operations off the fast MPS path in the generated code. -/
+@[noinline] def renormExchange (d : Dec) (i : Nat) (ns : UInt8) (bit : Bool)
+    (a c : UInt32) : Dec :=
+  renormS d i ns bit 16 a c d.ct d.pos
+
 /-- `DECODE` (Figure E.15) in context `i`, the decision stored in `bit`.
 
 `A = A − Qe`; if `Chigh < Qe`: `LPS_EXCHANGE` (E.17) then `RENORMD`; else `Chigh −= Qe` and,
 if `A AND 0x8000 = 0`, `MPS_EXCHANGE` (E.16) then `RENORMD`, else `D = MPS(CX)`.
 
-Written for the compiler: the five paths of the flowchart are folded into scalar selections
-(`lps` = the `Chigh < Qe` test, `fast` = the MPS path without renormalisation, `swap` = the
-conditional exchange takes the LPS transition), and `renormS` runs `RENORMD` (fuel 16, or
-0 on the `fast` path) on local registers and performs the single in-place record update. On
-the `fast` path the context byte is written back unchanged. jpeg2000-lean's
-`Spec.MQEquiv.step_eq_ref` proves it equal to the flowchart shape `stepRef`. -/
-def step (d : Dec) (i : Nat) : Dec :=
+The fast MPS path updates only `A`, `C` and the decision. It leaves the context unchanged
+without passing through `renormS` or writing to the context store. On an exchange, `swap`
+selects the LPS transition and `renormS` runs with fuel 16. `Spec.MQEquiv.step_eq_ref`
+proves equality to the flowchart `stepRef`. -/
+@[inline] def step (d : Dec) (i : Nat) : Dec :=
   let s := ctxGet d.cx i
   let e := entry s
   let qe := e >>> 16
@@ -284,10 +292,14 @@ def step (d : Dec) (i : Nat) : Dec :=
   let a := d.a - qe
   let lps := d.c >>> 16 < qe
   let fast := !lps && a &&& 0x8000 != 0
-  let swap := lps != (a < qe)
-  let ns : UInt8 := if fast then s else if swap then e.toUInt8 else (e >>> 8).toUInt8
-  renormS d i ns (if !fast && swap then !mps else mps) (if fast then 0 else 16)
-    (if lps then qe else a) (if lps then d.c else d.c - (qe <<< 16)) d.ct d.pos
+  let c := d.c - (qe <<< 16)
+  if fast then
+    fastMps d a c mps
+  else
+    let swap := lps != (a < qe)
+    let ns := if swap then e.toUInt8 else (e >>> 8).toUInt8
+    renormExchange d i ns (if swap then !mps else mps)
+      (if lps then qe else a) (if lps then d.c else c)
 
 /-- `DECODE` (Figure E.15): decode one decision in context `i` (`step`, then read `bit`;
 inlined, so the pair is never built at run time). Any `i`: an index `≥ cx.size` decodes as

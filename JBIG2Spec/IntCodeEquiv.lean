@@ -149,7 +149,9 @@ private theorem renormS_cx (d : Dec) (i : Nat) (ns : UInt8) (bit : Bool) :
 /-- The fast `DECODE` in context `i` writes one byte at `i` and nothing else. -/
 theorem decode_cx (d : Dec) (i : Nat) : ∃ ns, (d.decode i).2.cx = ctxSet d.cx i ns := by
   simp only [Dec.decode, Dec.step]
-  exact ⟨_, renormS_cx _ _ _ _ _ _ _ _ _⟩
+  split
+  · exact ⟨ctxGet d.cx i, (MQEquiv.ctxSet_ctxGet _ _).symm⟩
+  · exact ⟨_, renormS_cx _ _ _ _ _ _ _ _ _⟩
 
 /-! ## One decision on a slice -/
 
