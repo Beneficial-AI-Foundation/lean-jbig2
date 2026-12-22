@@ -6,12 +6,13 @@ Usage gate: 95%
 Design document: Plan.md
 Loop scope: phases 0–11
 
-**Goal — complete all phases (0–11) in Plan.md and this ledger.**
-All twelve local milestone checks passed. See the [PR table](#branches-and-prs)
-for review status and the [M11 campaign](docs/fuzzing.md) for the final measurements.
+**All phases (0–11) completed on 2026-12-22.** All 413 ledger tasks and
+twelve milestone checks passed. The [stack](#branches-and-prs) is ready
+for human review. See the [M10 measurements](docs/performance.md#m10-verification-at-6aac39a)
+and [M11 campaign](docs/fuzzing.md) for the final results.
+
 [LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32)
 merged on 2026-12-22 and [post-merge CI](https://github.com/Beneficial-AI-Foundation/leanpdf/actions/runs/51050294314) passed.
-The decoder PRs remain stacked for human review and merging.
 
 ## How to read this file
 * Status: `todo` · `doing (date)` · `done (date)` · `blocked (why)` · `split (into …)`.
@@ -46,7 +47,7 @@ The decoder PRs remain stacked for human review and merging.
 | 8 | `phase-8-equivalence` | `phase-7-api` | [#9](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/9) | ready (2026-12-16) |
 | 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | [#10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) | ready (2026-12-20) |
 | 10 | `phase-10-speed` | `phase-9-safe-pdf` | [#11](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/11) | ready (2026-12-22) |
-| 11 | `phase-11-hardening` | `phase-10-speed` | [#12](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/12) | awaiting-ci |
+| 11 | `phase-11-hardening` | `phase-10-speed` | [#12](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/12) | ready (2026-12-22) |
 States: none · draft · awaiting-ci · ready (<date>) · changes-requested · merged · closed.
 
 ## Phase 0 — Infrastructure
@@ -1172,3 +1173,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-22 — Phase 10 milestone. Marked PR #11 ready at 4a598a0. Both builds in [Phase 10 CI](https://github.com/Beneficial-AI-Foundation/lean-jbig2/actions/runs/51135459064) passed. The cancelled duplicate run for this commit was on phase-11-hardening, superseded by wave 127.
 * 2026-12-22 — wave 128 (phase 11, PR #12) 11.3a, 11.4. The seven-root closure audit, 2060 axiom checks, 41 suites, seeded smoke, 105 scanner self-tests and 730-file verification passed. scripts/lean4lean-check.sh --strict replayed all 20976 declarations in all 215 tracked library modules, zero rejections, crashes, timeouts or omissions. Recovery preserves strict successes in both organizations and bounds its diagnostic array. Added strict Linux CI replay. Commit "wave 128: 11.3a, 11.4 — recover local payload failures and independently replay the kernel proofs".
 * 2026-12-22 — wave 129 (phase 11, PR #12) 11.5. The M11 campaign passed, with 244000 mutations over 3709.43 worker CPU-seconds, 542560 spec comparisons and 106720 S3 traces. No crash, timeout, or detected limit escape. Full corpus: all 41 suites passed including the 24 §8.9 cases. 2060 axiom checks, seven-root closure audit, 105 hygiene tests and 730 corpus hashes passed. 161/161 strict Hayro pages matched. Independent libraryOnly fetch at 69cac37 returned the same three Annex H pages on all four file paths. All M0–M11 tasks have passed locally. Commit "wave 129: 11.5 — verify M11, record the campaign and close all planned tasks".
+* 2026-12-22 — Phase 11 milestone. Marked [PR #12](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/12) ready at f6e8913. [Ubuntu and macOS CI](https://github.com/Beneficial-AI-Foundation/lean-jbig2/actions/runs/51141855257) passed including the strict independent replay on Linux. All phase branches remain unmerged.
