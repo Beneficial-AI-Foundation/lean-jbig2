@@ -157,3 +157,32 @@ generic region of unknown data length whose adaptive-template bytes contain `FF 
 end marker) jbig2dec 0.20 stops with `segment contains more rows than stated in header`,
 while poppler's page equals that of `generic_unknown_length.jbig2` (hayro expects the same
 reference image, `truchet`, for both). The end-marker scan must start after the AT bytes.
+
+## MQ and integer decoder throughput (task 2.9, `lake exe bench-mq`)
+
+Median of 5 runs, same machine as above (aarch64, 8 cores), 2026-12-16; MB = 10⁶ input bytes.
+On random bytes the decoder drifts into deep MPS states (about 58 decisions per byte with one
+context), so decisions/s is the meaningful figure there; the encoder-stream rows give realistic MB/s.
+
+| decoder, data | contexts | decisions | bytes | ms | M dec/s | MB/s |
+|---|---|---|---|---|---|---|
+| fast MQ, random bytes, one context | 1 | 116425925 | 2000000 | 593.4 | 196.2 | 3.4 |
+| fast MQ, random bytes, last 9 decisions pick the context | 512 | 84676272 | 2000000 | 597.0 | 141.8 | 3.4 |
+| fast MQ, random bytes, last 16 decisions pick the context | 65536 | 22597097 | 2000000 | 281.0 | 80.4 | 7.1 |
+| fast MQ, encoder stream, p(LPS) 0.02 | 16 | 2000000 | 36486 | 14.0 | 142.7 | 2.6 |
+| fast MQ, encoder stream, p(LPS) 0.1 | 16 | 2000000 | 123954 | 19.0 | 105.5 | 6.5 |
+| fast MQ, encoder stream, p(LPS) 0.5 | 16 | 2000000 | 262373 | 27.4 | 72.9 | 9.6 |
+| spec `Spec.MQ.decodeFresh`, one segment | 1 | 29698 | 3000 | 11.1 | 2.7 | 0.3 |
+| fast list API `MQ.decodeFresh`, same segment | 1 | 29698 | 3000 | 0.4 | 67.9 | 6.9 |
+
+Integer decoders (integers / OOB / decisions / bytes / ms → M integers/s, M decisions/s, MB/s):
+
+| decoder, data | integers | OOB | decisions | bytes | ms | M int/s | M dec/s | MB/s |
+|---|---|---|---|---|---|---|---|---|
+| `IAx`, random data | 6817817 | 83750 | 71870512 | 2000000 | 767.1 | 8.9 | 93.7 | 2.6 |
+| `IAx`, encoder stream of small values | 100000 | 1559 | 793623 | 67370 | 8.5 | 11.7 | 93.0 | 7.9 |
+| `IAID`, code length 8 | 8544409 | 0 | 68355272 | 2000000 | 510.8 | 16.7 | 133.8 | 3.9 |
+| `IAID`, code length 16 | 3444191 | 0 | 55107056 | 2000000 | 542.6 | 6.3 | 101.6 | 3.7 |
+
+M2 round trips: `JBIG2_MQ_ROUNDTRIPS=1000000 lake exe tests` → `mq round trips: 1000000/1000000 ok
+(72244565 decisions, 9538844 coded bytes, 124453 ms)` through the spec and the fast decoder.
