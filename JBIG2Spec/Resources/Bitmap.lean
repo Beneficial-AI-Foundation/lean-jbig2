@@ -103,7 +103,7 @@ theorem Fits.bytes (f : Fits L b) : b.data.size ≤ maxPacked L := by
   rw [b.size_eq]
   exact Dims.bytes f
 
-/-- The allocated buffer uses exactly the requested capacity as its push count. -/
+/-- The allocated buffer contains exactly the requested number of packed bytes. -/
 theorem Dims.alloc (d : Dims L w h) (fill : Bool) :
     Fits L (Bitmap.alloc w h fill) ∧
     (Bitmap.alloc w h fill).data = Bitmap.pushN (ByteArray.emptyWithCapacity (packed w h))
