@@ -6,9 +6,9 @@ Usage gate: 95%
 Design document: Plan.md
 Loop scope: phases 0–11
 
-**Paused after wave 125 on 2026-12-22 at the user's request for cleanup.**
-Next task on resumption is 10.4, the M10 check. Phase 11 has not started.
-The remaining scope includes speed and hardening through M11.
+**Active goal — complete all phases (0–11) in Plan.md and this ledger.**
+Resumed 2026-12-22 after cleanup. Finish all tasks and milestone checks,
+verify CI and mark the stacked PRs ready for human review.
 [LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32)
 merged on 2026-12-22 and [post-merge CI](https://github.com/Beneficial-AI-Foundation/leanpdf/actions/runs/51050294314) passed.
 The decoder PRs remain stacked for human review and merging.
@@ -45,7 +45,7 @@ The decoder PRs remain stacked for human review and merging.
 | 7 | `phase-7-api` | `phase-6-halftone` | [#8](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/8) | ready (2026-12-16) |
 | 8 | `phase-8-equivalence` | `phase-7-api` | [#9](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/9) | ready (2026-12-16) |
 | 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | [#10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) | ready (2026-12-20) |
-| 10 | `phase-10-speed` | `phase-9-safe-pdf` | [#11](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/11) | draft |
+| 10 | `phase-10-speed` | `phase-9-safe-pdf` | [#11](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/11) | awaiting-ci |
 | 11 | `phase-11-hardening` | `phase-10-speed` | — | none |
 States: none · draft · awaiting-ci · ready (<date>) · changes-requested · merged · closed.
 
@@ -605,8 +605,30 @@ Plan.md §7 row 10, §6. Exit: **M10**: the §6 target met on the benchmark set,
 | 10.2o | Replace bit-by-bit Huffman peeks and reduce symbol-ID setup work with proof. | 10.2m | JBIG2/Huffman.lean, related proofs, Tests/Huffman.lean | wt | done (2026-12-22) |
 | 10.2p | Remove test fixture generation from decoder startup without reducing test coverage. | 10.2m | JBIG2/IntDecode.lean and its checks | wt | done (2026-12-22) |
 | 10.3 | Parallel page decoding with pure `Task`s, equal to the sequential decoder by theorem | 10.1 | `JBIG2/Parallel.lean`, `JBIG2Spec/ParallelEquiv.lean`, `Tests/Parallel.lean` | wt | done (2026-12-22) |
-| 10.4 | M10 check | 10.1–10.3 | — | solo | todo |
-Exit criterion checked: [ ]
+| 10.4 | M10 check | 10.1–10.3 | — | solo | done (2026-12-22) |
+Exit criterion checked: [x] M10 on 2026-12-22 at 6aac39a. All 17 single-thread decoder medians meet 2×. Verified each visible page after every sample. `decodeFileParallel_eq` covers all inputs including errors. [Procedure and both timing tables](docs/performance.md#m10-verification-at-6aac39a).
+
+Milliseconds, 21 pairs, same CPU. The four stage columns are a separate warm-up.
+
+| input |jbig2dec | Lean | ratio | ≤2× | parse | validate | decode | output |
+|---|---:|---:|---:|---|---:|---:|---:|---:|
+| annex-h.jbig2 | 0.119 | 0.143 | 1.20× | yes | 0.011 | 0.015 | 0.270 | 0.021 |
+| 042_1.jb2 | 13.638 | 15.862 | 1.16× | yes | 0.008 | 0.010 | 15.996 | 0.096 |
+| 042_10.jb2 | 6.408 | 10.825 | 1.69× | yes | 0.007 | 0.010 | 11.036 | 0.062 |
+| 042_11.jb2 | 3.869 | 6.406 | 1.66× | yes | 0.006 | 0.011 | 6.672 | 0.061 |
+| 042_22.jb2 | 45.877 | 28.527 | 0.62× | yes | 0.008 | 0.011 | 28.469 | 0.096 |
+| 042_3.jb2 | 3.751 | 4.733 | 1.26× | yes | 0.007 | 0.010 | 4.892 | 0.057 |
+| 042_9.jb2 | 14.060 | 17.212 | 1.22× | yes | 0.012 | 0.012 | 17.513 | 0.081 |
+| amb_1.jb2 | 2.323 | 3.144 | 1.35× | yes | 0.007 | 0.010 | 3.278 | 0.046 |
+| amb_2.jb2 | 1.723 | 2.381 | 1.38× | yes | 0.006 | 0.010 | 2.477 | 0.034 |
+| 200-4-0-stripe.jb2 (--dead-refs) | 14.368 | 12.387 | 0.86× | yes | 0.010 | 0.012 | 12.577 | 0.082 |
+| 200-lossless.jb2 | 19.329 | 24.602 | 1.27× | yes | 0.007 | 0.011 | 24.982 | 0.102 |
+| 600-6-45.jb2 | 142.740 | 189.834 | 1.33× | yes | 0.007 | 0.011 | 188.299 | 0.522 |
+| 600-lossless.jb2 | 168.199 | 215.232 | 1.28× | yes | 0.007 | 0.009 | 214.042 | 0.458 |
+| obj209.jb2e | 24.185 | 26.614 | 1.10× | yes | 0.007 | 0.008 | 27.157 | 0.182 |
+| obj9.jb2e | 5.593 | 8.326 | 1.49× | yes | 0.007 | 0.009 | 8.538 | 0.123 |
+| obj7.jb2e | 26.828 | 31.157 | 1.16× | yes | 0.007 | 0.009 | 31.267 | 0.153 |
+| obj17.jb2e | 9.589 | 12.824 | 1.34× | yes | 0.007 | 0.009 | 13.052 | 0.145 |
 
 ## Phase 11 — Hardening
 Plan.md §7 row 11, §8.8–8.9. Exit: **M11**: no crash or limit escape in N CPU-hours of fuzzing; every CVE-class stream rejected or bounded.
@@ -953,6 +975,8 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 125 — `Mmr.withRun_eq` preserves make-up fuel. `Huffman.peek_eq` covers the three-byte path through 17 bits and the general fallback. Pass the test bytes to Huffman.selfTest explicitly to avoid eager module initialization. IntDecode fixtures now take a length. All guards remain.
 
+* Wave 126 — Pin both workers to a common core and keep concurrent builds out of the benchmark. The initial contended run showed 2.38× for 042_11 despite the same instruction count as wave 125.
+
 ## Decisions and deviations from the design document
 * 2026-12-22 — User resumed the full ledger through M11, overriding the earlier M9 stop and usage gates for this run. Continue to verify builds, proofs, tests and the milestone criteria. No merge to main. Use a minimum of one measured CPU-hour of fuzzing as the initial campaign because §7 leaves N unspecified. Extend it if issues arise.
 * 2026-12-19 — The user explicitly resumed Phase 9, authorized LeanPDF J.1 and superseded the old Phase 11 goal. Use this project’s usage gates and parallelism. On Linux use both CLAUDE.md gates and isolated worktrees. LeanPDF’s Windows VM instructions apply only on that machine. Preserve the verified HTTPS pin and all M9 requirements.
@@ -1135,3 +1159,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-22 — wave 123 (phase 10, PR #11) 10.2k, 10.2l, 10.3. All 38 suites, 2045 axiom checks, closure including the parallel entry point, hygiene and 730 corpus checks passed. 17/17 validated within 2× decode-only (11 pairs). 042_11 marginal at 1.99×, MMR row loop 32% of instructions. Whole process 15/17 within target (Annex H 2.75×, 042_11 2.12×). Four 042_1 pages on two threads, identical rasters, nine-run medians 69.54 ms serial and 35.72 ms parallel. Commit "wave 123: 10.2k, 10.2l, 10.3 — prove parallel file decoding and measure fresh decodes".
 * 2026-12-22 — wave 124 (phase 10, PR #11) 10.2m. Matched 21-pair fresh decodes passed --check for all 17, sums 691.66 ms vs 570.83 ms. 042_11 measured 1.99945×, 32% of instructions in MMR rowLoop. Recorded both comparisons in docs/performance.md and added 10.2n–p for repeatability. Checks passed including 38 suites, 2045 theorems, closure and corpus. Commit "wave 124: 10.2m — check the decode-only margin and retain process measurements".
 * 2026-12-22 — wave 125 (phase 10, PR #11) 10.2n, 10.2o, 10.2p. Combined checks passed (38 suites, 2047 theorem checks, closure, hygiene and 730 corpus files). Nine-run in-process medians passed --check on 17/17 inputs (611.12 vs 505.36 ms total, maximum 1.67×). 042_11 fell to 1.63× and 144.85M instructions. Seven-run process comparison 16/17 within 2×, Annex H 2.77×. All outputs validated. Paused for user cleanup before 10.4. Commit "wave 125: 10.2n, 10.2o, 10.2p — improve MMR terminating runs and Huffman lookahead".
+* 2026-12-22 — wave 126 (phase 10, PR #11) 10.4. Verified M10 with taskset -c 5 scripts/bench.sh --in-process --runs 21 --check. All 17 passed, 19 pages validated, maximum 1.69×, sums 610.21 vs 502.60 ms. Whole processes passed 16/17 with startup and file I/O (Annex H 2.92×). 38 suites, 2047 axiom checks, closure, hygiene and 730 corpus files passed. User confirmed the goal covers all phases. Commit "wave 126: 10.4 — verify M10 across all 17 benchmark streams".

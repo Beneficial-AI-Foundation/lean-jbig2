@@ -375,3 +375,74 @@ rasters in both modes. With two Lean threads, after one warm-up and nine
 alternating runs, median decode times were 69.54 ms for `decodeFile` and
 35.72 ms for `decodeFileParallel`. This comparison is separate from the
 single-thread target.
+
+## M10 verification at 6aac39a
+
+The MMR short-run path, Huffman lookahead and symbol-code setup reduced
+the instruction count on `042_11` from 171.35 million to 144.85 million.
+The first 21-pair run during competing builds validated all pages but missed
+on `042_11` (2.38×). Reference samples for that input ranged from 4.6 to
+22.0 ms. After the load subsided we pinned both workers to the same CPU
+for all 17 entries, without changing the inputs, sample count or threshold.
+
+```sh
+taskset -c 5 scripts/bench.sh --in-process --runs 21 --check
+taskset -c 5 scripts/bench.sh --runs 9
+```
+
+### Decoder calls
+
+2026-12-22T18:23:19.647277+00:00 · Linux-7.0.14-sailor.8-arm64-16k-aarch64-with-glibc2.41 · jbig2dec 0.20 · leanprover/lean4:v4.36.0
+Reference library libjbig2dec.so.0. Both timers include fresh decoder setup, globals and page retrieval. File I/O, PBM formatting and reporting are excluded.
+
+Single-thread in-process decode medians over 21 runs. Stage times from the separate Lean warm-up. All times in ms.
+
+| input | jbig2dec | Lean | ratio | ≤2× | parse | validate | decode | output |
+|---|---:|---:|---:|---|---:|---:|---:|---:|
+| annex-h.jbig2 | 0.119 | 0.143 | 1.20× | yes | 0.011 | 0.015 | 0.270 | 0.021 |
+| 042_1.jb2 | 13.638 | 15.862 | 1.16× | yes | 0.008 | 0.010 | 15.996 | 0.096 |
+| 042_10.jb2 | 6.408 | 10.825 | 1.69× | yes | 0.007 | 0.010 | 11.036 | 0.062 |
+| 042_11.jb2 | 3.869 | 6.406 | 1.66× | yes | 0.006 | 0.011 | 6.672 | 0.061 |
+| 042_22.jb2 | 45.877 | 28.527 | 0.62× | yes | 0.008 | 0.011 | 28.469 | 0.096 |
+| 042_3.jb2 | 3.751 | 4.733 | 1.26× | yes | 0.007 | 0.010 | 4.892 | 0.057 |
+| 042_9.jb2 | 14.060 | 17.212 | 1.22× | yes | 0.012 | 0.012 | 17.513 | 0.081 |
+| amb_1.jb2 | 2.323 | 3.144 | 1.35× | yes | 0.007 | 0.010 | 3.278 | 0.046 |
+| amb_2.jb2 | 1.723 | 2.381 | 1.38× | yes | 0.006 | 0.010 | 2.477 | 0.034 |
+| 200-4-0-stripe.jb2 (--dead-refs) | 14.368 | 12.387 | 0.86× | yes | 0.010 | 0.012 | 12.577 | 0.082 |
+| 200-lossless.jb2 | 19.329 | 24.602 | 1.27× | yes | 0.007 | 0.011 | 24.982 | 0.102 |
+| 600-6-45.jb2 | 142.740 | 189.834 | 1.33× | yes | 0.007 | 0.011 | 188.299 | 0.522 |
+| 600-lossless.jb2 | 168.199 | 215.232 | 1.28× | yes | 0.007 | 0.009 | 214.042 | 0.458 |
+| obj209.jb2e | 24.185 | 26.614 | 1.10× | yes | 0.007 | 0.008 | 27.157 | 0.182 |
+| obj9.jb2e | 5.593 | 8.326 | 1.49× | yes | 0.007 | 0.009 | 8.538 | 0.123 |
+| obj7.jb2e | 26.828 | 31.157 | 1.16× | yes | 0.007 | 0.009 | 31.267 | 0.153 |
+| obj17.jb2e | 9.589 | 12.824 | 1.34× | yes | 0.007 | 0.009 | 13.052 | 0.145 |
+
+17/17 validated, 17 within 2×.
+
+### Whole processes including startup and output
+
+2026-12-22T18:23:46.502274+00:00 · Linux-7.0.14-sailor.8-arm64-16k-aarch64-with-glibc2.41 · jbig2dec 0.20 · leanprover/lean4:v4.36.0
+
+Single-thread process medians over 9 runs. Stage times from the separate Lean warm-up. All times in ms.
+
+| input | jbig2dec | Lean | ratio | ≤2× | parse | validate | decode | output |
+|---|---:|---:|---:|---|---:|---:|---:|---:|
+| annex-h.jbig2 | 0.480 | 1.399 | 2.92× | no | 0.011 | 0.016 | 0.280 | 0.022 |
+| 042_1.jb2 | 14.290 | 17.772 | 1.24× | yes | 0.007 | 0.009 | 16.128 | 0.115 |
+| 042_10.jb2 | 6.948 | 12.532 | 1.80× | yes | 0.007 | 0.010 | 10.910 | 0.079 |
+| 042_11.jb2 | 4.403 | 8.127 | 1.85× | yes | 0.007 | 0.011 | 6.706 | 0.067 |
+| 042_22.jb2 | 46.564 | 30.495 | 0.65× | yes | 0.008 | 0.011 | 28.702 | 0.105 |
+| 042_3.jb2 | 4.225 | 6.156 | 1.46× | yes | 0.008 | 0.012 | 5.034 | 0.091 |
+| 042_9.jb2 | 14.509 | 19.011 | 1.31× | yes | 0.012 | 0.014 | 17.466 | 0.080 |
+| amb_1.jb2 | 2.788 | 4.571 | 1.64× | yes | 0.007 | 0.010 | 3.182 | 0.050 |
+| amb_2.jb2 | 2.123 | 3.952 | 1.86× | yes | 0.007 | 0.011 | 2.586 | 0.111 |
+| 200-4-0-stripe.jb2 (--dead-refs) | 14.914 | 14.131 | 0.95× | yes | 0.010 | 0.013 | 12.432 | 0.082 |
+| 200-lossless.jb2 | 20.499 | 27.005 | 1.32× | yes | 0.008 | 0.009 | 26.185 | 0.124 |
+| 600-6-45.jb2 | 200.517 | 251.934 | 1.26× | yes | 0.007 | 0.010 | 194.430 | 0.761 |
+| 600-lossless.jb2 | 274.945 | 347.613 | 1.26× | yes | 0.008 | 0.011 | 387.624 | 4.613 |
+| obj209.jb2e | 41.353 | 49.103 | 1.19× | yes | 0.008 | 0.009 | 49.025 | 0.171 |
+| obj9.jb2e | 9.193 | 15.017 | 1.63× | yes | 0.009 | 0.011 | 13.040 | 0.191 |
+| obj7.jb2e | 47.130 | 58.883 | 1.25× | yes | 0.008 | 0.011 | 54.378 | 4.225 |
+| obj17.jb2e | 15.567 | 21.902 | 1.41× | yes | 0.007 | 0.009 | 18.593 | 0.188 |
+
+17/17 validated, 16 within 2×.
