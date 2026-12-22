@@ -59,9 +59,13 @@ private theorem dict_arith_sim (L : Limits) (hdr : SymbolDictHeader)
     | error => exact Eq.refl _
     | ok u =>
       cases u
-      exact DictArith.decode_sim (p := JBIG2.SymbolDict.Params.ofHeader hdr inputs (some L))
-        (checkDict_codeLen hc)
-        (Arithmetic.fresh_rel (JBIG2.SymbolDict.Params.ofHeader hdr inputs (some L)) r)
+      -- Match the header and limit fields before unification unfolds the decoder.
+      simpa only [Bool.false_eq_true, ↓reduceIte, bind, Except.bind,
+        JBIG2.SymbolDict.Params.toSpec_ofHeader,
+        show (JBIG2.SymbolDict.Params.ofHeader hdr inputs (some L)).limits = some L from rfl]
+        using DictArith.decode_sim (p := JBIG2.SymbolDict.Params.ofHeader hdr inputs (some L))
+          (checkDict_codeLen hc)
+          (Arithmetic.fresh_rel (JBIG2.SymbolDict.Params.ofHeader hdr inputs (some L)) r)
 
 private theorem dict_huff_eq (L : Limits) (hdr : SymbolDictHeader)
     (inputs : Array JBIG2.Bitmap) {tb : JBIG2.SymbolDict.HuffTables} (ht : TablesOK tb)

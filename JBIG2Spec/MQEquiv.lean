@@ -364,23 +364,13 @@ theorem ctxSet_ctxGet (cx : ByteArray) (i : Nat) : ctxSet cx i (ctxGet cx i) = c
 
 /-- `Dec.step` is the flowchart `stepRef`. -/
 theorem step_eq_ref (d : Dec) (i : Nat) : d.step i = stepRef d i := by
-  simp only [Dec.step, stepRef, renormS_eq, Dec.renormd]
-  generalize hs : ctxGet d.cx i = s
-  by_cases p1 : d.c >>> 16 < entry s >>> 16
-  · by_cases p2 : d.a - entry s >>> 16 < entry s >>> 16
-    · simp only [p1, p2, decide_true, Bool.not_true, Bool.false_and, Bool.true_bne,
-        Bool.not_false, Bool.true_and, ↓reduceIte, Bool.false_eq_true]
-    · simp only [p1, p2, decide_true, decide_false, Bool.not_true, Bool.false_and,
-        Bool.bne_false, Bool.not_false, Bool.true_and, ↓reduceIte, Bool.false_eq_true]
-  · by_cases p3 : (d.a - entry s >>> 16 &&& 32768 != 0) = true
-    · simp only [p1, p3, decide_false, Bool.not_false, Bool.true_and, Bool.not_true,
-        Bool.false_and, ↓reduceIte, Bool.false_eq_true, Dec.renormLoop]
-      rw [← hs, ctxSet_ctxGet]
-    · by_cases p2 : d.a - entry s >>> 16 < entry s >>> 16
-      · simp only [p1, p2, p3, decide_true, decide_false, Bool.not_false, Bool.true_and,
-          Bool.and_true, Bool.false_bne, ↓reduceIte, Bool.false_eq_true]
-      · simp only [p1, p2, p3, decide_false, Bool.not_false, Bool.true_and,
-          Bool.false_bne, ↓reduceIte, Bool.false_eq_true]
+  simp only [Dec.step, Dec.fastMps, Dec.renormExchange, stepRef, renormS_eq, Dec.renormd]
+  generalize ctxGet d.cx i = s
+  by_cases lps : d.c >>> 16 < entry s >>> 16
+  · by_cases swap : d.a - entry s >>> 16 < entry s >>> 16 <;> simp [lps, swap]
+  · by_cases fast : (d.a - entry s >>> 16 &&& 32768 != 0) = true
+    · simp [lps, fast]
+    · by_cases swap : d.a - entry s >>> 16 < entry s >>> 16 <;> simp [lps, fast, swap]
 
 /-- `DECODE` (E.3.2, Figures E.15–E.17): from related states, the fast and the spec decoder
 return the same decision `D` and related states. -/
