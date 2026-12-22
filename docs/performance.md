@@ -284,3 +284,94 @@ Callgrind counts for the next round show where work remains.
   composition loops for about 20%.
 * On `600-6-45` the masked generic row loop takes 30%. Pattern placement
   and construction of the skip mask are also significant.
+
+## Comparing decoder calls
+
+After `lake build bench`, run
+`scripts/bench.sh --in-process --runs 21 --json timings.json --check`.
+This is the alternative comparison specified under Derived targets. It
+requires a C compiler and libjbig2dec 0.20 alongside the CLI. The C worker
+runs separately from Lean. Neither the library nor the worker becomes a
+Lake dependency.
+
+Both workers load the input before measurement. Each timed sample starts
+a fresh decode from bytes, including any globals, parsing, validation and
+retrieval of all pages. The clocks stop before formatting or writing PBMs.
+Each worker warms up once, then the driver alternates the order of measured
+pairs. It checks all 19 decoded pages across the 17 streams against the CLI
+for every sample. Stage timings come from a separate process. The 2× check
+uses the unrounded ratio of medians for **each** input.
+
+### Whole-process results after wave 123
+
+The command without `--in-process` still includes startup, file I/O and PBM
+output. It retains its own per-input `--check`. These numbers show the cost
+of launching a decoder separately for each file.
+
+2026-12-22T17:39:19.250804+00:00 · Linux-7.0.14-sailor.8-arm64-16k-aarch64-with-glibc2.41 · jbig2dec 0.20 · leanprover/lean4:v4.36.0
+
+Single-thread process medians over 9 runs. Stage times from the separate Lean warm-up. All times in ms.
+
+| input | jbig2dec | Lean | ratio | ≤2× | parse | validate | decode | output |
+|---|---:|---:|---:|---|---:|---:|---:|---:|
+| annex-h.jbig2 | 0.590 | 1.622 | 2.75× | no | 0.011 | 0.017 | 0.293 | 0.033 |
+| 042_1.jb2 | 14.520 | 17.988 | 1.24× | yes | 0.006 | 0.010 | 17.567 | 0.091 |
+| 042_10.jb2 | 7.110 | 12.964 | 1.82× | yes | 0.007 | 0.010 | 11.184 | 0.064 |
+| 042_11.jb2 | 4.628 | 9.822 | 2.12× | no | 0.007 | 0.011 | 7.984 | 0.083 |
+| 042_22.jb2 | 47.199 | 31.107 | 0.66× | yes | 0.008 | 0.011 | 29.405 | 0.099 |
+| 042_3.jb2 | 4.234 | 6.739 | 1.59× | yes | 0.006 | 0.010 | 5.215 | 0.076 |
+| 042_9.jb2 | 15.154 | 19.843 | 1.31× | yes | 0.011 | 0.013 | 17.645 | 0.097 |
+| amb_1.jb2 | 2.903 | 4.986 | 1.72× | yes | 0.010 | 0.016 | 3.315 | 0.053 |
+| amb_2.jb2 | 2.158 | 4.251 | 1.97× | yes | 0.006 | 0.009 | 2.830 | 0.041 |
+| 200-4-0-stripe.jb2 (--dead-refs) | 15.353 | 14.690 | 0.96× | yes | 0.011 | 0.015 | 12.724 | 0.080 |
+| 200-lossless.jb2 | 20.539 | 27.482 | 1.34× | yes | 0.007 | 0.009 | 25.049 | 0.103 |
+| 600-6-45.jb2 | 147.791 | 195.531 | 1.32× | yes | 0.009 | 0.012 | 193.814 | 0.665 |
+| 600-lossless.jb2 | 173.337 | 220.914 | 1.27× | yes | 0.008 | 0.010 | 215.096 | 0.480 |
+| obj209.jb2e | 25.457 | 29.654 | 1.16× | yes | 0.009 | 0.009 | 27.816 | 0.184 |
+| obj9.jb2e | 6.504 | 10.760 | 1.65× | yes | 0.007 | 0.009 | 8.940 | 0.236 |
+| obj7.jb2e | 28.838 | 35.050 | 1.22× | yes | 0.008 | 0.008 | 32.279 | 0.233 |
+| obj17.jb2e | 10.912 | 15.541 | 1.42× | yes | 0.010 | 0.012 | 13.951 | 0.147 |
+
+17/17 validated, 15 within 2×.
+
+### Matched in-process results at bf0d7c5
+
+2026-12-22T17:40:21.150530+00:00 · Linux-7.0.14-sailor.8-arm64-16k-aarch64-with-glibc2.41 · jbig2dec 0.20 · leanprover/lean4:v4.36.0
+Reference library libjbig2dec.so.0. Both timers include fresh decoder setup, globals and page retrieval. File I/O, PBM formatting and reporting are excluded.
+
+Single-thread in-process decode medians over 21 runs. Stage times from the separate Lean warm-up. All times in ms.
+
+| input | jbig2dec | Lean | ratio | ≤2× | parse | validate | decode | output |
+|---|---:|---:|---:|---|---:|---:|---:|---:|
+| annex-h.jbig2 | 0.118 | 0.150 | 1.27× | yes | 0.013 | 0.017 | 0.295 | 0.041 |
+| 042_1.jb2 | 13.792 | 16.041 | 1.16× | yes | 0.008 | 0.010 | 16.066 | 0.084 |
+| 042_10.jb2 | 6.520 | 11.039 | 1.69× | yes | 0.008 | 0.011 | 11.646 | 0.121 |
+| 042_11.jb2 | 3.864 | 7.725 | 2.00× | yes | 0.006 | 0.010 | 8.052 | 0.110 |
+| 042_22.jb2 | 48.358 | 30.057 | 0.62× | yes | 0.008 | 0.014 | 29.692 | 0.160 |
+| 042_3.jb2 | 3.773 | 5.066 | 1.34× | yes | 0.007 | 0.010 | 5.127 | 0.115 |
+| 042_9.jb2 | 15.105 | 18.613 | 1.23× | yes | 0.011 | 0.014 | 18.351 | 0.090 |
+| amb_1.jb2 | 2.493 | 3.307 | 1.33× | yes | 0.008 | 0.011 | 3.471 | 0.041 |
+| amb_2.jb2 | 1.820 | 2.780 | 1.53× | yes | 0.006 | 0.013 | 3.177 | 0.043 |
+| 200-4-0-stripe.jb2 (--dead-refs) | 15.404 | 13.215 | 0.86× | yes | 0.014 | 0.015 | 13.436 | 0.135 |
+| 200-lossless.jb2 | 21.392 | 27.372 | 1.28× | yes | 0.009 | 0.011 | 27.336 | 0.141 |
+| 600-6-45.jb2 | 164.405 | 214.926 | 1.31× | yes | 0.009 | 0.012 | 219.636 | 0.529 |
+| 600-lossless.jb2 | 196.315 | 250.661 | 1.28× | yes | 0.008 | 0.011 | 267.440 | 0.959 |
+| obj209.jb2e | 30.646 | 31.713 | 1.03× | yes | 0.007 | 0.009 | 34.480 | 0.131 |
+| obj9.jb2e | 6.663 | 9.998 | 1.50× | yes | 0.009 | 0.010 | 10.137 | 0.191 |
+| obj7.jb2e | 29.978 | 35.180 | 1.17× | yes | 0.008 | 0.009 | 38.000 | 0.183 |
+| obj17.jb2e | 10.185 | 13.814 | 1.36× | yes | 0.008 | 0.012 | 14.617 | 0.163 |
+
+17/17 validated, 17 within 2×.
+
+`042_11` passed by only 0.055 percentage points of the reference time.
+Its unrounded ratio was 1.99945. The profile attributed 32% of instructions
+to the MMR row loop, with additional time spent in run decoding and
+bit-by-bit Huffman lookahead. This margin is too small for a repeatable
+result on a shared machine. A further pass targets these costs.
+
+On a separate multipage check, a sequential file with four copies of the
+page information and generic image from `042_1` produced identical packed
+rasters in both modes. With two Lean threads, after one warm-up and nine
+alternating runs, median decode times were 69.54 ms for `decodeFile` and
+35.72 ms for `decodeFileParallel`. This comparison is separate from the
+single-thread target.
