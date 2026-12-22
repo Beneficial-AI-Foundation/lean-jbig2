@@ -99,6 +99,22 @@ def defaultPixelChecks : IO Nat := do
     | .error _ => f := f + (← expect s!"default pixel {d}: page" false)
   return f
 
+/-- A full-page OR must discard dirty source padding. A later full-page
+OR must keep the pixels set by the first region. -/
+def fullPageChecks : IO Nat := do
+  let ri := mkRegion 11 2 0 0 .or
+  let src := ((Bitmap.alloc 11 2 true).set 0 0 false).set 10 1 false
+  let some first := (PageState.new Limits.default (mkInfo 11 2) >>=
+      (·.placeRegion ri src)).toOption
+    | expect "full page OR placement" false
+  let f ← expect "full page OR clears raw padding"
+    (first.bitmap.data.data == #[0x7f, 0xe0, 0xff, 0xc0])
+  let next := (Bitmap.alloc 11 2 false).set 0 0 true
+  let some out := (first.placeRegion ri next >>= (·.finish)).toOption
+    | expect "second full page OR placement" false
+  return f + (← expect "second full page OR preserves the first image"
+    (out.data.data == #[0xff, 0xe0, 0xff, 0xc0]))
+
 /-- A 9×6 page pattern and a 6×4 region pattern for the operator checks. -/
 def pagePat (x y : Nat) : Bool := (x + 2 * y) % 3 == 0
 /-- See `pagePat`. -/
@@ -602,6 +618,7 @@ private def policyChecks : IO Nat := do
 def run : IO Nat := do
   let mut f := 0
   f := f + (← defaultPixelChecks)
+  f := f + (← fullPageChecks)
   f := f + (← operatorChecks)
   f := f + (← overrideChecks)
   f := f + (← outsideChecks)

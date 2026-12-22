@@ -2,11 +2,13 @@
 
 For every value of `Limits` and `DecodeOptions`, every finite `ByteArray` and
 every optional globals buffer, the Lean definitions in
-[`JBIG2/Decode.lean`](../JBIG2/Decode.lean) give total functions.
+[`JBIG2/Decode.lean`](../JBIG2/Decode.lean) and
+[`JBIG2/Parallel.lean`](../JBIG2/Parallel.lean) give total functions.
 
 | Public entry point | Result |
 |---|---|
 | `JBIG2.decodeFile` | `Except Error (Array Page)` |
+| `JBIG2.decodeFileParallel` | `Except Error (Array Page)` |
 | `JBIG2.decodeEmbedded` | `Except Error Page` |
 
 This includes malformed files, truncated segments, all page selections and
@@ -53,10 +55,10 @@ raises a Lean error on failure. Look for a final `closure: OK` line. The
 initial Lean 4.36.0 run visited 6,118 distinct declarations, including 1,850
 from the project. The counts are diagnostic and can change with the code.
 
-1. Both roots must be definitions from the decoder. Lean's `collectAxioms`
+1. All roots must be definitions from the decoder. Lean's `collectAxioms`
    reports `propext`, `Classical.choice` and `Quot.sound` for each. Only
    those three are allowed. The separate
-   [axiom registry](../scripts/axioms.lean) also checks both entry points.
+   [axiom registry](../scripts/axioms.lean) also checks all entry points.
 2. The worklist visits the union of their logical dependencies in the
    checked environment. It follows types, values including theorem proofs
    and opaque bodies, inductive constructors and recursor rules. It checks

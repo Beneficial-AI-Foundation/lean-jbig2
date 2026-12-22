@@ -89,7 +89,11 @@ theorem step_work (d : Dec) (i : Nat) :
     Nat.le_trans (renormS_work d i 0 false (if fast then 0 else 16) a 0 0 0).1
       (by split <;> decide)
   unfold Dec.step stepShifts
-  exact ⟨bound .., (renormS_work ..).2.2⟩
+  refine ⟨bound .., ?_⟩
+  dsimp only
+  split
+  · simp [shifts, Dec.fastMps]
+  · exact (renormS_work ..).2.2
 
 /-- A trace of actual MQ calls. The indices, intermediate states and shift
 counts are fixed by each decoder transition. -/

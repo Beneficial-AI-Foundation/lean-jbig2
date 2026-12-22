@@ -7,11 +7,10 @@ import JBIG2Spec.HuffmanTables
 # Fast Huffman decoding and user code tables (T.88 Annex B; Plan.md §4 C4, §5.2, §6 item 8)
 
 The table-driven Huffman decoder over the byte-backed `BitReader`, and the parser of code
-table segments (type 53, T.88 7.4.13 and B.2). The table model, the code assignment of B.3
-(`Spec.Huffman.assignCodes`) and the fifteen standard tables (B.5) are the specification's
-(`JBIG2Spec/Huffman.lean`, `JBIG2Spec/HuffmanTables.lean`), reused here unchanged: a table is
-built once per segment, so the list-based B.3 is not on the hot path. (This module imports
-`JBIG2Spec` modules, as `JBIG2/MQ.lean` does.)
+table segments (type 53, T.88 7.4.13 and B.2). This module uses the specification's
+table model, B.3 prefix assignment and fifteen standard tables (B.5). For the large
+symbol-ID tables, `assignIndexCodes` emits the assigned codes by direct bit tests.
+`assignIndexCodes_eq` proves that it agrees with `Spec.Huffman.assignCodes`.
 
 ## The lookup table (`FastTable`)
 
@@ -20,20 +19,18 @@ Built from a coded table `cs` (`Spec.Huffman.CodedTable`, the output of B.3):
 * `width` `W = min (longest code) 12` (`maxWidth`); all standard tables have codes of at most
   9 bits, so for them every code is in the table.
 * `entries`: `2^W` entries indexed by the next `W` bits (zero-padded past the end of the
-  data, `BitReader.peekBitsPad`). The entry of an index is `some (line, n)` when the code of
+  data, `peek`). The entry of an index is `some (line, n)` when the code of
   `line` (length `n ≤ W`) is the first `n` bits of the index, or `none`. The table is filled
   code by code over the index range `[v·2^(W−n), (v+1)·2^(W−n))` of each code `v` of length
   `1 ≤ n ≤ W`.
 * **Proof fields**: `size_eq : entries.size = 2^W` (so the index, below `2^W`, never fails a
   bounds check) and `entries_ok`: every entry `some (l, n)` names a line of `cs` whose code
   has length `n ≤ W` and value `index / 2^(W−n)` (`EntryOK`).
-* Codes longer than `W` (only user tables with codes of 13–255 bits): **slow fallback** — an
-  entry `none` falls back to a linear search of all codes against the next `maxPrefLen` (the
-  B.3 bound of the specification, 255 = the largest 8-bit PREFLEN) bits (`nums`: per code
-  its line, length, value and `2^(maxPrefLen − length)`, with the proof field `nums_eq`).
-  The window follows the specification's constant. It is total (`peekBitsPad` zero-pads past
-  the end) and is taken only for codes longer than 12 bits: one 255-bit peek and one
-  division per candidate code. No code found → `malformed` (the specification fails too: an invalid code).
+* A direct miss falls back to a linear search against a zero-padded window.
+  `window` is the longest code length capped at the B.3 limit of 255. This keeps
+  symbol-ID tables with 13–15 bit codes in machine arithmetic. For each code,
+  `nums` stores the line, length, value and divisor `2^(window − length)`.
+  No code found → `malformed`.
 
 Decoding (`FastTable.decode`): look up the next `W` bits; skip the code's length (`truncated`
 when the code runs past the end); then the range bits of B.4 (`readValueR`): OOB → `none`,
@@ -63,7 +60,7 @@ while `CURRANGELOW < HTHIGH`, a normal line `PREFLEN` (HTPS bits), `RANGELEN` (H
   last line reaching past `2³¹ − 1`; jbig2dec overflows). Running out of data is `truncated`
   (jbig2dec's check `boffset + HTPS >= bitlen` is off by one and rejects a table that ends
   exactly at the end of the data).
-* B.3 rejecting the prefix lengths (over-subscribed, or a length above 32) → `malformed`
+* B.3 rejecting the prefix lengths (over-subscribed, or a length above 255) → `malformed`
   (`a` = 53, `b` = 7) at the start of the lines.
 
 The spec-level statement of what the parser returns (`parseUserLines_spec`: the table is
@@ -88,9 +85,124 @@ def EntryOK (cs : CodedTable) (w i : Nat) (e : Option (Line × Nat)) : Prop :=
   ∀ l n, e = some (l, n) →
     n ≤ w ∧ ∃ c, (l, c) ∈ cs ∧ c.length = n ∧ bitsToNat 0 c = i / 2 ^ (w - n)
 
-/-- Per code, for the slow path: line, length, value and `2^(maxPrefLen − length)`. -/
-def numOf (e : Line × List Bool) : Line × Nat × Nat × Nat :=
-  (e.1, e.2.length, bitsToNat 0 e.2, 2 ^ (maxPrefLen - e.2.length))
+/-- A power of two for table construction. Prefixes shorter than 64 bits fit
+in one UInt64. Longer prefixes use unbounded arithmetic. -/
+@[inline] def scale (n : Nat) : Nat :=
+  if n < 64 then ((1 : UInt64) <<< n.toUInt64).toNat else 2 ^ n
+
+/-- The machine-word scale and its fallback both calculate exactly 2^n. -/
+theorem scale_eq (n : Nat) : scale n = 2 ^ n := by
+  unfold scale
+  split
+  · rename_i h
+    rw [UInt64.toNat_shiftLeft, UInt64.toNat_one, show n.toUInt64.toNat % 64 = n by simp; omega,
+      Nat.one_shiftLeft, Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by decide) h)]
+  · rfl
+
+-- The symbol-ID table can contain thousands of codes. Test each bit directly
+-- to avoid allocating a fresh power of two for every bit of every code.
+private def emitCode (c : Nat) : Nat → List Bool
+  | 0 => []
+  | n + 1 => c.testBit n :: emitCode c n
+
+private theorem emitCode_eq (c n : Nat) : emitCode c n = codeBits n c := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [emitCode, ih, codeBits, Nat.testBit_eq_decide_div_mod_eq]
+    congr 1
+
+-- Up to 31 bits for symbol IDs, 15 for run codes (7.4.3.1.7). Compute
+-- FIRSTCODE once per length, then walk the lines once in transmission order.
+private def firsts (ps : List Nat) : Nat → Array Nat
+  | 0 => #[0]
+  | n + 1 =>
+    let a := firsts ps n
+    a.push ((a.getD n 0 + lenCount ps n) * 2)
+
+private theorem firsts_ok (ps : List Nat) (n : Nat) :
+    (firsts ps n).size = n + 1 ∧ ∀ i ≤ n, (firsts ps n)[i]? = some (firstCode ps i) := by
+  induction n with
+  | zero =>
+    refine ⟨rfl, fun i hi => ?_⟩
+    obtain rfl : i = 0 := by omega
+    rfl
+  | succ n ih =>
+    rw [firsts]
+    refine ⟨by simp [ih.1], fun i hi => ?_⟩
+    rw [Array.getElem?_push, ih.1]
+    split
+    · subst i
+      rw [Array.getD_eq_getD_getElem?, ih.2 n (by omega)]
+      rfl
+    · exact ih.2 i (by omega)
+
+-- The array is the next available code at each length. Use only once per
+-- iteration so the runtime can update it in place. Length zero has no code.
+private def assignFrom (n : Nat) : Array Nat → Table → Option CodedTable
+  | _, [] => some []
+  | a, l :: rest =>
+    if 1 ≤ l.prefLen ∧ l.prefLen ≤ n then
+      let c := a.getD l.prefLen 0
+      if l.prefLen ≤ maxPrefLen ∧ c < scale l.prefLen then
+        (assignFrom n (a.setIfInBounds l.prefLen (c+1)) rest).map
+          ((l, emitCode c l.prefLen) :: ·)
+      else none
+    else assignFrom n a rest
+
+private theorem assignFrom_eq (ps : List Nat) (n : Nat) (t : Table)
+    (seen : Nat → Nat) (a : Array Nat)
+    (ha : ∀ i, 1 ≤ i → i ≤ n → a[i]? = some (firstCode ps i + seen i)) :
+    assignFrom n a t = finish (canonLe ps n seen t) := by
+  induction t generalizing seen a with
+  | nil => rfl
+  | cons l rest ih =>
+    simp only [assignFrom, canonLe]
+    split
+    · rename_i h
+      have he := ha _ h.1 h.2
+      obtain ⟨hs, _⟩ := Array.getElem?_eq_some_iff.mp he
+      simp only [Array.getD_eq_getD_getElem?, he, Option.getD_some, scale_eq, emitCode_eq, finish]
+      split
+      · rw [ih (bump seen l.prefLen)]
+        intro i h1 h2
+        rw [Array.getElem?_setIfInBounds]
+        by_cases hi : i = l.prefLen
+        · subst i; simp [bump, hs, Nat.add_assoc]
+        · simp [bump, hi, Ne.symm hi, ha i h1 h2]
+      · rfl
+    · rename_i h
+      rw [finish, ih (bump seen l.prefLen)]
+      intro i h1 h2
+      have hi : i ≠ l.prefLen := by omega
+      simp [bump, hi, ha i h1 h2]
+
+/-- B.3 code assignment for the run-length and symbol-ID tables of 7.4.3.1.7.
+Longer prefixes, impossible for these tables, retain the general B.3 behaviour. -/
+def assignIndexCodes (t : Table) : Option CodedTable :=
+  let ps := t.map (·.prefLen)
+  let n := lenMax ps
+  if n ≤ 31 then assignFrom n (firsts ps n) t else assignCodes t
+
+/-- The array of next codes and direct bit tests implement B.3, with identical rejection. -/
+theorem assignIndexCodes_eq (t : Table) : assignIndexCodes t = assignCodes t := by
+  unfold assignIndexCodes
+  dsimp only
+  split
+  · rw [assignCodes, assignPrefixCodes_eq]
+    exact assignFrom_eq _ _ _ _ _ (fun i _ hi => (firsts_ok _ _).2 i hi)
+  · rfl
+
+/-- The slow search must see even the longest permitted code in the table. -/
+def windowOf (cs : CodedTable) : Nat :=
+  min (cs.foldl (fun m e => max m e.2.length) 0) maxPrefLen
+
+/-- Line, length, code value and divisor for a zero-padded window of `w` bits. -/
+def numOfAt (w : Nat) (e : Line × List Bool) : Line × Nat × Nat × Nat :=
+  (e.1, e.2.length, bitsToNat 0 e.2, scale (w - e.2.length))
+
+/-- Numeric key for the full 255-bit window. -/
+def numOf := numOfAt maxPrefLen
 
 /-- A lookup table built from a coded table, with its proof fields. -/
 structure FastTable where
@@ -104,10 +216,34 @@ structure FastTable where
   size_eq : entries.size = 2 ^ width
   /-- Every entry is sound. -/
   entries_ok : ∀ i (h : i < entries.size), EntryOK codes width i entries[i]
+  /-- Number of bits read on a direct miss. -/
+  window : Nat
+  /-- The cached length agrees with the coded table. -/
+  window_eq : window = windowOf codes
   /-- The codes in numeric form, for the slow path. -/
   nums : List (Line × Nat × Nat × Nat)
-  /-- `nums` is `numOf` of every code. -/
-  nums_eq : nums = codes.map numOf
+  /-- All numeric keys use the same cached window. -/
+  nums_eq : nums = codes.map (numOfAt window)
+
+/-- The fallback window covers every code within the prefix limit. -/
+theorem FastTable.fits_window (ft : FastTable) {e : Line × List Bool} (he : e ∈ ft.codes)
+    (hlen : e.2.length ≤ maxPrefLen) : e.2.length ≤ ft.window := by
+  rw [ft.window_eq, windowOf]
+  refine Nat.le_min.mpr ⟨?_, hlen⟩
+  suffices ∀ (cs : CodedTable) (a : Nat), e ∈ cs ∨ e.2.length ≤ a →
+      e.2.length ≤ cs.foldl (fun m x => max m x.2.length) a from this ft.codes 0 (.inl he)
+  intro cs
+  induction cs with
+  | nil => simp
+  | cons x xs ih =>
+    intro a ha
+    simp only [List.mem_cons] at ha
+    rw [List.foldl_cons]
+    apply ih
+    rcases ha with (rfl | hm) | hl
+    · exact .inr (Nat.le_max_right ..)
+    · exact .inl hm
+    · exact .inr (Nat.le_trans hl (Nat.le_max_left ..))
 
 /-- Writes `e` at the `k` indices from `j` (`setIfInBounds`). -/
 def fillRange (e : Option (Line × Nat)) :
@@ -121,7 +257,7 @@ def addCode (w : Nat) (arr : Array (Option (Line × Nat))) (x : Line × List Boo
     Array (Option (Line × Nat)) :=
   let n := x.2.length
   if 1 ≤ n ∧ n ≤ w then
-    let s := 2 ^ (w - n)
+    let s := scale (w - n)
     fillRange (some (x.1, n)) arr (bitsToNat 0 x.2 * s) s
   else arr
 
@@ -187,7 +323,7 @@ theorem allOK_fillRange {cs : CodedTable} {w : Nat} (e : Option (Line × Nat)) :
 /-- Adding a code of the table keeps every entry sound. -/
 theorem allOK_addCode {cs : CodedTable} {w : Nat} {arr : Array (Option (Line × Nat))}
     (h : AllOK cs w arr) (x : Line × List Bool) (hx : x ∈ cs) : AllOK cs w (addCode w arr x) := by
-  simp only [addCode]
+  simp only [addCode, scale_eq]
   split
   · rename_i hn
     apply allOK_fillRange _ _ _ _ h
@@ -221,14 +357,18 @@ theorem allOK_buildEntries (cs : CodedTable) (w : Nat) : AllOK cs w (buildEntrie
       (allOK_addCode h x (hl x (List.mem_cons_self ..)))
 
 /-- The lookup table of a coded table. -/
-def FastTable.ofCoded (cs : CodedTable) : FastTable where
-  codes := cs
-  width := widthOf cs
-  entries := buildEntries cs (widthOf cs)
-  size_eq := size_buildEntries cs _
-  entries_ok := allOK_buildEntries cs _
-  nums := cs.map numOf
-  nums_eq := rfl
+def FastTable.ofCoded (cs : CodedTable) : FastTable :=
+  let w := widthOf cs
+  let win := windowOf cs
+  { codes := cs
+    width := w
+    entries := buildEntries cs w
+    size_eq := size_buildEntries cs _
+    entries_ok := allOK_buildEntries cs _
+    window := win
+    window_eq := rfl
+    nums := cs.map (numOfAt win)
+    nums_eq := rfl }
 
 /-- The lookup table of a table, after the code assignment of B.3 (`none` when B.3 rejects
 the prefix lengths). -/
@@ -242,6 +382,125 @@ def standardFastTables : Array FastTable :=
 def standardFast (n : Nat) : Option FastTable := standardFastTables[n - 1]?
 
 /-! ## Decoding -/
+
+-- Three bytes cover the entire 12-bit direct table even at bit offset
+-- seven, and the common 13–15 bit symbol-ID slow windows as well.
+@[inline] private def byteOr0 (b : BitReader) (i : Nat) : UInt64 :=
+  if h : i < b.stop then (b.data.get i (Nat.lt_of_lt_of_le h b.stop_le)).toUInt64 else 0
+
+/-- Zero-padded Huffman lookahead. Use a 24-bit window for up to 17 bits
+at any alignment and retain the unbounded reader for longer prefixes. -/
+@[inline] def peek (b : BitReader) (k : Nat) : Nat :=
+  if k ≤ 17 then
+    let i := b.bpos / 8
+    let v := (byteOr0 b i <<< 16) ||| (byteOr0 b (i + 1) <<< 8) ||| byteOr0 b (i + 2)
+    ((v >>> (24 - b.bpos % 8 - k).toUInt64) &&& ((1 <<< k.toUInt64) - 1)).toNat
+  else b.peekBitsPad k
+
+/-- Bit `j` of `peekBitsPadAux b i acc k`: the bit at `i + k − 1 − j` for `j < k`, else a
+bit of the accumulator. -/
+private theorem testBit_peekBitsPadAux (b : BitReader) (k : Nat) : ∀ (i acc j : Nat),
+    (b.peekBitsPadAux i acc k).testBit j =
+      if j < k then b.bitAtPad (i + k - 1 - j) else acc.testBit (j - k) := by
+  induction k with
+  | zero => intro i acc j; simp [BitReader.peekBitsPadAux]
+  | succ k ih =>
+    intro i acc j
+    simp only [BitReader.peekBitsPadAux, ih]
+    rcases Nat.lt_or_ge j k with hj | hj
+    · simp only [hj, ↓reduceIte, show j < k + 1 by omega]; congr 1; omega
+    · simp only [show ¬ j < k by omega, ↓reduceIte]
+      by_cases hjk : j = k
+      · subst hjk
+        simp only [show j < j + 1 by omega, ↓reduceIte, Nat.sub_self, Nat.testBit_zero]
+        have : i + (j + 1) - 1 - j = i := by omega
+        rw [this]; cases b.bitAtPad i <;> simp <;> omega
+      · simp only [show ¬ j < k + 1 by omega, ↓reduceIte]
+        obtain ⟨m, hm⟩ : ∃ m, j - k = m + 1 := ⟨j - k - 1, by omega⟩
+        rw [hm, Nat.testBit_succ, show j - (k + 1) = m by omega]
+        congr 1; cases b.bitAtPad i <;> simp <;> omega
+
+/-- Bit `t` of `byteOr0 b i`: for `t < 8`, the bit at absolute position `8i + 7 − t`. -/
+private theorem testBit_byteOr0 (b : BitReader) (i t : Nat) :
+    (byteOr0 b i).toNat.testBit t = (decide (t < 8) && b.bitAtPad (8 * i + (7 - t))) := by
+  unfold byteOr0 BitReader.bitAtPad
+  by_cases ht : t < 8
+  · by_cases hi : i < b.stop
+    · rw [dite_eq_left hi, dite_eq_left (by omega), UInt8.toNat_toUInt64]
+      have e1 : (8 * i + (7 - t)) / 8 = i := by omega
+      have e2 : 7 - (8 * i + (7 - t)) % 8 = t := by omega
+      simp only [e1, e2, bitOf_eq _ _ ht, Nat.testBit_eq_decide_div_mod_eq, decide_eq_true ht,
+        Bool.true_and]
+      by_cases hX : (b.data.get i (by have := b.stop_le; omega)).toNat / 2 ^ t % 2 = 1 <;> simp [hX]
+    · rw [dite_eq_right hi, dite_eq_right (by omega)]; simp
+  · simp only [decide_eq_false ht, Bool.false_and]
+    split
+    · rw [UInt8.toNat_toUInt64]
+      apply Nat.testBit_lt_two_pow
+      have := (b.data.get i (by have := b.stop_le; omega)).toNat_lt
+      have : 2 ^ 8 ≤ 2 ^ t := Nat.pow_le_pow_right (by omega) (by omega)
+      omega
+    · simp
+
+/-- Bits of a left shift by `y < 64`, within 64 bits. -/
+private theorem testBit_shl' (x y : UInt64) (q : Nat) (hy : y.toNat < 64) :
+    ((x <<< y).toNat).testBit q =
+      (decide (q < 64) && decide (y.toNat ≤ q) && x.toNat.testBit (q - y.toNat)) := by
+  rw [UInt64.toNat_shiftLeft, Nat.testBit_mod_two_pow, Nat.testBit_shiftLeft,
+    Nat.mod_eq_of_lt hy, Bool.and_assoc]
+
+private theorem testBit_window (b : BitReader) (i q : Nat) :
+    ((byteOr0 b i <<< 16) ||| (byteOr0 b (i + 1) <<< 8) |||
+      byteOr0 b (i + 2)).toNat.testBit q =
+      (decide (q < 24) && b.bitAtPad (8 * i + (23 - q))) := by
+  simp only [UInt64.toNat_or, Nat.testBit_or,
+    testBit_shl' _ _ _ (by decide : (16 : UInt64).toNat < 64),
+    testBit_shl' _ _ _ (by decide : (8 : UInt64).toNat < 64), testBit_byteOr0,
+    show (16 : UInt64).toNat = 16 from rfl, show (8 : UInt64).toNat = 8 from rfl]
+  rcases (show q < 8 ∨ (8 ≤ q ∧ q < 16) ∨ (16 ≤ q ∧ q < 24) ∨ 24 ≤ q by omega)
+    with h | h | h | h
+  · simp [show q < 64 by omega, show ¬ 16 ≤ q by omega,
+      show ¬ 8 ≤ q by omega, show q < 24 by omega, h]
+    congr 1; omega
+  · simp [show q < 64 by omega, show ¬ 16 ≤ q by omega,
+      show 8 ≤ q by omega, show q - 8 < 8 by omega, show ¬ q < 8 by omega, show q < 24 by omega]
+    congr 1; omega
+  · simp [show q < 64 by omega, show 16 ≤ q by omega,
+      show q - 16 < 8 by omega, show ¬ q - 8 < 8 by omega, show ¬ q < 8 by omega,
+      show q < 24 by omega, show 8 ≤ q by omega]
+    congr 1; omega
+  · simp [show ¬ q - 16 < 8 by omega, show ¬ q - 8 < 8 by omega, show ¬ q < 8 by omega,
+      show ¬ q < 24 by omega]
+
+/-- The word window and the fallback return exactly the bit-by-bit lookahead,
+including partial bytes and zero padding beyond the reader's boundary. -/
+theorem peek_eq (b : BitReader) (k : Nat) : peek b k = b.peekBitsPad k := by
+  unfold peek
+  split
+  case isFalse => rfl
+  rename_i hk
+  apply Nat.eq_of_testBit_eq
+  intro j
+  unfold BitReader.peekBitsPad
+  rw [testBit_peekBitsPadAux, UInt64.toNat_and, Nat.testBit_and, UInt64.toNat_shiftRight,
+    Nat.testBit_shiftRight, testBit_window]
+  have hm : (1 <<< k.toUInt64 - 1 : UInt64).toNat = 2 ^ k - 1 := by
+    rw [UInt64.toNat_sub, UInt64.toNat_shiftLeft]
+    have h1 : k.toUInt64.toNat % 64 = k := by simp; omega
+    rw [h1]
+    simp only [UInt64.toNat_one, Nat.one_shiftLeft]
+    have h2 : 2 ^ k < 2 ^ 64 := Nat.pow_lt_pow_right (by omega) (by omega)
+    have h3 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+    rw [Nat.mod_eq_of_lt h2]
+    generalize 2 ^ k = P at h2 h3
+    omega
+  have hs : (24 - b.bpos % 8 - k).toUInt64.toNat % 64 = 24 - b.bpos % 8 - k := by simp; omega
+  rw [hm, hs, Nat.testBit_two_pow_sub_one]
+  by_cases hj : j < k
+  · simp only [hj, decide_true, Bool.and_true, ↓reduceIte, show 24 - b.bpos % 8 - k + j < 24 by omega,
+      Bool.true_and]
+    congr 1; omega
+  · simp [hj]
 
 /-- A zero-padded lookahead of `k` bits is below `2^k`. -/
 theorem peekBitsPad_lt (b : BitReader) (k : Nat) : b.peekBitsPad k < 2 ^ k := by
@@ -266,8 +525,8 @@ def readValueR (l : Line) (b : BitReader) : Except Error (Option Int × BitReade
   | .ok b1 => readValueR l b1
   | .error e => .error e
 
-/-- The slow path: the first code (of at most `maxPrefLen` bits) matching the next
-`maxPrefLen` bits (`win`), by linear search. -/
+/-- The slow path: the first code (of at most `maxPrefLen` bits) matching the padded
+window `win`, by linear search. -/
 @[inline] def slowFind (nums : List (Line × Nat × Nat × Nat)) (win : Nat) :
     Option (Line × Nat × Nat × Nat) :=
   nums.find? (fun x => decide (x.2.1 ≤ maxPrefLen) && win / x.2.2.2 == x.2.2.1)
@@ -276,12 +535,12 @@ def readValueR (l : Line) (b : BitReader) : Except Error (Option Int × BitReade
 Errors: `truncated` when the data end inside a code or its range bits, `malformed` when no
 code matches. -/
 def FastTable.decode (ft : FastTable) (b : BitReader) : Except Error (Option Int × BitReader) :=
-  let i := b.peekBitsPad ft.width
-  have hi : i < ft.entries.size := by rw [ft.size_eq]; exact peekBitsPad_lt b _
+  let i := peek b ft.width
+  have hi : i < ft.entries.size := by dsimp [i]; rw [ft.size_eq, peek_eq]; exact peekBitsPad_lt b _
   match ft.entries[i] with
   | some (l, n) => finishHit l n b
   | none =>
-    match slowFind ft.nums (b.peekBitsPad maxPrefLen) with
+    match slowFind ft.nums (peek b ft.window) with
     | some x => finishHit x.1 x.2.1 b
     | none => .error (Error.malformed .huffman (b.bpos / 8))
 
@@ -371,15 +630,15 @@ def decodeSeqR : List FastTable → BitReader → Except Error (List (Option Int
     | .error e => .error e
 
 /-- jbig2dec's self-test stream `E9 CB F4 00` with B.4, B.2, B.2, B.1. -/
-def selfTest : Option (List (Option Int)) := do
+def selfTest (data : ByteArray) : Option (List (Option Int)) := do
   let t4 ← standardFast 4
   let t2 ← standardFast 2
   let t1 ← standardFast 1
   (decodeSeqR [t4, t2, t2, t1]
-    (BitReader.ofByteArray (ByteArray.mk #[0xE9, 0xCB, 0xF4, 0x00]))).toOption
+    (BitReader.ofByteArray data)).toOption
 
 -- The self-test decodes to 8, 5, OOB, 8.
-#guard selfTest == some [some 8, some 5, none, some 8]
+#guard selfTest (ByteArray.mk #[0xE9, 0xCB, 0xF4, 0x00]) == some [some 8, some 5, none, some 8]
 
 #guard standardFastTables.size == 15
 #guard standardFastTables.toList.map (·.width) == [3, 6, 8, 5, 7, 6, 5, 9, 9, 8, 7, 8, 7, 3, 7]

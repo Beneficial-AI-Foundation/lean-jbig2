@@ -552,8 +552,9 @@ theorem xorPlane_rows_get (hi : JBIG2.Bitmap) (s : Nat) (hs : ∀ x, x < hi.widt
 /-- `xorPlane` has the size of `lo`. -/
 theorem xorPlane_dims (hi lo : JBIG2.Bitmap) :
     (JBIG2.GrayScale.xorPlane hi lo).width = lo.width ∧
-      (JBIG2.GrayScale.xorPlane hi lo).height = lo.height :=
-  xorPlane_rows_dims hi lo.stride lo.height 0 lo
+      (JBIG2.GrayScale.xorPlane hi lo).height = lo.height := by
+  rw [JBIG2.GrayScale.xorPlane_eq]
+  exact xorPlane_rows_dims hi lo.stride lo.height 0 lo
 
 /-- **Byte XOR = per-pixel XOR**: for planes of one width, the fast `xorPlane` abstracts to
 the specification's (C.5 step 3 b). -/
@@ -568,7 +569,7 @@ theorem xorPlane_toSpec (hi lo : JBIG2.Bitmap) (hw : hi.width = lo.width) :
     intro x hx'
     simp only [JBIG2.Bitmap.stride, JBIG2.Bitmap.strideOf]; omega
   rw [JBIG2.Bitmap.toSpec_get, Spec.GrayScale.xorPlane, Spec.Bitmap.get_ofFn,
-    JBIG2.GrayScale.xorPlane, xorPlane_rows_get hi lo.stride hs lo.height 0 lo hw,
+    JBIG2.GrayScale.xorPlane_eq, xorPlane_rows_get hi lo.stride hs lo.height 0 lo hw,
     JBIG2.Bitmap.toSpec_get, JBIG2.Bitmap.toSpec_get, ite_eq_left (by omega),
     decide_eq_true ⟨hx, hy⟩, Bool.true_and, Bool.xor_comm]
 
@@ -687,7 +688,7 @@ theorem skipMask_row_dims (p : Params) (mg : Nat) : ∀ (n ng : Nat) (b : JBIG2.
       (JBIG2.Halftone.skipMask.row p mg ng n b).height = b.height
   | 0, _, _ => ⟨rfl, rfl⟩
   | n + 1, ng, b => by
-    rw [JBIG2.Halftone.skipMask.row]
+    rw [JBIG2.Halftone.skipMask_row_succ]
     obtain ⟨h1, h2⟩ := skipMask_row_dims p mg n (ng + 1) _
     rw [h1, h2]
     split <;> simp
@@ -699,9 +700,9 @@ theorem skipMask_row_get (p : Params) (mg : Nat) : ∀ (n ng : Nat) (b : JBIG2.B
       (b.get x y || decide (y = mg ∧ ng ≤ x ∧ x < ng + n ∧ x < b.width ∧ y < b.height) &&
         outside p (cellX p y x) (cellY p y x))
   | 0, ng, b, x, y => by
-    rw [decide_eq_false (by omega)]; simp [JBIG2.Halftone.skipMask.row]
+    rw [decide_eq_false (by omega)]; simp only [Bool.false_and, Bool.or_false]; rfl
   | n + 1, ng, b, x, y => by
-    rw [JBIG2.Halftone.skipMask.row, skipMask_row_get p mg n (ng + 1) _ x y]
+    rw [JBIG2.Halftone.skipMask_row_succ, skipMask_row_get p mg n (ng + 1) _ x y]
     have hb1 : ∀ c : Bool, (if c then b.set ng mg true else b).width = b.width ∧
         (if c then b.set ng mg true else b).height = b.height := by
       intro c; cases c <;> simp
@@ -815,9 +816,11 @@ theorem renderRow_rel (p : Params) (pats : Array JBIG2.Bitmap) (planes : List JB
       (JBIG2.Halftone.renderRow p pats planes o mg ng n b)
       (Spec.Halftone.renderRow p (pats.toList.map JBIG2.Bitmap.toSpec) mg ng
         ((List.range' ng n).map fun x => JBIG2.GrayScale.value planes x mg) b.toSpec)
-  | 0, ng, b => by simp [JBIG2.Halftone.renderRow, Spec.Halftone.renderRow]
+  | 0, ng, b => by
+    simp [show JBIG2.Halftone.renderRow p pats planes o mg ng 0 b = .ok b from rfl,
+      Spec.Halftone.renderRow]
   | n + 1, ng, b => by
-    rw [List.range'_succ, List.map_cons, JBIG2.Halftone.renderRow, Spec.Halftone.renderRow,
+    rw [List.range'_succ, List.map_cons, JBIG2.Halftone.renderRow_succ, Spec.Halftone.renderRow,
       getElem?_map_toSpec]
     cases pats[JBIG2.GrayScale.value planes ng mg]? with
     | none => simp

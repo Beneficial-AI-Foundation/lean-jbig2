@@ -57,7 +57,8 @@ theorem changesOf_bound (bm : Bitmap) (y : Nat) :
     let r := meteredChanges bm y (bm.width + 1) 0 false #[]
     r.1 = changesOf bm y ∧ (changesOf bm y).size ≤ r.2 ∧ r.2 ≤ bm.width := by
   obtain ⟨e, s, n⟩ := changes_bound bm y (bm.width + 1) 0 false #[]
-  exact ⟨e, by simpa [e, changesOf] using s, by simpa using n⟩
+  rw [changesOf_eq_changesFrom]
+  exact ⟨e, by simpa [e] using s, by simpa using n⟩
 
 /-- Count actual comparisons with array elements in the linear search. -/
 def meteredSeek (C : Array Nat) (x : Nat) : Nat → Nat → Nat × Nat
@@ -95,7 +96,7 @@ def meteredFirst (C : Array Nat) (x hint : Nat) : Nat × Nat :=
 theorem firstAbove_bound (C : Array Nat) (x hint : Nat) :
     let r := meteredFirst C x hint
     r.1 = firstAbove C x hint ∧ firstAbove C x hint ≤ C.size ∧ r.2 ≤ C.size + 1 := by
-  simp only [meteredFirst, firstAbove]
+  simp only [meteredFirst, firstAbove_eq]
   split
   · rename_i h
     obtain ⟨e, s, n⟩ := seek_bound C x (C.size+1) (if C[hint-1] ≤ x then hint else 0)
@@ -161,16 +162,16 @@ theorem paint_bound (bm : Bitmap) (y x0 x1 : Nat) :
     let r := meteredPaint bm y x0 x1
     r.1 = paint bm y x0 x1 ∧ r.2 ≤ Bitmap.strideOf bm.width ∧
     (paint bm y x0 x1).width = bm.width ∧ (paint bm y x0 x1).height = bm.height := by
-  simp only [meteredPaint, paint, Bitmap.strideOf]
+  simp only [meteredPaint, paint, fillShort_eq, Bitmap.strideOf]
   split
   · simp
   split
-  · simp only [orByte, Bitmap.width_setByte, Bitmap.height_setByte, true_and, and_true]
+  · simp only [orByte, true_and, and_true]
     omega
   · rename_i h
     simp only [beq_iff_eq] at h
     simp only [orByte, (fill_bound _ _ _ _).1, (fill_bound _ _ _ _).2.1,
-      (fill_bound _ _ _ _).2.2, Bitmap.width_setByte, Bitmap.height_setByte, true_and, and_true]
+      (fill_bound _ _ _ _).2.2, true_and, and_true]
     omega
 
 /-! ## The two slow-path prefix scans -/

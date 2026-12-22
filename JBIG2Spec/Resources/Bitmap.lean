@@ -103,7 +103,7 @@ theorem Fits.bytes (f : Fits L b) : b.data.size ≤ maxPacked L := by
   rw [b.size_eq]
   exact Dims.bytes f
 
-/-- The allocated buffer uses exactly the requested capacity as its push count. -/
+/-- The allocated buffer contains exactly the requested number of packed bytes. -/
 theorem Dims.alloc (d : Dims L w h) (fill : Bool) :
     Fits L (Bitmap.alloc w h fill) ∧
     (Bitmap.alloc w h fill).data = Bitmap.pushN (ByteArray.emptyWithCapacity (packed w h))
@@ -197,7 +197,8 @@ theorem combine_eq_loop (dst src : Bitmap) (x y : Int) (op : CombOp) :
       let counts := combineCounts dst src x y
       Bitmap.combineRows op src lo hi r c p counts.1 dst (max y 0).toNat
         (max y 0 - y).toNat counts.2 := by
-  unfold Bitmap.combine combineCounts
+  rw [Bitmap.combine_eq]
+  unfold combineCounts
   dsimp only
   split <;> rfl
 
@@ -259,10 +260,12 @@ theorem page_new (L : Limits) (pi : PageInfo) (o : Nat) :
         st.bitmap.data.size ≤ maxPacked L := by
   unfold PageState.new
   dsimp only
-  cases hb : Bitmap.new L pi.width (if pi.height = unknownPageHeight then 0 else pi.height)
-      pi.flags.defaultPixel .page o with
-  | error e => exact (new_error_iff _).1 hb
-  | ok a => exact ⟨rfl, new_ok hb⟩
+  cases hb : checkBitmapSize L pi.width (if pi.height = unknownPageHeight then 0 else pi.height)
+      .page o with
+  | error e => exact check_size_error_iff.mp hb
+  | ok a =>
+    have d := check_ok.mp hb
+    exact ⟨rfl, rfl, rfl, d, (Bitmap.alloc _ _ _).size_eq, Fits.bytes d⟩
 
 /-- A growth request can fail only for an unknown height and a strict increase.
 In that case every oversize request fails at the same guard as initial allocation. -/

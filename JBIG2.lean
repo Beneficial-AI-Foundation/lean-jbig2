@@ -1,3 +1,4 @@
+import JBIG2.Parallel
 import JBIG2.EmbeddedOrder
 import JBIG2.Error
 import JBIG2.Limits

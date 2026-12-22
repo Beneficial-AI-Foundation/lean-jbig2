@@ -149,8 +149,9 @@ theorem pageRows_bound (p : PageInv L st) (h o : Nat) :
     have le := Nat.le_trans (Nat.sub_le t.bitmap.data.size st.bitmap.data.size) u.valid.fits.bytes
     exact ⟨Nat.add_le_add_left le _,le,u,eq⟩
 
-/-- Guard dispatch and growth before combining. Combination itself charges
-one dispatch and the exact two loop lengths from `combine_eq_loop`. -/
+/-- Guard dispatch and growth before combining. Charge a dispatch and
+either the row-tail writes for a reused source or both loop lengths
+from `combine_eq_loop`. -/
 def meterPagePlace (st : PageState) (ri : RegionInfo) (b : Bitmap) (o : Nat)
     (lenient : Bool) : PageMeter PageState :=
   match st.regionOp ri.op o lenient with
@@ -161,8 +162,11 @@ def meterPagePlace (st : PageState) (ri : RegionInfo) (b : Bitmap) (o : Nat)
     | .error e => ⟨.error e,1+m.work,m.bytes⟩
     | .ok t =>
       let n := combineCounts t.bitmap b ri.x ri.y
-      let dst := t.bitmap.combine b ri.x ri.y op
-      ⟨.ok {t with bitmap := dst},1+m.work+1+n.2+n.1*n.2,m.bytes⟩
+      let cost := if t.canReuse b ri.x ri.y op then
+          if b.width % 8 = 0 then 0 else b.height
+        else n.2 + n.1*n.2
+      let dst := t.compose b ri.x ri.y op
+      ⟨.ok {t with bitmap := dst, white := none},1+m.work+1+cost,m.bytes⟩
 
 theorem meterPagePlace_eq (st : PageState) (ri : RegionInfo) (b : Bitmap) (o : Nat)
     (lenient : Bool) :
@@ -182,24 +186,32 @@ structure PageBound (L : Limits) (st : PageState) (m : PageMeter PageState) : Pr
   error : ∀ e, m.out = .error e → m.bytes = 0
   post : ∀ t, m.out = .ok t → PageUpdate L st t m.bytes
 
-theorem PageUpdate.combine {n : Nat} (u : PageUpdate L st t n)
-    (b : Bitmap) (x y : Int) (op : CombOp) :
-    PageUpdate L st {t with bitmap := t.bitmap.combine b x y op} n := by
+private theorem PageUpdate.sameShape {n : Nat} (u : PageUpdate L st t n)
+    (b : Bitmap) (w : b.width = t.bitmap.width) (h : b.height = t.bitmap.height) :
+    PageUpdate L st {t with bitmap := b, white := none} n := by
   have p := u.valid
   refine ⟨?_,u.limits,u.info,?_,?_,?_⟩
-  · refine ⟨p.side,p.area,p.fits.combine ..,?_,?_,?_⟩
-    · exact (Bitmap.width_combine ..).trans p.width
-    · exact fun k => (Bitmap.height_combine ..).trans (p.known k)
+  · refine ⟨p.side,p.area,?_,w.trans p.width,fun k => h.trans (p.known k),?_⟩
+    · dsimp only [Fits]
+      rw [w,h]
+      exact p.fits
     · intro row eq
       obtain ⟨stripe,lt⟩ := p.stripe row eq
-      exact ⟨stripe,by dsimp only; rw [Bitmap.height_combine]; exact lt⟩
+      exact ⟨stripe,by dsimp only; rw [h]; exact lt⟩
   · dsimp only
-    rw [Bitmap.height_combine]
+    rw [h]
     exact u.height
-  · exact (p.fits.combine_work b x y op).1.trans u.size
   · dsimp only
-    rw [Bitmap.height_combine]
+    rw [b.size_eq, w, h, ← t.bitmap.size_eq]
+    exact u.size
+  · dsimp only
+    rw [h]
     exact u.pushed
+
+theorem PageUpdate.combine {n : Nat} (u : PageUpdate L st t n)
+    (b : Bitmap) (x y : Int) (op : CombOp) :
+    PageUpdate L st {t with bitmap := t.bitmap.combine b x y op, white := none} n :=
+  u.sameShape _ (Bitmap.width_combine ..) (Bitmap.height_combine ..)
 
 theorem pagePlace_bound (p : PageInv L st) (ri : RegionInfo) (b : Bitmap) (o : Nat)
     (lenient : Bool) :
@@ -219,10 +231,25 @@ theorem pagePlace_bound (p : PageInv L st) (ri : RegionInfo) (b : Bitmap) (o : N
     rw [eq] at post
     obtain ⟨u,_⟩ := post
     obtain ⟨_,rows,cells⟩ := u.valid.fits.combine_work b ri.x ri.y ri.op
-    refine ⟨by dsimp only; unfold pageWork; omega,bytes,(fun _ ok => by cases ok),?_⟩
-    intro dest ok
-    cases ok
-    exact u.combine ..
+    refine ⟨?_,bytes,(fun _ ok => by cases ok),?_⟩
+    · dsimp only
+      unfold pageWork
+      split
+      · rename_i hg
+        obtain ⟨_,_,_,_,_,hh⟩ := of_decide_eq_true hg
+        have le := u.valid.fits.2.1
+        split <;> omega
+      · omega
+    · intro dest ok
+      cases ok
+      dsimp only
+      apply u.sameShape <;> unfold PageState.compose <;> split
+      · rename_i hg
+        exact b.clearPadding_shape.1.trans (of_decide_eq_true hg).2.2.2.2.1
+      · exact Bitmap.width_combine ..
+      · rename_i hg
+        exact b.clearPadding_shape.2.trans (of_decide_eq_true hg).2.2.2.2.2
+      · exact Bitmap.height_combine ..
 
 /-- Validate stripe metadata in decoder order. Each of the four malformed
 cases precludes the row check and any growth. -/

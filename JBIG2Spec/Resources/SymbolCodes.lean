@@ -40,7 +40,7 @@ theorem meteredIndex_eq {ls : List Nat} {N P : Nat} (size : ls.length ≤ N)
     ∀ ft, indexTable ls which off = .ok ft → FastBound ft N P 0 := by
   obtain ⟨len,f⟩ := index_fields fields
   obtain ⟨e,w,_⟩ := meteredTable_eq f (len ▸ size : (indexLines ls).length ≤ N)
-  simp only [meteredIndex, indexTable, e, FastTable.ofTable, indexBudget]
+  simp only [meteredIndex, indexTable, assignIndexCodes_eq, e, FastTable.ofTable, indexBudget]
   refine ⟨?_, by omega, ?_⟩
   · cases assignCodes (indexLines ls) <;> rfl
   intro ft ok

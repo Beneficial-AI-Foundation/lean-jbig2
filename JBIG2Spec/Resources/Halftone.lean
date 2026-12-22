@@ -5,7 +5,8 @@ import JBIG2Spec.Resources.Patterns
 # Halftone grid resources (Plan §4 S3, T.88 6.6.5 and 7.4.5)
 
 The checked grid work bounds one lookup per visited cell, its plane reads
-and all clipped destination byte updates. Count grid row dispatch separately
+and all clipped destination byte updates. The per-row metadata checks
+(plane dimensions and list length) read no pixels. Count grid row dispatch separately
 so even a zero-width grid is covered. Skip construction, plane decoding and
 packed initialization also have separate costs, including on malformed data.
 -/
@@ -30,7 +31,7 @@ private theorem skipRow_eq (p : Params) (y x n : Nat) (b : Bitmap) :
   induction n generalizing x b with
   | zero => exact ⟨rfl,rfl,rfl,rfl⟩
   | succ n ih =>
-    rw [meteredSkipRow,skipMask.row]
+    rw [meteredSkipRow,skipMask_row_succ]
     split
     · obtain ⟨e,w,h,k⟩ := ih (x+1) (b.set x y true)
       exact ⟨e,congrArg Nat.succ w,h.trans (Bitmap.width_set ..), k.trans (Bitmap.height_set ..)⟩
@@ -144,7 +145,7 @@ theorem meteredRenderRow_eq {p : Params} {pats : Array Bitmap} {ps : List Bitmap
   induction n generalizing x b with
   | zero => exact ⟨rfl,Nat.zero_le _,by intro t h; cases h; exact ⟨rfl,rfl⟩⟩
   | succ n ih =>
-    rw [meteredRenderRow,renderRow,Nat.succ_mul]
+    rw [meteredRenderRow, renderRow_succ, Nat.succ_mul]
     simp only [inp.value]
     cases h : pats[GrayScale.value ps x y]? with
     | none => exact ⟨rfl,by dsimp only [cellBudget]; omega,by intro _ h; cases h⟩

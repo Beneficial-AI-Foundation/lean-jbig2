@@ -1118,6 +1118,7 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Page.checkDims_ok_iff
 #print axioms JBIG2.decodeEmbedded
 #print axioms JBIG2.decodeFile
+#print axioms JBIG2.decodeFileParallel
 
 -- Phase 8: conditional C11 and C9 text refinement
 #print axioms JBIG2.decodeFile_fast
@@ -2283,3 +2284,22 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Resources.s3_decodeFile
 #print axioms JBIG2.Resources.s3_decodeEmbedded
 #print axioms JBIG2.Resources.StageBound.resources
+
+#print axioms JBIG2.Bitmap.combine_eq
+#print axioms JBIG2.Mmr.changesOf_eq_changesFrom
+#print axioms JBIG2.Huffman.scale_eq
+#print axioms JBIG2.Huffman.assignIndexCodes_eq
+#print axioms JBIG2.Huffman.FastTable.fits_window
+#print axioms JBIG2.SymbolDict.columns_eq
+#print axioms JBIG2.Halftone.renderRow_succ
+#print axioms JBIG2.Spec.GenericEquiv.nominalRow_eq
+#print axioms JBIG2.Mmr.firstAbove_eq
+#print axioms JBIG2.Mmr.fillShort_eq
+#print axioms JBIG2.Mmr.target_eq
+#print axioms JBIG2.Mmr.withMode_eq
+#print axioms JBIG2.Halftone.skipMask_row_succ
+#print axioms JBIG2.Bitmap.clearPadding_shape
+#print axioms JBIG2.GrayScale.xorPlane_eq
+#print axioms JBIG2.decodeFileParallel_eq
+#print axioms JBIG2.Mmr.withRun_eq
+#print axioms JBIG2.Huffman.peek_eq

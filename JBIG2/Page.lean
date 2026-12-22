@@ -18,7 +18,11 @@ The page buffer of one page and the operations the control procedure (7.1, task 
   with its final height for a page of unknown height.
 
 `PageState` keeps the `Limits` it was created with, so growth is checked against the same
-bounds.
+bounds. On a fresh white page, OR with an exactly page-sized bitmap at the origin
+can take the source directly, clearing just its row padding. The optional witness
+`PageState.white` is invalidated on growth and after every placement. Record literals
+can omit it. Positional users of the internal `PageState.mk` must pass a trailing
+`none` for a buffer without a known fill.
 
 ## Decisions (strict decoder; recorded for `docs/standard.md` and the ledger)
 
@@ -33,7 +37,7 @@ bounds.
   and combines with the region's operator; 7.4 decides the default for real streams). The
   NOTE's exception — a refinement region referring to no region must use REPLACE when the
   bit is 0 — is the refinement caller's to pass (`lenientOp`), not checked here.
-* **Known height.** The page is `width × height`, allocated by `Bitmap.new` (Plan.md §3
+* **Known height.** The page is `width × height`, allocated as in `Bitmap.new` (Plan.md §3
   rule 3: `checkBitmapSize`). Regions partly or wholly outside are clipped (`combine`);
   jbig2dec skips a region starting below the page without decoding it, we decode it (so a
   malformed off-page region is an error here; the visible page is the same).
@@ -111,6 +115,31 @@ theorem height_cropTo {b : Bitmap} {h : Nat} (hle : h ≤ b.height) :
   · rfl
   · omega
 
+/-- Clear the padding of the first `n` rows, one masked byte per row. -/
+def clearTails (b : Bitmap) (c : Nat) : Nat → Bitmap
+  | 0 => b
+  | n+1 => (b.setByte n c (b.byteAt n c)).clearTails c n
+
+/-- Restore white page padding when taking ownership of a whole region. -/
+def clearPadding (b : Bitmap) : Bitmap :=
+  if b.width % 8 = 0 then b else b.clearTails (b.width / 8) b.height
+
+private theorem clearTails_shape (b : Bitmap) (c n : Nat) :
+    (b.clearTails c n).width = b.width ∧ (b.clearTails c n).height = b.height := by
+  induction n generalizing b with
+  | zero => exact ⟨rfl,rfl⟩
+  | succ n ih =>
+    rw [clearTails]
+    simpa only [width_setByte, height_setByte] using ih (b.setByte n c (b.byteAt n c))
+
+/-- Clearing padding changes neither dimension of the region. -/
+theorem clearPadding_shape (b : Bitmap) :
+    b.clearPadding.width = b.width ∧ b.clearPadding.height = b.height := by
+  unfold clearPadding
+  split
+  · exact ⟨rfl,rfl⟩
+  · exact clearTails_shape ..
+
 end Bitmap
 
 /-- The state of one page during page make-up (see the module doc). -/
@@ -124,6 +153,8 @@ structure PageState where
   bitmap : Bitmap
   /-- The end row of the last end-of-stripe segment, if any (7.4.10). -/
   endRow : Option Nat := none
+  /-- Optional proof of a completely white buffer, including padding. -/
+  white : Option (PLift (bitmap = Bitmap.alloc bitmap.width bitmap.height false)) := none
 
 namespace PageState
 
@@ -135,13 +166,15 @@ covers, and of the padding bits of jbig2dec's rasters (`Bitmap.pbm`). -/
 def defaultPixel (st : PageState) : Bool := st.info.flags.defaultPixel
 
 /-- Creates the page from its page information (8.2 steps 1–3): a `width × height` buffer
-filled with the default pixel value, checked against `L` first (`Bitmap.new`); for an
+filled with the default pixel value, checked against `L` first (as in `Bitmap.new`); for an
 unknown height a buffer of 0 rows (the width checked against `maxPageSide`) that grows as
 regions and end-of-stripe segments arrive. Errors at `offset`, stage `page`. -/
 def new (L : Limits) (pi : PageInfo) (offset : Nat := 0) : Except Error PageState := do
   let h := if pi.height = unknownPageHeight then 0 else pi.height
-  let bitmap ← Bitmap.new L pi.width h pi.flags.defaultPixel .page offset
-  pure { limits := L, info := pi, bitmap }
+  checkBitmapSize L pi.width h .page offset
+  let bitmap := Bitmap.alloc pi.width h pi.flags.defaultPixel
+  pure { limits := L, info := pi, bitmap
+         white := if f : pi.flags.defaultPixel = false then some ⟨by simp [bitmap, f]⟩ else none }
 
 /-- Grows the buffer of a page of unknown height to at least `h` rows, checking
 `width × h` against the limits first; a no-op for a known height or when the buffer is
@@ -149,7 +182,7 @@ already tall enough. -/
 def ensureRows (st : PageState) (h : Nat) (offset : Nat) : Except Error PageState := do
   if !st.unknownHeight || h ≤ st.bitmap.height then return st
   checkBitmapSize st.limits st.bitmap.width h .page offset
-  pure { st with bitmap := st.bitmap.growTo h st.defaultPixel }
+  pure { st with bitmap := st.bitmap.growTo h st.defaultPixel, white := none }
 
 /-- The operator a direct region is combined with (see the module doc): its own; when the
 page does not allow overriding (7.4.8.5 bit 6 = 0) it must equal the page default, else
@@ -158,6 +191,17 @@ def regionOp (st : PageState) (op : CombOp) (offset : Nat) (lenientOp : Bool := 
     Except Error CombOp :=
   if st.info.flags.opOverride || lenientOp || op == st.info.flags.defaultOp then .ok op
   else .error (Error.malformed .page offset op.toNat 1)
+
+/-- Exact coverage and an all-white page make the source itself the OR result. -/
+@[inline] def canReuse (st : PageState) (b : Bitmap) (x y : Nat) (op : CombOp) : Bool :=
+  decide (st.white.isSome ∧ x = 0 ∧ y = 0 ∧ op = .or ∧
+    b.width = st.bitmap.width ∧ b.height = st.bitmap.height)
+
+/-- Reuse a full-page OR source when every destination bit is clear. -/
+@[inline] def compose (st : PageState) (b : Bitmap) (x y : Nat) (op : CombOp) : Bitmap :=
+  if st.canReuse b x y op then
+    b.clearPadding
+  else st.bitmap.combine b x y op
 
 /-- Places a region bitmap `b` (8.2 step 5a): combines it into the page with its top-left
 pixel at `(ri.x, ri.y)` and the operator of `regionOp`, clipped to the page (`combine`, C5).
@@ -168,7 +212,7 @@ def placeRegion (st : PageState) (ri : RegionInfo) (b : Bitmap) (offset : Nat :=
     (lenientOp : Bool := false) : Except Error PageState := do
   let op ← st.regionOp ri.op offset lenientOp
   let st ← st.ensureRows (ri.y + b.height) offset
-  pure { st with bitmap := st.bitmap.combine b (ri.x : Int) (ri.y : Int) op }
+  pure { st with bitmap := st.compose b ri.x ri.y op, white := none }
 
 /-- Applies an end-of-stripe segment with end row `row` (7.4.10; checks in the module doc,
 all `malformed` with `a` = `row`): records the end row and, for a page of unknown height,

@@ -42,13 +42,15 @@ theorem FastBound.storage {ft : FastTable} {N P R : Nat} (h : FastBound ft N P R
     ft.entries.size ≤ 4096 ∧ ft.nums.length ≤ N ∧
     ∀ e ∈ ft.nums, e.2.1 ≤ P ∧ e.2.2.1 < 2 ^ P ∧
       0 < e.2.2.2 ∧ e.2.2.2 ≤ 2 ^ maxPrefLen ∧ e.1.rangeLen ≤ R := by
+  have hw : ft.window ≤ maxPrefLen := by rw [ft.window_eq]; exact Nat.min_le_right ..
   rw [ft.size_eq, ft.nums_eq, List.length_map]
   refine ⟨huff_slots h.width, h.count, ?_⟩
   intro e he
   obtain ⟨a, ha, rfl⟩ := List.mem_map.mp he
   obtain ⟨hp, hr⟩ := h.fields a ha
+  simp only [numOfAt, scale_eq]
   exact ⟨hp, Nat.lt_of_lt_of_le (bitsToNat_lt _) (Nat.pow_le_pow_right (by decide) hp),
-    Nat.pow_pos (by decide), Nat.pow_le_pow_right (by decide) (Nat.sub_le ..), hr⟩
+    Nat.pow_pos (by decide), Nat.pow_le_pow_right (by decide) (Nat.le_trans (Nat.sub_le ..) hw), hr⟩
 
 private abbrev Slots := Array (Option (Line × Nat))
 
@@ -90,7 +92,7 @@ private theorem meteredAdd_bounds (w : Nat) (a : Slots) (x : Line × List Bool) 
     (meteredAdd w a x).2.size = a.size ∧
     (meteredAdd w a x).1 ≤ 1 + 2 * x.2.length + 2 ^ w := by
   unfold meteredAdd addCode
-  dsimp only
+  simp only [scale_eq]
   split
   · rw [(meteredFill_eq ..).1]
     have h := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.sub_le w x.2.length)
@@ -121,18 +123,21 @@ theorem meteredEntries_eq (w : Nat) (cs : CodedTable) (a : Array (Option (Line �
       Nat.mul_succ (1 + 2 ^ w) xs.length]
     exact ⟨tail.trans (by rw [eq]), size.trans sz, by omega⟩
 
-/-- Both occurrences of widthOf are charged for a fold and length scans.
+/-- Charge both direct and fallback widths for a fold and length scans.
 The secondary list map charges one visit per line and three scans per code
 (two lengths and the numeric fold). The entry loop counts actual writes. -/
 def meteredFast (cs : CodedTable) : Nat × FastTable :=
   let w := widthOf cs
+  let win := windowOf cs
   let arr := Array.replicate (2 ^ w) (none : Option (Line × Nat))
   let m := meteredEntries w cs arr
   have eq : m.2 = buildEntries cs w := (meteredEntries_eq w cs arr).1
   let scan := cs.length + codeStorage cs
   let nums := cs.length + 3 * codeStorage cs
   (2 * scan + arr.size + m.1 + nums,
-    { codes := cs, width := w, entries := m.2, nums := cs.map numOf, nums_eq := rfl
+    { codes := cs, width := w, entries := m.2
+      window := win, window_eq := rfl
+      nums := cs.map (numOfAt win), nums_eq := rfl
       size_eq := by rw [eq, size_buildEntries]
       entries_ok := by rw [eq]; exact allOK_buildEntries cs w })
 
@@ -350,7 +355,7 @@ def meteredDecode (ft : FastTable) (b : BitReader) :
     let hit := meteredHit l n b
     (p.1 + 1 + hit.1, hit.2)
   | none =>
-    let q := meteredPeek b b.bpos 0 maxPrefLen
+    let q := meteredPeek b b.bpos 0 ft.window
     let m := meteredFind q.2 ft.nums
     let cost := p.1 + 1 + q.1 + m.1
     match m.2 with
@@ -374,7 +379,7 @@ theorem FastBound.decode {ft : FastTable} {N P R : Nat} (h : FastBound ft N P R)
     exact peekBitsPad_lt b _
   unfold meteredDecode FastTable.decode huffReadBudget
   have pad (k : Nat) : b.peekBitsPadAux b.bpos 0 k = b.peekBitsPad k := rfl
-  simp only [meteredPeek_eq, pad]
+  simp only [meteredPeek_eq, pad, Huffman.peek_eq]
   cases he : ft.entries[b.peekBitsPad ft.width]'hi with
   | some x =>
     obtain ⟨l,n⟩ := x
@@ -385,10 +390,11 @@ theorem FastBound.decode {ft : FastTable} {N P R : Nat} (h : FastBound ft N P R)
     obtain ⟨eq,cost⟩ := meteredHit_eq l n b
     exact ⟨eq, by dsimp only; omega, hit_advance (hl ▸ hp) hr b⟩
   | none =>
+    have hw' : ft.window ≤ maxPrefLen := by rw [ft.window_eq]; exact Nat.min_le_right ..
     obtain ⟨_,len,keys⟩ := h.storage
-    obtain ⟨eq,cost⟩ := meteredFind_eq (b.peekBitsPad maxPrefLen) ft.nums
+    obtain ⟨eq,cost⟩ := meteredFind_eq (b.peekBitsPad ft.window) ft.nums
     simp only [eq]
-    cases hs : slowFind ft.nums (b.peekBitsPad maxPrefLen) with
+    cases hs : slowFind ft.nums (b.peekBitsPad ft.window) with
     | none => exact ⟨rfl, by dsimp only; omega, by intro _ _ ok; cases ok⟩
     | some x =>
       unfold slowFind at hs

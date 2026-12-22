@@ -29,7 +29,7 @@ list and never refuses anything.
 
 ## Paths
 
-* **Fast path** (`fastRow`), used when the validated offsets are exactly the nominal offsets
+* **Fast path** (`nominalRow`), used when the validated offsets are exactly the nominal offsets
   of template 0, 1, 2 or 3 (`shapeOf`; the extended template at its nominal AT pixels has
   *the same offset list* as template 0, so it takes template 0's fast path). Per row: two
   `UInt32` registers `pd`, `ppd` hold the rows `y − 1`, `y − 2`, loaded one byte at a time
@@ -37,7 +37,9 @@ list and never refuses anything.
   holds the pixels already decoded in row `y`. The context is
   `Shape.context sh pd ppd ob = (ob &&& m0) ||| ((pd >>> s1) &&& m1) ||| ((ppd >>> s2) &&& m2)`
   with the constants of `shape0 … shape3`. Decoded pixels are written with one `setByte`
-  per 8 pixels (and one for the last, partial byte of a row).
+  per 8 pixels (and one for the last, partial byte of a row). `registerLoop` carries the
+  MQ interval and code as local registers, advances the column once per byte and loads
+  one SKIP byte per column when enabled. `fastRow` is the per-pixel reference loop.
 * **General path** (`generalRow`): the context is `contextOf b x y offs`, computed from
   `Bitmap.getI` at each validated offset in bit order — literally the spec's `contextOf` on
   the packed bitmap (`Bitmap.toSpec_getI`); each pixel is written with `Bitmap.set`. Used
@@ -243,6 +245,62 @@ def fastRow (sh : Shape) (skip : Option Bitmap) (y : Nat) :
     else
       fastRow sh skip y n (x + 1) b d (pd <<< 1) (ppd <<< 1) ob
 
+/-- Decode a decision with the current interval and code held in local registers.
+Only an exchange changes the context array, byte position or bit counter. The
+returned registers and bit supersede the corresponding fields of the decoder. -/
+@[inline] def registerStep (d : Dec) (a c : UInt32) (i : Nat) : Dec × UInt32 × UInt32 × Bool :=
+  let s := MQ.ctxGet d.cx i
+  let e := MQ.entry s
+  let qe := e >>> 16
+  let mps := s &&& 1 != 0
+  let a := a - qe
+  let lps := c >>> 16 < qe
+  let diff := c - (qe <<< 16)
+  if !lps && a &&& 0x8000 != 0 then
+    (d, a, diff, mps)
+  else
+    let swap := lps != (a < qe)
+    let ns := if swap then e.toUInt8 else (e >>> 8).toUInt8
+    let d := d.renormExchange i ns (if swap then !mps else mps)
+      (if lps then qe else a) (if lps then c else diff)
+    (d, d.a, d.c, d.bit)
+
+/-- Nominal row using local MQ registers and one skip byte per output byte.
+Specializing the load and test functions removes skip processing for unmasked rows.
+A skipped pixel writes zero while retaining every MQ register, including the last bit. -/
+@[specialize] def registerLoop (sh : Shape) (y : Nat) (load : Nat → UInt8)
+    (test : UInt8 → UInt32 → Bool) :
+    (n col : Nat) → UInt32 → UInt8 → Bitmap → Dec → (pd ppd ob a c : UInt32) → Bool → Bitmap × Dec
+  | 0, _, _, _, b, d, _, _, _, a, c, bit => (b, d.fastMps a c bit)
+  | n + 1, col, j, mask, b, d, pd, ppd, ob, a, c, bit =>
+    let sk := test mask j
+    let (d, a, c, bit) :=
+      if sk then (d, a, c, bit) else registerStep d a c (sh.context pd ppd ob).toNat
+    let ob := (ob <<< 1) ||| (if sk then 0 else if bit then 1 else 0)
+    if n = 0 then
+      (b.setByte y col (ob <<< (7 - j)).toUInt8, d.fastMps a c bit)
+    else if j = 7 then
+      let b := b.setByte y col ob.toUInt8
+      registerLoop sh y load test n (col + 1) 0 (load (col + 1)) b d
+        ((pd <<< 1) ||| rowAbove b y 1 (col + 2)) ((ppd <<< 1) ||| rowAbove b y 2 (col + 2))
+        ob a c bit
+    else
+      registerLoop sh y load test n col (j + 1) mask b d (pd <<< 1) (ppd <<< 1) ob a c bit
+
+/-- Nominal row without a skip mask. -/
+@[inline] def registerRow (sh : Shape) (y n col : Nat) (j : UInt32) (b : Bitmap) (d : Dec)
+    (pd ppd ob a c : UInt32) (bit : Bool) : Bitmap × Dec :=
+  registerLoop sh y (fun _ => 0) (fun _ _ => false) n col j 0 b d pd ppd ob a c bit
+
+/-- Dispatch the nominal row once on the presence of a skip mask. -/
+def nominalRow (sh : Shape) (skip : Option Bitmap) (y n x : Nat) (b : Bitmap) (d : Dec)
+    (pd ppd ob : UInt32) : Bitmap × Dec :=
+  match skip with
+  | none => registerRow sh y n (x / 8) (x % 8).toUInt32 b d pd ppd ob d.a d.c d.bit
+  | some mask =>
+    registerLoop sh y (mask.byteAt y) (fun v j => (v >>> (7 - j).toUInt8) &&& 1 != 0)
+      n (x / 8) (x % 8).toUInt32 (mask.byteAt y (x / 8)) b d pd ppd ob d.a d.c d.bit
+
 /-- General path: decodes pixels `x, x+1, …` (`n` of them) of row `y`, the context read with
 `contextOf` at the offsets, each pixel written with `set` (as `Spec.Generic.pixelLoop`). -/
 def generalRow (offs : List (Int × Int)) (skip : Option Bitmap) (y : Nat) :
@@ -265,7 +323,7 @@ def copyRow (y : Nat) : (n c : Nat) → Bitmap → Bitmap
 
 /-- Decodes rows `y, y+1, …` (`n` of them), carrying `LTP` (6.2.5.7 step 3; as
 `Spec.Generic.rowLoop`): SLTP in context `sltp` when `tpgdon`, then a typical row
-(`copyRow`) or a decoded one (`fastRow` with shape `sh`, else `generalRow`). -/
+(`copyRow`) or a decoded one (`nominalRow` with shape `sh`, else `generalRow`). -/
 def rowLoop (sltp : Nat) (offs : List (Int × Int)) (sh : Option Shape) (tpgdon : Bool)
     (skip : Option Bitmap) (w : Nat) :
     (n y : Nat) → (ltp : Bool) → Bitmap → Dec → Bitmap × Dec
@@ -278,7 +336,7 @@ def rowLoop (sltp : Nat) (offs : List (Int × Int)) (sh : Option Shape) (tpgdon 
     else
       match sh with
       | some sh =>
-        match fastRow sh skip y w 0 b d (rowStart b y 1) (rowStart b y 2) 0 with
+        match nominalRow sh skip y w 0 b d (rowStart b y 1) (rowStart b y 2) 0 with
         | (b, d) => rowLoop sltp offs (some sh) tpgdon skip w n (y + 1) ltp b d
       | none =>
         match generalRow offs skip y w 0 b d with

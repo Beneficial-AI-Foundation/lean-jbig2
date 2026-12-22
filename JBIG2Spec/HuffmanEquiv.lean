@@ -14,13 +14,13 @@ import JBIG2.Huffman
 * `c4_huffman_fast_eq` (headline): the same as one equation,
   `(fast b).toOption.map (value, remaining bits) = Spec.Huffman.decode cs b.remBits`.
 * `FastTable.decode_rel`: the general form, for any lookup table whose codes are
-  `WellCoded` (prefix-free, every code 1–32 bits); `assignCodes_wellCoded`: B.3's output is.
+  `WellCoded` (prefix-free, every code 1–255 bits); `assignCodes_wellCoded`: B.3's output is.
 
 The proof: every hit of the lookup table, and of the slow fallback, names a line whose code is
 the first `n` bits of the zero-padded remaining bits (`HitOK`, from the proof field
 `entries_ok` / `nums_eq`); with a prefix code that line is the one B.4 finds
 (`decode_of_mem`), or B.4 fails because the code runs past the end (`decode_sound` +
-`prefix_mem_eq`); the fallback finds every code of at most 32 bits, so when it finds none B.4
+`prefix_mem_eq`); the fallback finds every code of at most 255 bits, so when it finds none B.4
 fails too.
 
 User code tables (B.2): `parseUserLines_spec` is the spec-level statement of what the parser
@@ -208,12 +208,12 @@ theorem decode_sound {cs : CodedTable} {bits rest : List Bool} {v : Option Int}
 
 /-! ## Well-coded tables -/
 
-/-- A coded table the fast decoder handles exactly: a prefix code whose codes have 1 to 32
+/-- A coded table the fast decoder handles exactly: a prefix code whose codes have 1 to 255
 bits. -/
 def WellCoded (cs : CodedTable) : Prop :=
   PrefixFree cs ∧ ∀ e ∈ cs, 1 ≤ e.2.length ∧ e.2.length ≤ maxPrefLen
 
-/-- Every line output by `finish` has a code of its prefix length, at most 32. -/
+/-- Every line output by `finish` has a code of its prefix length, at most 255. -/
 theorem finish_len :
     ∀ (z : List (Line × Option Nat)) (out : CodedTable) (y : Line × List Bool),
       finish z = some out → y ∈ out → y.2.length = y.1.prefLen ∧ y.1.prefLen ≤ maxPrefLen := by
@@ -239,7 +239,7 @@ theorem finish_len :
           · exact ih out' y hr hy
       · cases h
 
-/-- **B.3's output is well coded**: a prefix code with codes of 1 to 32 bits. -/
+/-- **B.3's output is well coded**: a prefix code with codes of 1 to 255 bits. -/
 theorem assignCodes_wellCoded {t : Table} {cs : CodedTable} (h : assignCodes t = some cs) :
     WellCoded cs := by
   refine ⟨assignCodes_prefixFree h, ?_⟩
@@ -413,23 +413,23 @@ theorem entry_hit {ft : FastTable} {b : BitReader} {l : Line} {n : Nat}
 
 /-- A fallback hit is a sound hit. -/
 theorem slow_hit {ft : FastTable} {b : BitReader} {x : Line × Nat × Nat × Nat}
-    (hx : slowFind ft.nums (b.peekBitsPad maxPrefLen) = some x) : HitOK ft.codes b.remBits x.1 x.2.1 := by
+    (hx : slowFind ft.nums (b.peekBitsPad ft.window) = some x) : HitOK ft.codes b.remBits x.1 x.2.1 := by
   have hm := List.mem_of_find?_eq_some hx
   have hp := List.find?_some hx
   rw [ft.nums_eq, List.mem_map] at hm
   obtain ⟨e, he, rfl⟩ := hm
-  simp only [numOf, Bool.and_eq_true, beq_iff_eq] at hp
-  obtain ⟨h32, hv⟩ := hp
-  replace h32 := of_decide_eq_true h32
+  simp only [numOfAt, scale_eq, Bool.and_eq_true, beq_iff_eq] at hp
+  obtain ⟨hfit, hv⟩ := hp
+  replace hfit := ft.fits_window he (of_decide_eq_true hfit)
   rw [BitReader.peekBitsPad_eq] at hv
-  have hw := length_window b.remBits maxPrefLen
-  generalize hX : (b.remBits ++ List.replicate maxPrefLen false).take maxPrefLen = X at hv hw
-  rw [show maxPrefLen - e.2.length = X.length - e.2.length by rw [hw],
-    bitsToNat_take_div _ _ (by rw [hw]; exact h32)] at hv
+  have hw := length_window b.remBits ft.window
+  generalize hX : (b.remBits ++ List.replicate ft.window false).take ft.window = X at hv hw
+  rw [show ft.window - e.2.length = X.length - e.2.length by rw [hw],
+    bitsToNat_take_div _ _ (by rw [hw]; exact hfit)] at hv
   have hc := bitsToNat_inj (by simp; omega) hv
   unfold HitOK
-  simp only [numOf]
-  rw [← take_window _ h32, hX, hc]
+  simp only [numOfAt]
+  rw [← take_window _ hfit, hX, hc]
   exact he
 
 /-- **Fast = spec for any well-coded lookup table**: the table-driven decoder agrees with B.4
@@ -437,7 +437,7 @@ on the reader's remaining bits (value, remaining bits, or failure). -/
 theorem FastTable.decode_rel (ft : FastTable) (hw : WellCoded ft.codes) (b : BitReader) :
     Rel (decode ft.codes b.remBits) (ft.decode b) b := by
   unfold FastTable.decode
-  simp only
+  simp only [JBIG2.Huffman.peek_eq]
   split
   · rename_i l n he
     exact finishHit_rel hw (entry_hit _ he)
@@ -450,19 +450,20 @@ theorem FastTable.decode_rel (ft : FastTable) (hw : WellCoded ft.codes) (b : Bit
       · rename_i v rest hs
         exfalso
         obtain ⟨l', c', r0, hm', hb, -⟩ := decode_sound hs
-        have h32 := (hw.2 _ hm').2
-        simp only at h32
+        have hl := (hw.2 _ hm').2
+        have hfit := ft.fits_window hm' hl
+        simp only at hfit
         unfold slowFind at hnone
         rw [List.find?_eq_none] at hnone
-        apply hnone (numOf (l', c')) (by rw [ft.nums_eq]; exact List.mem_map_of_mem hm')
-        simp only [numOf, Bool.and_eq_true, beq_iff_eq]
-        refine ⟨decide_eq_true h32, ?_⟩
+        apply hnone (numOfAt ft.window (l', c')) (by rw [ft.nums_eq]; exact List.mem_map_of_mem hm')
+        simp only [numOfAt, scale_eq, Bool.and_eq_true, beq_iff_eq]
+        refine ⟨decide_eq_true hl, ?_⟩
         rw [BitReader.peekBitsPad_eq]
-        have hw32 := length_window b.remBits maxPrefLen
-        have tw := take_window b.remBits h32
-        generalize hX : (b.remBits ++ List.replicate maxPrefLen false).take maxPrefLen = X at hw32 tw
-        rw [show maxPrefLen - c'.length = X.length - c'.length by rw [hw32],
-          bitsToNat_take_div _ _ (by rw [hw32]; exact h32), tw]
+        have hlen := length_window b.remBits ft.window
+        have tw := take_window b.remBits hfit
+        generalize hX : (b.remBits ++ List.replicate ft.window false).take ft.window = X at hlen tw
+        rw [show ft.window - c'.length = X.length - c'.length by rw [hlen],
+          bitsToNat_take_div _ _ (by rw [hlen]; exact hfit), tw]
         congr 1
         rw [hb, List.append_assoc, List.take_append_of_le_length (Nat.le_refl _),
           List.take_of_length_le (Nat.le_refl _)]
