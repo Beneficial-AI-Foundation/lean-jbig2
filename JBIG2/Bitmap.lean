@@ -43,7 +43,7 @@ SerenityOS and hayro-jbig2 as surveyed in `docs/standard.md` §1.2.
 namespace JBIG2
 
 /-- The number of bytes of one packed row of a bitmap of width `w`: `⌈w / 8⌉`. -/
-def Bitmap.strideOf (w : Nat) : Nat := (w + 7) / 8
+@[inline] def Bitmap.strideOf (w : Nat) : Nat := (w + 7) / 8
 
 /-- A packed bitmap (see the module doc): `width × height` pixels, rows of
 `strideOf width` bytes, most significant bit first, 1 = black. -/
@@ -74,16 +74,8 @@ of the byte). -/
   if v then byte ||| maskAt k else (byte ||| maskAt k) ^^^ maskAt k
 
 /-- The byte whose `r` leftmost bits are set (`0` for `r = 0`, `0xFF` for `r ≥ 8`). -/
-def headMask : Nat → UInt8
-  | 0 => 0x00
-  | 1 => 0x80
-  | 2 => 0xC0
-  | 3 => 0xE0
-  | 4 => 0xF0
-  | 5 => 0xF8
-  | 6 => 0xFC
-  | 7 => 0xFE
-  | _ => 0xFF
+@[inline] def headMask (r : Nat) : UInt8 :=
+  if r < 8 then ((0xff00 : UInt16) >>> r.toUInt16).toUInt8 else 0xff
 
 private theorem bne_toNat (a b : UInt8) : (a != b) = (a.toNat != b.toNat) := by
   by_cases h : a = b
