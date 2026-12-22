@@ -23,7 +23,7 @@ T.88 6.2.6 requires EOFB after each MMR plane of a grey-scale image.
 | `arithPlanes gp n s cxs` (`Spec.Generic.decode`) | `arithPlanes gp o n d` (`JBIG2.Generic.decode`, one `Dec`: registers and contexts continued from plane to plane) |
 | `mmrPlanes w h n bits` | `mmrPlanes L w h n r` (both use `Mmr.decodeTerminated`) |
 | `codedPlanes p data` (INITDEC + fresh contexts / bits of the data) | `codedPlanes L p r` (`Dec.ofReader r (freshContexts …)` / `r`) |
-| `xorPlane w h hi lo` (`Bitmap.ofFn`) | `xorPlane hi lo` (byte XOR of the rows of `lo`, `setByte`) |
+| `xorPlane w h hi lo` (`Bitmap.ofFn`) | `xorPlane hi lo` (byte XOR of the rows of `lo`, packed byte loop) |
 | `ungray w h hi cs` | `ungray hi cs` (same recursion) |
 | `value planes.reverse x y`, `values` (lists of values) | `value planes x y` (Horner over the planes, most significant first, read per cell: no value list is built) |
 | `decode p data` (= `values` of the true planes) | `decode L p r` (the true planes, most significant first) |
@@ -138,6 +138,42 @@ def mmrPlanes (L : Limits) (w h : Nat) : (n : Nat) → Reader → Except Error (
       | .error e => .error e
       | .ok (bs, r) => .ok (b :: bs, r)
 
+private abbrev XorBuffer (size : Nat) := { d : ByteArray // d.size = size }
+
+private def xorBytes (s : @& ByteArray) {size : Nat} (d : XorBuffer size) (i n : Nat)
+    (hs : i + n ≤ s.size) (hd : i + n ≤ size) : XorBuffer size :=
+  match n with
+  | 0 => d
+  | k + 1 =>
+    have hi : i < d.val.size := by rw [d.property]; omega
+    let v := d.val[i] ^^^ s[i]'(by omega)
+    let out : XorBuffer size := ⟨d.val.set i v hi, (Bitmap.byteArray_size_set _ _ _ hi).trans d.property⟩
+    xorBytes s out (i + 1) k (by omega) (by omega)
+
+@[inline] private def xorRun (hi lo : Bitmap) (y c n : Nat)
+    (hw : hi.stride = lo.stride) (hh : hi.height = lo.height)
+    (hy : y < lo.height) (hc : c + n ≤ lo.stride) : Bitmap :=
+  have hd : y * lo.stride + c + n ≤ lo.stride * lo.height := by
+    rw [Nat.mul_comm lo.stride]
+    have h := Nat.mul_le_mul_right lo.stride hy
+    rw [Nat.succ_mul] at h
+    omega
+  have hs : y * lo.stride + c + n ≤ hi.data.size := by
+    rw [hi.size_eq, ← Bitmap.stride, hw, hh]
+    exact hd
+  let out := xorBytes hi.data (size := lo.stride * lo.height) ⟨lo.data,lo.size_eq⟩
+    (y * lo.stride + c) n hs hd
+  ⟨lo.width,lo.height,out.val,out.property⟩
+
+private def xorPackedRows (hi lo : Bitmap) (y n : Nat)
+    (hw : hi.stride = lo.stride) (hh : hi.height = lo.height) (hy : y + n ≤ lo.height) :
+    Bitmap :=
+  match n with
+  | 0 => lo
+  | k + 1 =>
+    let out := xorRun hi lo y 0 lo.stride hw hh (by omega) (by omega)
+    xorPackedRows hi out (y + 1) k hw hh (by change y + 1 + k ≤ lo.height; omega)
+
 /-- `GSPLANES[J + 1] XOR GSPLANES[J]` (C.5 step 3 b): the rows of `lo` XORed byte by byte with
 those of `hi` (same size; padding bits are don't-care). -/
 def xorPlane (hi lo : Bitmap) : Bitmap :=
@@ -148,7 +184,49 @@ def xorPlane (hi lo : Bitmap) : Bitmap :=
   let rec rows : (y n : Nat) → Bitmap → Bitmap
     | _, 0, b => b
     | y, n + 1, b => rows (y + 1) n (row y 0 s b)
-  rows 0 lo.height lo
+  if h : hi.stride = lo.stride ∧ hi.height = lo.height then
+    xorPackedRows hi lo 0 lo.height h.1 h.2 (by omega)
+  else rows 0 lo.height lo
+
+private theorem xorRun_eq (hi lo : Bitmap) (y c n : Nat)
+    (hw : hi.stride = lo.stride) (hh : hi.height = lo.height)
+    (hy : y < lo.height) (hc : c + n ≤ lo.stride) :
+    xorRun hi lo y c n hw hh hy hc = xorPlane.row hi y c n lo := by
+  induction n generalizing lo c with
+  | zero => rfl
+  | succ n ih =>
+    have h₁ : y < lo.height ∧ c < lo.stride := by omega
+    have h₂ : y < hi.height ∧ c < hi.stride := by omega
+    rw [xorPlane.row, ← ih _ _
+        (by simpa [Bitmap.stride] using hw) (by simpa) (by simpa)
+        (by simp only [Bitmap.stride, Bitmap.width_setByte]; unfold Bitmap.stride at hc; omega)]
+    unfold Bitmap.rowByte
+    unfold Bitmap.setByte
+    simp only [dite_eq_left h₁, dite_eq_left h₂]
+    unfold xorRun
+    dsimp only
+    simp only [xorBytes]
+    simp only [Bitmap.stride, show Bitmap.strideOf hi.width = Bitmap.strideOf lo.width from hw,
+      Nat.add_assoc]
+
+private theorem xorPackedRows_eq (hi lo : Bitmap) (y n : Nat)
+    (hw : hi.stride = lo.stride) (hh : hi.height = lo.height) (hy : y + n ≤ lo.height) :
+    xorPackedRows hi lo y n hw hh hy = xorPlane.rows hi lo.stride y n lo := by
+  induction n generalizing lo y with
+  | zero => rfl
+  | succ n ih =>
+    rw [xorPackedRows, xorPlane.rows]
+    erw [ih]
+    have stride (a b : Nat) (p q) : (xorRun hi lo y a b hw hh p q).stride = lo.stride := rfl
+    rw [stride, xorRun_eq]
+
+/-- Packed XOR returns the original row loop's exact bytes, including padding. -/
+theorem xorPlane_eq (hi lo : Bitmap) :
+    xorPlane hi lo = xorPlane.rows hi lo.stride 0 lo.height lo := by
+  unfold xorPlane
+  split
+  · exact xorPackedRows_eq ..
+  · rfl
 
 /-- Gray decoding (C.5 steps 1–3), as `Spec.GrayScale.ungray`: from the coded planes (most
 significant first) and the true plane above (`none` for the most significant plane), the true
