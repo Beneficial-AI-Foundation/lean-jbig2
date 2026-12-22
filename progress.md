@@ -6,11 +6,11 @@ Usage gate: 95%
 Design document: Plan.md
 Loop scope: phases 0–9
 
-**Current goal, revised by the user on 2026-12-16.** Stop after Phase 9
-when M9 passes and the safe-pdf integration PR and corresponding lean-jbig2
-phase PR are ready for review with green CI. Record the tested pin, worker
-comparisons and PR links in both ledgers. Do not wait for review or merge.
-Leave Phases 10 and 11 for a future request.
+**Phase 9 complete on 2026-12-20.** The approved scope ends at M9.
+[LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32) and
+[lean-jbig2 #10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10)
+are ready for review. See the [M9 evidence](#phase-9--leanpdf-integration).
+Leave merging to the maintainers. Phases 10 and 11 require a future request.
 
 ## How to read this file
 * Status: `todo` · `doing (date)` · `done (date)` · `blocked (why)` · `split (into …)`.
@@ -26,8 +26,8 @@ Leave Phases 10 and 11 for a future request.
   is the place to look when a number here does not match the text.
 * "jpeg2000-lean@e8114f5" means the sibling repository
   `Beneficial-AI-Foundation/jpeg2000-lean` at commit
-  `e8114f5e64a626a326e06dea78c9dde14070d04a` (its `main` on 2026-12-15). It is private:
-  read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
+  `e8114f5e64a626a326e06dea78c9dde14070d04a` (its `main` on 2026-12-15). It is public.
+  Read it with `gh` or from a local checkout next to this one (`../jpeg2000-lean`).
 
 ## Current wave
 
@@ -42,8 +42,8 @@ Leave Phases 10 and 11 for a future request.
 | 5 | `phase-5-symbols-text` | `phase-4-refine-huffman` | [#6](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/6) | ready (2026-12-16) |
 | 6 | `phase-6-halftone` | `phase-5-symbols-text` | [#7](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/7) | ready (2026-12-16) |
 | 7 | `phase-7-api` | `phase-6-halftone` | [#8](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/8) | ready (2026-12-16) |
-| 8 | `phase-8-equivalence` | `phase-7-api` | [#9](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/9) | awaiting-ci |
-| 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | — | none |
+| 8 | `phase-8-equivalence` | `phase-7-api` | [#9](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/9) | ready (2026-12-16) |
+| 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | [#10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) | ready (2026-12-20) |
 | 10 | `phase-10-speed` | `phase-9-safe-pdf` | — | none |
 | 11 | `phase-11-hardening` | `phase-10-speed` | — | none |
 States: none · draft · awaiting-ci · ready (<date>) · changes-requested · merged · closed.
@@ -73,10 +73,10 @@ Plan.md §7 row 1, §3, §5.2 "Segments and pages"; T.88 7.2–7.4, Annex D. Exi
 | 1.4 | Region segment information field (7.4.1), page information (7.4.8), end of stripe (7.4.10), end of page and end of file, profiles (7.4.12, parsed and kept), extension (7.4.14: skipped unless marked necessary, then `unsupported`) as typed records | 1.1 | `JBIG2/Region.lean`, `JBIG2/PageInfo.lean`, `Tests/Region.lean` | new | done (2026-12-16) |
 | 1.5 | Data headers of the coded segment types as typed records, strict on reserved bits: symbol dictionary (7.4.2 flags, adaptive-template bytes, counts), text region (7.4.3 flags, Huffman flags, refinement template bytes, instance count; the colour flag → `unsupported`), pattern dictionary (7.4.4), halftone region (7.4.5), generic region (7.4.6, incl. the extended-template flag and its twelve adaptive pixels), generic refinement region (7.4.7), code table header (Annex B.2); colour palette segments → `unsupported` | 1.4 | `JBIG2/SegmentData.lean`, `Tests/SegmentData.lean` | new | done (2026-12-16) |
 | 1.6 | Structure validation, once, before any decoding: every referred-to number is smaller and exists; referred types allowed for the referring type (7.3 and each 7.4.x); page association rules; segment, reference and declared-size counts against `Limits`; result a `Structure` whose references are indices with proofs, so the control procedure terminates structurally | 1.3, 1.5 | `JBIG2/Structure.lean`, `Tests/Structure.lean` | new | done (2026-12-16) |
-| 1.7 | Serialisers (segment header, region information, page information, file header, the 1.5 data headers) and the round-trip theorems `parse (serialise x) = x` for well-formed records | 1.2, 1.5 | `JBIG2Encode/Segment.lean`, `JBIG2Spec/SegmentRoundTrip.lean` | new | split (into 1.7a, 1.7b) |
+| 1.7 | Serialisers (segment header, region information, page information, file header, the 1.5 data headers) and the round-trip theorems `parse (serialise x) = x` for well-formed records | 1.2, 1.5 | `JBIG2Encode/Segment.lean`, `JBIG2Spec/SegmentRoundTrip.lean` | new | done (2026-12-16) |
 | 1.7a | Serialisers and round trips `parse (serialise x) = x` for well-formed segment headers (1.2), file headers (1.3) and page information / end of stripe (1.4, with a limits hypothesis) | 1.2, 1.3, 1.4 | `JBIG2Encode/Segment.lean`, `JBIG2Spec/SegmentRoundTrip.lean` | new | done (2026-12-16) |
 | 1.7b | Serialisers and round trips for the region segment information field (1.4) and every fixed-layout data header of 1.5 (symbol dictionary, text region fixed part, pattern dictionary, halftone, generic, refinement, code table) | 1.4, 1.5 | `JBIG2Encode/SegmentData.lean`, `JBIG2Spec/SegmentDataRoundTrip.lean` | new | done (2026-12-16) |
-| 1.8 | Segment dump exe (`lake exe segment-dump <file> [globals]`), an independent Python walker (`scripts/walk-segments.py`, stdlib only, written from T.88 without reading the Lean parser) and `scripts/diff-segments.py` comparing the two on every corpus stream; the walker also prints the set of segment types per stream, which later phases use to pick their differential set | 1.6, 0.6 | `Tests/SegmentDump.lean`, `scripts/walk-segments.py`, `scripts/diff-segments.py` | new | split (into 1.8a, 1.8b) |
+| 1.8 | Segment dump exe (`lake exe segment-dump <file> [globals]`), an independent Python walker (`scripts/walk-segments.py`, stdlib only, written from T.88 without reading the Lean parser) and `scripts/diff-segments.py` comparing the two on every corpus stream; the walker also prints the set of segment types per stream, which later phases use to pick their differential set | 1.6, 0.6 | `Tests/SegmentDump.lean`, `scripts/walk-segments.py`, `scripts/diff-segments.py` | new | done (2026-12-16) |
 | 1.8a | `lake exe segment-dump <file> [globals]` (and `--embedded <stream> [globals]`) printing the parsed segments (and `validate`'s verdict) in the JSON-lines format fixed in the wave-9 brief (recorded in `docs/segment-dump.md` by 1.8b) | 1.6 | `Tests/SegmentDump.lean`, `Tests/SegmentDumpMain.lean` | new | done (2026-12-16) |
 | 1.8b | Independent Python walker `scripts/walk-segments.py` (stdlib, written from T.88 / secondary sources WITHOUT reading the Lean parser), same JSON-lines format, plus the set of segment types per stream; `scripts/diff-segments.py` running both on every corpus stream and reporting differences | 0.6 | `scripts/walk-segments.py`, `scripts/diff-segments.py`, `docs/segment-dump.md` | new | done (2026-12-16) |
 | 1.9 | M1 check | 1.1–1.6, 1.7a, 1.7b, 1.8a, 1.8b | — | solo | done (2026-12-16) |
@@ -93,7 +93,7 @@ Plan.md §7 row 2, §5.2 "Arithmetic coder and integers", §10 "The MQ coder is 
 | 2.5 | C2: port of `Spec/MQEquiv.lean` and `Spec/MQTable.lean` — fast decoder = `JBIG2Spec.MQ` on every input, any context count | 2.3 | `JBIG2Spec/MQEquiv.lean`, `JBIG2Spec/MQTable.lean` | new | done (2026-12-16) |
 | 2.6 | Integer coding, spec and encoder (Annex A): the `IAx` procedure with its 9-bit running context and range tree, out-of-band, the value bounds; `IAID` at a given code length; the mirror encoders | 2.1, 2.2 | `JBIG2Spec/IntCode.lean`, `JBIG2Encode/IntCode.lean` | new | done (2026-12-16) |
 | 2.7 | Fast integer and symbol-ID decoders on the fast MQ decoder; results in fixed width with the bound proved | 2.3, 2.6 | `JBIG2/IntDecode.lean` | new | done (2026-12-16) |
-| 2.8 | C3: integer and symbol-ID decoding inverts the encoders (on top of C1); fast = spec (on top of C2) | 2.4, 2.5, 2.7 | `JBIG2Spec/IntCodeRoundTrip.lean`, `JBIG2Spec/IntCodeEquiv.lean` | new | split (into 2.8a, 2.8b) |
+| 2.8 | C3: integer and symbol-ID decoding inverts the encoders (on top of C1); fast = spec (on top of C2) | 2.4, 2.5, 2.7 | `JBIG2Spec/IntCodeRoundTrip.lean`, `JBIG2Spec/IntCodeEquiv.lean` | new | done (2026-12-16) |
 | 2.8a | C3, inversion: `IAx` decoding inverts the reference encoder for every value with |v| ≤ maxMagnitude and for OOB, and `IAID` at every code length; the pure decision-level lemmas (`follow (iaxBits v)`, IAID) + C1 (`roundTripFresh`), for single values and for sequences on one context list | 2.4, 2.6 | `JBIG2Spec/IntCodeRoundTrip.lean` | new | done (2026-12-16) |
 | 2.8b | C3, fast = spec: `JBIG2.IntDecode.decodeIAx`/`decodeIAID` (offset slices of one context array) equal `JBIG2.Spec.IntCode.decodeIAx`/`decodeIAID` on every input (len ≤ 63), via a slice relation on C2's `CxRel`, including interleaved procedures (frame lemma) | 2.5, 2.7 | `JBIG2Spec/IntCodeEquiv.lean` | new | done (2026-12-16) |
 | 2.9 | Tests (Annex H.2 test sequence; 10⁶ random round trips behind an environment variable with a small default; fast vs spec in lockstep; integers at every range boundary and out-of-band) and a throughput benchmark  Also: move the encoder-backed `#guard`s out of `JBIG2/IntDecode.lean` into `Tests/IntCode.lean` and drop its `JBIG2Encode` import (Decisions).| 2.2, 2.3, 2.7 | `Tests/MQ.lean`, `Tests/IntCode.lean`, `Bench/MQ.lean`, `JBIG2/IntDecode.lean` (guards only), `lakefile.lean` (bench exe) | wt | done (2026-12-16) |
@@ -110,10 +110,10 @@ Plan.md §7 row 3, §5.2 "Generic regions", "MMR", §6; T.88 6.2, 7.4.6, 7.4.8, 
 | 3.4 | Fast generic region decoder: context register slid from the rows above, a fast path for the nominal adaptive positions and a general path (which also serves the extended template), typical prediction as a row copy; tests fast = spec on random data bytes (any bytes decode to some bitmap) | 3.3, 2.3 | `JBIG2/Generic.lean`, `Tests/Generic.lean` | new | done (2026-12-16) |
 | 3.5 | Reference generic region encoder (mirror of 3.3) and the round trip `decode (encode b) = b` (C6, second half) | 3.3, 2.2, 2.4 | `JBIG2Encode/Generic.lean`, `JBIG2Spec/GenericRoundTrip.lean` | new | done (2026-12-16) |
 | 3.6 | C6, first half: fast = spec pixel by pixel for all four templates, every admissible adaptive position, typical prediction and skip, by the context-register invariant ; also move the encoder-backed `#guard`s out of `JBIG2Spec/Generic.lean` (into `JBIG2Spec/GenericRoundTrip.lean` or `Tests/Generic.lean`) so `JBIG2` no longer depends on `JBIG2Encode` (Decisions)| 3.4, 2.5 | `JBIG2Spec/GenericEquiv.lean`, `JBIG2Spec/GenericEquiv/`, `JBIG2Spec/Generic.lean` (guards only), `JBIG2Spec/GenericRoundTrip.lean` (guards only) | wt | done (2026-12-16) |
-| 3.7 | MMR spec and encoder (6.2.6, T.6): mode codes and run-length code tables as data, the bit-by-bit decoder with JBIG2's rules (fixed row count, no end-of-line codes, optional end-of-block, byte alignment after), the mirror encoder | 3.1, 1.1 | `JBIG2Spec/Mmr.lean`, `JBIG2Encode/Mmr.lean` | new | split (into 3.7a, 3.7b) |
+| 3.7 | MMR spec and encoder (6.2.6, T.6): mode codes and run-length code tables as data, the bit-by-bit decoder with JBIG2's rules (fixed row count, no end-of-line codes, optional end-of-block, byte alignment after), the mirror encoder | 3.1, 1.1 | `JBIG2Spec/Mmr.lean`, `JBIG2Encode/Mmr.lean` | new | done (2026-12-16) |
 | 3.7a | MMR spec decoder (6.2.6, T.6): mode codes and the white/black run-length code tables as data (terminating + make-up + extended make-up), the bit-by-bit two-dimensional decoder over a bit list with JBIG2's rules (fixed row count, no end-of-line codes, optional end-of-block, byte alignment after), reference line handling (b1/b2 detection, imaginary white first row), results as a spec bitmap | 3.1, 1.1 | `JBIG2Spec/Mmr.lean`, `JBIG2Spec/MmrTables.lean` | new | done (2026-12-16) |
 | 3.7b | MMR mirror encoder (the 2-D coding modes chosen as T.6 does: pass / vertical / horizontal; end-of-block), producing bits for the spec decoder; tests decode ∘ encode = id on random bitmaps | 3.7a | `JBIG2Encode/Mmr.lean` | new | done (2026-12-16) |
-| 3.8 | Fast MMR decoder (lookup tables; safe-pdf's `SafePdf/Quarantine/CCITT.lean` is the starting point) and C7: fast = spec, decode inverts encode | 3.7a, 3.7b | `JBIG2/Mmr.lean`, `JBIG2Spec/MmrEquiv.lean`, `Tests/Mmr.lean` | new | split (into 3.8a, 3.8b) |
+| 3.8 | Fast MMR decoder (lookup tables; safe-pdf's `SafePdf/Quarantine/CCITT.lean` is the starting point) and C7: fast = spec, decode inverts encode | 3.7a, 3.7b | `JBIG2/Mmr.lean`, `JBIG2Spec/MmrEquiv.lean`, `Tests/Mmr.lean` | new | done (2026-12-16) |
 | 3.8a | Fast MMR decoder over the bit reader (lookup tables for mode and run codes, changing-element arrays per row, writes packed rows; same strictness and clamping as the spec; unknown-length regions take the row count from the trailing 4 bytes at the call site) and tests fast = spec on random and corpus regions | 3.7a, 3.7b | `JBIG2/Mmr.lean`, `Tests/Mmr.lean` | new | done (2026-12-16) |
 | 3.8b | C7: fast MMR = spec on every input; decode inverts encode through bytes (`packBits` + alignment, on top of `JBIG2.Encode.Mmr.decode_encode`) | 3.8a | `JBIG2Spec/MmrEquiv.lean` | new | done (2026-12-16) |
 | 3.9 | Generic region segments (7.4.6: header + data → region bitmap, incl. the row count of an unknown-length region) and page make-up (clause 8): page bitmap from page information under `Limits`, default pixel value, the combination-operator override rule, stripes and pages of unknown height, placing an immediate region with 3.2 | 3.2, 3.4, 3.8a, 1.5, 1.6 | `JBIG2/GenericSegment.lean`, `JBIG2/Page.lean`, `Tests/Page.lean` | new | done (2026-12-16) |
@@ -132,7 +132,7 @@ Plan.md §7 row 4, §5.2; T.88 6.3, 7.4.7, Annex B. Exit: **M4**: C4 and C8 prov
 | 4.4 | C8, first half: fast = spec for both templates, with and without typical prediction | 4.2, 2.5 | `JBIG2Spec/RefineEquiv.lean` | new | done (2026-12-16) |
 | 4.5 | Huffman spec (Annex B): the table model (lines with prefix length, range length, range low; lower and upper range lines; out-of-band), the code assignment of B.3, bit-by-bit decoding (B.4), the fifteen standard tables as data (B.5); theorems: each standard table is a prefix code, B.3 yields a prefix code or rejects | 1.1 | `JBIG2Spec/Huffman.lean`, `JBIG2Spec/HuffmanTables.lean` | new | done (2026-12-16) |
 | 4.5b | Raise `Spec.Huffman.maxPrefLen` from 32 to what B.2 allows (HTPS is 3 bits → PREFLEN ≤ 255; check the exact bound) so hayro's `huffman_custom_table_long_prefixes` is accepted as hayro accepts it; keep `assignCodes_prefixFree` and the fast decoder's slow fallback (window follows the constant) and C4 proofs green; update the test that pins the rejection | 4.6a | `JBIG2Spec/Huffman.lean`, `Tests/Huffman.lean` | wt | done (2026-12-16) |
-| 4.6 | Fast Huffman decoder (lookup table with a proof field), user table segments (code table data per B.2 under `Limits`), the mirror encoder, and C4: fast = spec, decode inverts encode | 4.5 | `JBIG2/Huffman.lean`, `JBIG2Encode/Huffman.lean`, `JBIG2Spec/HuffmanEquiv.lean`, `Tests/Huffman.lean` | new | split (into 4.6a, 4.6b) |
+| 4.6 | Fast Huffman decoder (lookup table with a proof field), user table segments (code table data per B.2 under `Limits`), the mirror encoder, and C4: fast = spec, decode inverts encode | 4.5 | `JBIG2/Huffman.lean`, `JBIG2Encode/Huffman.lean`, `JBIG2Spec/HuffmanEquiv.lean`, `Tests/Huffman.lean` | new | done (2026-12-16) |
 | 4.6a | Fast Huffman decoder (lookup table with a proof field, over the bit reader), user code table segments (code table data per B.2: HTPS/HTRS-bit lines, lower/upper/OOB lines, under `Limits.maxHuffmanLines`, built with B.3), and C4 first half: fast = spec on every input | 4.5 | `JBIG2/Huffman.lean`, `JBIG2Spec/HuffmanEquiv.lean`, `Tests/Huffman.lean` | new | done (2026-12-16) |
 | 4.6b | Huffman mirror encoder (value → code bits + range bits, OOB) for any table B.3 accepts, and C4 second half: spec decode inverts encode for every value a table can code | 4.5 | `JBIG2Encode/Huffman.lean`, `JBIG2Spec/HuffmanRoundTrip.lean` | new | done (2026-12-16) |
 | 4.7 | Segment wiring: generic refinement region segments (7.4.7: refine a referred intermediate region, or the page area when no region is referred), intermediate generic regions, code table segments, the store of intermediate regions with retention, in the control procedure | 4.2, 4.6a, 3.10 | `JBIG2/RefineSegment.lean`, `JBIG2/Decode.lean`, `JBIG2/Page.lean`, `Tests/Decode.lean` | wt | done (2026-12-16) |
@@ -148,7 +148,7 @@ Plan.md §7 row 5, §5.2 "Symbol dictionaries and text regions"; T.88 6.4, 6.5, 
 | 5.2 | Spec symbol dictionary decoder (6.5): height classes, delta height and width, direct-coded symbols, refinement and aggregate symbols (6.5.8.2, by a nested 5.1 decode; the single-instance case), Huffman collective bitmaps (6.5.9: uncompressed or MMR), export flags (6.5.10), input symbols, retained contexts | 5.1, 3.3, 3.7a | `JBIG2Spec/SymbolDict.lean` | new | done (2026-12-16) |
 | 5.3 | Fast text region decoder: the control flow of 5.1 over the fast components; every coordinate computed without wrap under a bound from `Limits`; tests fast = spec on random data | 5.1, 3.2, 4.2, 4.6a, 2.7 | `JBIG2/Text.lean`, `Tests/Text.lean` | new | done (2026-12-16) |
 | 5.4 | Fast symbol dictionary decoder: symbols shared by reference, no copies on import or export; tests fast = spec on random data | 5.2, 5.3, 3.4, 3.8a | `JBIG2/SymbolDict.lean`, `Tests/SymbolDict.lean` | new | done (2026-12-16) |
-| 5.5 | Reference encoders for symbol dictionaries and text regions: arithmetic and Huffman, with refinement and aggregation variants, every corner, transposition and operator | 5.2, 3.5, 4.3, 4.6b | `JBIG2Encode/Text.lean`, `JBIG2Encode/SymbolDict.lean` | new | split (into 5.5a, 5.5b) |
+| 5.5 | Reference encoders for symbol dictionaries and text regions: arithmetic and Huffman, with refinement and aggregation variants, every corner, transposition and operator | 5.2, 3.5, 4.3, 4.6b | `JBIG2Encode/Text.lean`, `JBIG2Encode/SymbolDict.lean` | new | done (2026-12-16) |
 | 5.5a | Reference text region encoder (arithmetic and Huffman, refinement of instances, every corner, transposition, operator): instances → (context, decision) pairs in `JBIG2.Text`'s combined context layout / Huffman bits, and the round trip spec decode ∘ encode for the arithmetic path without refinement | 5.1, 4.3, 4.6b, 2.6 | `JBIG2Encode/Text.lean`, `JBIG2Spec/TextRoundTrip.lean` | new | done (2026-12-16) |
 | 5.5b | Reference symbol dictionary encoder (arithmetic and Huffman, direct, refinement and aggregate symbols via 5.5a, collective bitmaps, export runs) and its round trip for the arithmetic path without refinement/aggregation | 5.2, 5.5a, 3.5 | `JBIG2Encode/SymbolDict.lean`, `JBIG2Spec/SymbolDictRoundTrip.lean` | new | done (2026-12-16) |
 | 5.6 | Segment wiring: the variable parts of 7.4.2 and 7.4.3 (Huffman table selection incl. referred user tables in order, the symbol-ID code-length table of 7.4.3.1.7), symbol counts summed over referred dictionaries in `Nat` and checked against `Limits`, the symbol code length, context retention between dictionaries; symbol dictionary and text region segments in the control procedure | 5.3, 5.4, 4.7 | `JBIG2/SymbolSegment.lean`, `JBIG2/TextSegment.lean`, `JBIG2/Decode.lean`, `Tests/Decode.lean` | wt | done (2026-12-16) |
@@ -426,16 +426,156 @@ Plan.md §7 row 8, §4, §5.1, §5.3. Exit: **M8**: C9 (all paths), C11, C12, S2
 | 8.8 | M8 check (axioms and specification audit) | 8.0–8.7 including 8.6a | — | solo | done (2026-12-16) |
 Exit criterion checked: [x] M8 passed locally on 2026-12-16 at 7e8e43e. lake build, lake build tests, lake exe tests (37 suites), scripts/check-hygiene.sh (2028 theorem checks, S2 closure of 6177 declarations), 105 hygiene self-tests, 730 corpus files and both Annex H and K scripts passed. Direct axiom inspection of four C9 cases, c11_file and c11_embedded, four C12 cases and both S3 decoder theorems returned only propext, Classical.choice and Quot.sound. T.88 (08/2018) audit signed at dbf52eb, full corpus replay at 6667854 with no decoder or test changes since. See docs/verification.md, docs/spec-audit.md and docs/resources.md.
 
-## Phase 9 — safe-pdf integration
-Plan.md §7 row 9, §9. Exit: **M9**: safe-pdf renders every JBIG2 image of its corpus, matches MuPDF/pdf.js within the image tolerance, no placeholder boxes for JBIG2.
+## Phase 9 — LeanPDF integration
+
+Plan.md §7 row 9 and §9 apply to LeanPDF. **M9** requires LeanPDF to render
+every required JBIG2 placement in its corpus within the existing MuPDF/pdf.js
+image tolerance, with no JBIG2 placeholder boxes.
+
+[LeanPDF main at 9379df1](https://github.com/Beneficial-AI-Foundation/leanpdf/tree/9379df1d98462491e8d213ba118fb36e9e1f35ff)
+is a fork of SafePDF at `5818a78`. The sibling checkout is `../leanpdf`.
+Its Lake package is `leanpdf`, modules use `LeanPdf`, and the environment
+prefix is `LEANPDF_`. Lean 4.36.0 and the jpeg2000 pin are unchanged.
+[Task J.1](https://github.com/Beneficial-AI-Foundation/leanpdf/blob/9379df1d98462491e8d213ba118fb36e9e1f35ff/progress.md#L659)
+was explicitly authorized on 2026-12-19. That base has no JBIG2 dependency or
+adapter and [documents gray placeholders](https://github.com/Beneficial-AI-Foundation/leanpdf/blob/9379df1d98462491e8d213ba118fb36e9e1f35ff/SRC/DOC/api.md#L179).
+No existing JBIG2 work was found in the [tracker](https://github.com/Beneficial-AI-Foundation/leanpdf/issues) at the start of the port.
+
+Completed SafePDF rows below describe the archived repository only.
+Decoder branch `phase-9-safe-pdf` retains PR #10. [LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32) uses
+`phase-jbig2` from `9379df1`. Leave archived SafePDF #60 untouched.
+
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 9.1 | Packaging for consumers: a scratch consumer package that requires this repository at a pinned revision with `libraryOnly=true`, builds, and calls the public API; the tested pin recorded; `docs/api.md` final | 7.1, 8.8 | `README.md`, `docs/api.md`, `lakefile.lean` | solo | todo |
-| 9.2 | safe-pdf side (separate repo, its own PR): follow jpeg2000-lean for CI and release fetches, pin the HTTPS Lake dependency by full revision with `libraryOnly` enabled and record it in Decisions; the pure `Quarantine.JBIG2` adapter (`/JBIG2Globals` from `/DecodeParms`, dimensions checked against the image dictionary, sample convention, budgets and typed errors) with tests | 9.1 | (safe-pdf) Lake files, `SafePdf/Quarantine/JBIG2.lean`, adapter tests | wt | todo |
-| 9.3 | safe-pdf side: wire image XObjects, stencil masks and mask streams into the confined render path next to the CCITT route; tests per Plan §9 check 3 | 9.2 | (safe-pdf) raster image code and integration tests | wt | todo |
-| 9.4 | safe-pdf side: a source-PDF gate from pinned JBIG2-bearing PDFs — every placement against the page reference at a fixed view and tolerance, reference versions recorded | 9.3, 0.8 | (safe-pdf) corpus and worker render comparisons | wt | todo |
-| 9.5 | M9 check: consumer tests and worker comparisons run, every JBIG2 occurrence checked, the result recorded in both ledgers. Stop after M9 with green CI and both PRs ready for review. Do not start Phase 10. | 9.4 | — | solo | todo |
-Exit criterion checked: [ ]
+| 9.1 | Packaging for consumers: a scratch consumer package that requires this repository at a pinned revision with `libraryOnly=true`, builds, and calls the public API; the tested pin recorded; `docs/api.md` final | 7.1, 8.8 | `README.md`, `docs/api.md`, `lakefile.lean` | solo | done (2026-12-16) |
+| 9.2 | safe-pdf side (separate repo, its own PR): follow jpeg2000-lean for CI and release fetches, pin the HTTPS Lake dependency by full revision with `libraryOnly` enabled and record it in Decisions; the pure `Quarantine.JBIG2` adapter (`/JBIG2Globals` from `/DecodeParms`, dimensions checked against the image dictionary, sample convention, budgets and typed errors) with tests | 9.1 | (safe-pdf) Lake files, `SafePdf/Quarantine/JBIG2.lean`, adapter tests | wt | done (2026-12-16) |
+| 9.2a | Pin the dependency and manifest on safe-pdf main, verify release archive, create isolated build and open consumer PR. | 9.1 | safe-pdf lakefile.lean, lake-manifest.json, progress.md | solo | done (2026-12-16) |
+| 9.2b | Wire pinned archive into Linux dependency list, Linux build script and release workflow. Verify hashes and paths. | 9.2a | safe-pdf veriapps-build.toml, .github/workflows/release.yml, SRC/TOOLS/packaging/linux/build-release.sh | wt | done (2026-12-16) |
+| 9.2c | Wire pinned archive into macOS and Windows packages, check offline dependency overrides and pins. | 9.2a | safe-pdf SRC/TOOLS/packaging/{macos,windows}/build-release* | wt | done (2026-12-16) |
+| 9.2d | Implement pure adapter with preflight of selected dimensions, limits, error and polarity. | 9.2a | safe-pdf SRC/LEAN/CODE/SafePdf/Quarantine/JBIG2.lean | new | done (2026-12-16) |
+| 9.2e | Resolve JBIG2Globals and DecodeParms through worker resource resolver and bounded filter pipeline. | 9.2d | safe-pdf Core/Raster/Image.lean and support module | wt | done (2026-12-16) |
+| 9.2f | Test pure adapter, shared globals, bounds, framing, polarity and dimensions, validate package builds. | 9.2b, 9.2c, 9.2d | safe-pdf SRC/LEAN/TEST/Tests/JBIG2.lean | new | done (2026-12-16) |
+| 9.2g | Update release documentation, licenses, dependency notes and audit descriptions for two packages. | 9.2b, 9.2c | safe-pdf release and packaging docs | wt | done (2026-12-16) |
+| 9.c1 | Verify public CI and archive fetch for the original SafePDF integration. | 9.2a | safe-pdf public CI | solo | done (2026-12-17) |
+| 9.3 | safe-pdf side: wire image XObjects, stencil masks and mask streams into the confined render path next to the CCITT route; tests per Plan §9 check 3 | 9.2 | (safe-pdf) raster image code and integration tests | wt | done (2026-12-16) |
+| 9.3a | Route JBIG2 image, stencil, soft and explicit mask streams, charge all live budgets, preserve inline rejection. | 9.2 | safe-pdf Core/Raster/Image.lean | wt | done (2026-12-16) |
+| 9.3b | Add routing tests per Plan §9.3 for XObjects, stencils, explicit and soft masks, indirect parameters, byte filter chain, quota propagation, invalid cases and inline exclusion. | 9.2 | safe-pdf SRC/LEAN/TEST/Tests/JBIG2Routing.lean | new | done (2026-12-16) |
+| 9.3c | Check worker build and integration, update documentation and change records. | 9.3a, 9.3b | safe-pdf README.md, SRC/DOC/api.md, progress.md | wt | done (2026-12-16) |
+| 9.4 | safe-pdf side: a source-PDF gate from pinned JBIG2-bearing PDFs — every placement against the page reference at a fixed view and tolerance, reference versions recorded | 9.3, 0.8 | (safe-pdf) corpus and worker render comparisons | wt | done (2026-12-16) |
+| 9.4a | Independently enumerate pinned source PDF occurrences, page placements, masks, negative cases and any nonpainted objects, including host corpus. Verify SHA256 and page mapping. | 9.1, 0.8 | safe-pdf SRC/TEST/differential/jbig2/inventory.py and inventory.json | new | done (2026-12-16) |
+| 9.4b | Run actual worker on source PDFs with per-placement reference comparisons, validate tolerances and reject placeholders. Split first. | 9.3, 9.4a | safe-pdf JBIG2 differential gate | new | done (2026-12-16) |
+| 9.4b1 | Implement worker source placement comparison gate with fixed views, negative and placeholder checks and strict metrics. | 9.3a, 9.3b, 9.4a | safe-pdf SRC/TEST/differential/jbig2/pages.py and test_pages.py | new | done (2026-12-16) |
+| 9.4b2 | Provide independent PDF.js page reference with diagnostics and versions for MuPDF failures. | 9.4a | safe-pdf SRC/TEST/differential/jbig2/pdfjs-page.mjs | new | done (2026-12-16) |
+| 9.4b3 | Run all confined worker placement comparisons and verify diagnostics. | 9.3, 9.4b1, 9.4b2 | safe-pdf JBIG2 differential report | new | done (2026-12-16) |
+| 9.4b3a | Diagnose blank issue17871 placements using original file, standalone decoder and adapter. Add focused regression and fix if adapter issue. | 9.4b1, 9.4b2 | safe-pdf Quarantine/JBIG2.lean, Tests/JBIG2.lean | wt | done (2026-12-16) |
+| 9.4b3b | Investigate downscale mismatches against MuPDF. Quantify sampling versus decoding and design bounded production fix with evidence. | 9.4b1, 9.4b2 | safe-pdf SRC/TEST/differential/jbig2/sampling.md | new | done (2026-12-16) |
+| 9.4b3c | Establish independent reference selection for unreliable MuPDF bitmap suite via pinned native BMP oracle and PDF.js. Confirm exact comparisons and test failures. | 9.4b1, 9.4b2 | safe-pdf SRC/TEST/differential/jbig2/pages.py, test_pages.py | wt | done (2026-12-16) |
+| 9.4b3d | Investigate encrypted original and design isolated explicit password support in corpus worker path preserving empty-password defaults. | 9.4b1 | safe-pdf worker validation | new | done (2026-12-16) |
+| 9.4b3e | Remediate all outstanding failures and run full source gate. | 9.4b3a, 9.4b3b, 9.4b3c, 9.4b3d | safe-pdf differential report | new | done (2026-12-16) |
+| 9.4b3e1 | Implement overlap-weighted streaming JBIG2 downscaling for eligible images preserving sample polarity, caps and size proofs. | 9.4b3b | safe-pdf Core/Raster/Image.lean | wt | done (2026-12-16) |
+| 9.4b3e2 | Add independent tests of fractional image reduction through JBIG2 loader, including edge blocks and negative controls. | 9.4b3b | safe-pdf Tests/JBIG2Sampling.lean | new | done (2026-12-16) |
+| 9.4b3e3 | Exercise worker on entire corpus and fix remaining failures. | 9.4b3a, 9.4b3c, 9.4b3d, 9.4b3e1, 9.4b3e2 | safe-pdf differential report | new | done (2026-12-16) |
+| 9.4b3e3a | Support supplied printable user password on strict budgeted, nonrepairing Standard R4 path with proofs. Preserve existing behavior and limits. | 9.4b3d | safe-pdf Core/Crypt.lean, Core/Open.lean, Core/Parse.lean, Api.lean | wt | done (2026-12-16) |
+| 9.4b3e3b | Implement explicit authenticated strict-open worker request codec, dispatch and client invocation with existing frame cap and proofs. | 9.4b3d | safe-pdf Shell/Worker, related effect proofs and Jbig2WorkerPage.lean | wt | done (2026-12-16) |
+| 9.4b3e3c | Wire manifest-pinned fixture password through stdin to the client, test safe transport and negative cases and record historical baseline. | 9.4b3d | safe-pdf differential/jbig2/pages.py, test_pages.py, encrypted.md | wt | done (2026-12-16) |
+| 9.4b3e3d | Exercise authenticated open controls, worker protocol, original encrypted stencil, complete remaining renderer fixes and verify all 161 pages. | 9.4b3e3a, 9.4b3e3b, 9.4b3e3c | safe-pdf worker tests and differential report | new | done (2026-12-16) |
+| 9.4b3e3d1 | Generate and verify independent synthetic user-password AESV2 fixture and permanent positive and negative API tests, input limits, boundary lengths and controls. | 9.4b3e3a | safe-pdf Tests/Crypt.lean, adversarial/encrypted | wt | done (2026-12-16) |
+| 9.4b3e3d2 | Test authenticated worker wire and failure isolation against independent synthetic fixture. | 9.4b3e3b | safe-pdf Tests/Worker.lean | wt | done (2026-12-16) |
+| 9.4b3e3d3 | Publish reproducible full 161-page comparison report and independently verify coverage, exclusions, versions, results and tolerance against inventory. | 9.4b3e3c | safe-pdf differential/jbig2/report.json and verify_report.py | new | done (2026-12-16) |
+| 9.4c | Reconcile results for every placement, reproduce and document on both sides. | 9.4b | safe-pdf SRC/DOC/jbig2-pages.md and consumer ledger | wt | done (2026-12-16) |
+| 9.4c1 | Document reproducible original-source worker comparisons, versions, tolerances, counts, exclusions, and support limits. | 9.4b | safe-pdf SRC/DOC/jbig2-pages.md | new | done (2026-12-16) |
+| 9.4c2 | Integrate offline coverage checker, comparator tests and encryption fixture regeneration into consumer CI. | 9.4b | safe-pdf .github/workflows/ci.yml | wt | done (2026-12-16) |
+| 9.4c3 | Audit integration and release documents for stale claims after sampling and explicit authentication, link reproducible results. | 9.4b | safe-pdf README.md, SRC/DOC/api.md, SRC/DOC/deviations-from-spec.md, differential/jbig2/encrypted.md | wt | done (2026-12-16) |
+| 9.5 | Verify M9 in LeanPDF, record results in both ledgers and stop after both PRs are ready with green CI. | 9.4 | — | solo | done (2026-12-20) |
+| 9.5a | Audit actual worker pin, original-file replay, full decoder corpus, local consumer checks and both ledgers at final revisions. | 9.4 | progress.md | solo | done (2026-12-16) |
+| 9.m1 | On explicit resumption, recheck LeanPDF main and J.1, branch from that main, open a new consumer PR and record the decision. Split the port before implementation. | 9.5a, 9.c1 | ../leanpdf | solo | done (2026-12-19) |
+| 9.m2 | Port the pinned HTTPS libraryOnly dependency, release archives and licenses, adapter, raster and confined worker paths, proofs, tests and CI from the SafePDF work to LeanPDF. Reconcile intervening changes and renamed paths. | 9.m1 | LeanPDF | solo | done (2026-12-20) |
+| 9.m2a | Add HTTPS libraryOnly pin and Lake lock, release archive and Linux packaging with license, keeping current Tk configuration. | 9.m1 | LeanPDF lakefile.lean, lake-manifest.json, veriapps-build.toml, .github/workflows/release.yml, Linux packaging | wt | done (2026-12-20) |
+| 9.m2b | Port macOS and Windows offline staging and notices, check scripts and both hashes. | 9.m1 | LeanPDF macos and windows packaging | wt | done (2026-12-20) |
+| 9.m2c | Restore strict opt-in authenticated user open with all original budget and authentication proofs, preserving default behavior. | 9.m1 | LeanPDF Core/{Crypt,Open,Parse}.lean, Api.lean | wt | done (2026-12-20) |
+| 9.m2d | Integrate the pure adapter, resolution, dimension and resource checks, sampling, masks and image routing. | 9.m2a | LeanPDF Quarantine/JBIG2.lean, Core/Raster/Image.lean | wt | done (2026-12-20) |
+| 9.m2e | Integrate confined worker request, strict client, proofs and live worker tests. | 9.m2c, 9.m2j | LeanPDF Shell/Worker/{Protocol,Serve}.lean, Tests/Worker.lean, Jbig2WorkerPage.lean | wt | done (2026-12-20) |
+| 9.m2f | Migrate the independent inventory, comparison tools and negative controls. Check reference selection and thresholds. | 9.m1 | LeanPDF differential/jbig2 Python and JS tools | new | done (2026-12-20) |
+| 9.m2g | Add loader, routing and sampling tests with registrations. | 9.m2d | LeanPDF Tests/JBIG2*.lean and test registry | new | done (2026-12-20) |
+| 9.m2h | Update release and dependency documentation and scan descriptions for both Lean packages. | 9.m2a, 9.m2b | LeanPDF release.md, safety.md, CLAUDE.md, CONTRIBUTING.md, scanner comments | wt | done (2026-12-20) |
+| 9.m2i | Document renderer and strict-open behavior, including deviations and limitations. | 9.m2d, 9.m2e | LeanPDF README, api.md, deviations-from-spec.md, comparison docs and encrypted.md | wt | done (2026-12-20) |
+| 9.m2i1 | Update viewer, API, comparison, Windows history and deviations documentation for the worker and render behavior. | 9.m2d, 9.m2e | LeanPDF README.md, SRC/DOC/{api,comparison,safedocs-comparison,deviations-from-spec,windows-verification}.md | wt | done (2026-12-20) |
+| 9.m2i2 | Document the strict original-file recipe and historical 72 dpi sampling experiments. Distinguish the archived measurements from the new run. | 9.m2d, 9.m2e | LeanPDF SRC/TEST/differential/jbig2/{sampling,encrypted}.md | new | done (2026-12-20) |
+| 9.m2j | Reproduce three synthetic AESV2 fixtures and port strict explicit user authentication and default refusal tests. | 9.m2c | LeanPDF Tests/Crypt.lean, Tests/TextView.lean, encrypted fixtures and generator | wt | done (2026-12-20) |
+| 9.m3 | Verify LeanPDF checkout and release pins, rebuild the inventory including the current host corpus, replay original PDFs and required refusals at unchanged tolerance, and rerun all consumer tests and proof checks. Record actual revisions, reports and PR links in both ledgers. | 9.m2 | LeanPDF and lean-jbig2 ledgers | solo | done (2026-12-20) |
+| 9.m3a | Check both pinned packages and offline archive, regenerate inventory, replay every source placement through the LeanPDF worker, recheck results and wire report checks into CI. | 9.m2 | LeanPDF reports and CI workflow | solo | done (2026-12-20) |
+| 9.m3b | Document measured results, reproduction, PRs and evidence in both repositories. Verify final tests, guards, release staging and CI. | 9.m3a | LeanPDF docs and ledger, decoder docs and ledger | solo | done (2026-12-20) |
+| 9.5b | Verify green CI on the final LeanPDF PR and lean-jbig2 #10 heads, mark both ready, record M9 and stop without merging. | 9.m3 | progress.md | solo | done (2026-12-20) |
+Exit criterion checked: [x] M9 passed on 2026-12-20. Both PRs are ready for review.
+
+**LeanPDF M9 evidence**
+
+[LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32) and
+[lean-jbig2 #10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) use
+[`4466c7ed6c5733e8acb8e3923ba396736793ca6c`](https://github.com/Beneficial-AI-Foundation/lean-jbig2/tree/4466c7ed6c5733e8acb8e3923ba396736793ca6c).
+Both Lean packages use HTTPS and `libraryOnly`. Each lockfile entry,
+checkout and verified release archive agreed byte for byte on tracked
+files. The JBIG2 archive SHA-256 is
+`ca5aff190ec7a396e813fc166d0305e5feb2876b73078c62ec41b93b34c36223`.
+
+The [inventory](https://github.com/Beneficial-AI-Foundation/leanpdf/blob/a5dc496223cbf89578e50a5337c5a8de30401878/SRC/TEST/differential/jbig2/inventory.json)
+covers 153 decoder source PDFs and 81 LeanPDF PDFs.
+The confined [worker](https://github.com/Beneficial-AI-Foundation/leanpdf/tree/987b2cd8ac8835ecd76c5dc4de33ead307200fb8)
+and the independently built Linux AArch64 package rendered the original
+PDFs at 72 dpi. The [report](https://github.com/Beneficial-AI-Foundation/leanpdf/blob/a5dc496223cbf89578e50a5337c5a8de30401878/SRC/TEST/differential/jbig2/report.json)
+matched byte for byte in both runs and a third run of the
+[reproduction steps](https://github.com/Beneficial-AI-Foundation/leanpdf/blob/4785c63c0146d7bb42ac960c4b3de8f3e651f34f/SRC/DOC/jbig2-pages.md).
+Report SHA-256 is `16f327a12a667e97377bcd99ffb450d4f74eb9898bb17fb5a84e37caf123b889`.
+
+* All 157 required placements passed, with 102 exact RGB matches and no
+  blank or placeholder crops. The largest difference was 0.82648% on
+  `skew.pdf` against the existing 1% per-crop limit at channel tolerance 32.
+  MuPDF supplied 129 reference pages and PDF.js 27. The encrypted stencil
+  required its published user password, passed on stdin to the strict
+  open, and differed at 87 of 501,832 pixels.
+* Five negatives rendered opaque white, including the two legacy inputs.
+  An unused object and an unsupported malformed chain earned no credit.
+* `JBIG2_CORPUS=1 lake exe tests` passed all 37 suites. The decoder guard
+  checked 2,028 theorems and the self-test passed 105 checks. Corpus
+  verification covered 730 files. Re-extraction checked 160 embedded
+  streams and 11 globals streams across all 153 sources.
+* All 58 LeanPDF suites passed, including the optional 256 MiB cases.
+  Hygiene checked 1,265 axiom lists and audited 12,854 theorems. The
+  offline report check, 14 comparator tests and 18 encrypted fixtures
+  passed. The local package used the verified Debian Tcl 9.0.4 source
+  after HTTP 403 from SourceForge. Production pins were unchanged.
+* [Decoder CI](https://github.com/Beneficial-AI-Foundation/lean-jbig2/actions/runs/50662512812) passed both builds
+  at `a0451cd`. [LeanPDF CI](https://github.com/Beneficial-AI-Foundation/leanpdf/actions/runs/50662503864)
+  and [Windows](https://github.com/Beneficial-AI-Foundation/leanpdf/actions/runs/50662503808) passed all 12 checks
+  at `a5dc496`, including the new offline checks.
+
+The documentation revisions passed [decoder CI](https://github.com/Beneficial-AI-Foundation/lean-jbig2/actions/runs/50668758914)
+at `39ca79e` and [LeanPDF CI](https://github.com/Beneficial-AI-Foundation/leanpdf/actions/runs/50668375647)
+and [Windows](https://github.com/Beneficial-AI-Foundation/leanpdf/actions/runs/50668375754)
+at `4785c63`. Both PRs were marked ready on 2026-12-20. Subsequent ledger
+checks are linked from the PRs.
+
+**Historical SafePDF evidence (2026-12-16 to 2026-12-17)**
+
+[Consumer PR #60](https://github.com/Beneficial-AI-Foundation/safe-pdf/pull/60)
+pins `4466c7ed6c5733e8acb8e3923ba396736793ca6c`. The local offline
+build used Lake path overrides for the two checkouts. Their tracked files
+matched the Git pins byte for byte. The release archive also matched the
+decoder tree and the recorded SHA-256. After lean-jbig2 became public,
+the HTTPS fetch and archive checksum passed. All ten checks passed on
+`798aae5` on the second [CI](https://github.com/Beneficial-AI-Foundation/safe-pdf/actions/runs/49926407283/attempts/2)
+and [Windows](https://github.com/Beneficial-AI-Foundation/safe-pdf/actions/runs/49926407176/attempts/2) runs.
+
+The [source verification](https://github.com/Beneficial-AI-Foundation/safe-pdf/blob/798aae58f38a7a36e7036e2ae7785af241c42880/SRC/DOC/jbig2-pages.md)
+covers 153 decoder PDFs and 81 host PDFs. The final replay on `798aae5`
+matched the saved report byte for byte. All 157 required placements passed
+at 72 dpi, 102 exactly. The worst difference was 0.82648% (limit 1%).
+Five required rejections passed. Object 103 of issue12963 was unused.
+The malformed bug_552046 chain had no reference paint and its document
+failed to open. Neither exclusion counts as a match or rejection.
+The worker opened the original encrypted issue3371 with its published
+user password. No production code changed in the consumer since `1aec64d`.
+These results are a baseline for 9.m3. M9 remains unchecked for LeanPDF.
 
 ## Phase 10 — Speed
 Plan.md §7 row 10, §6. Exit: **M10**: the §6 target met on the benchmark set, with numbers in the ledger.
@@ -734,7 +874,51 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 96: M8 verified at 7e8e43e. Both CI push jobs must pass on the submitted revision before marking PR #9 ready. Phase 9 stacks on that revision.
 
+* Wave 97: The scratch HTTPS consumer at 4466c7ed6c5733e8acb8e3923ba396736793ca6c built 150 jobs with its own Tests.Main, only jbig2 in its manifest. One black pixel, both Decode polarities, bad dimensions and framing checked.
+
+* Wave 98: safe-pdf 024c802 uses the HTTPS Lake lock. Isolated offline build uses package-overrides paths at both locked revisions. Optional qpdf checks skipped in that container. CI is tracked per push SHA, since stacked branches initially share a commit.
+
+* Wave 99: safe-pdf f15c792. Decode via validated stages to compare dimensions before allocation, including final stripe height. Retry only deadReference. Raw PDF samples feed the consumer Decode once. Offline staging verified on Linux with pinned archives, native macOS and Windows builds pending.
+
+* Wave 100: safe-pdf jbig2Split resolves indirect parameters, jbig2Source charges packed output after both filtered inputs. Final pixmap accounting belongs at placement. Offline packaging uses two verified archives. Historical safe-pdf design descriptions remain unchanged.
+
+* Wave 101: Consumer 2876996 routes images and masks. Of 153 decoder PDFs and 81 host PDFs, the decoder set supplies 157 required placements and five negative placements. One unused object and one malformed JBIG2 to DCT invocation are separate. MuPDF reported decoder errors on 18 positive PDFs. Traces prove placement only.
+
+* Wave 102: Safe-pdf 71d154e. At 72 dpi with bounded repair, 110 of 157 required placements pass and all five negatives pass. 44 mismatches, two blanks, one nonempty-password file. Preserve strict thresholds.
+
+* Wave 103: Two issue17871 images also need lenientOp. Both now agree exactly with the independent reference. Pinned BMP selection resolves two native-size mismatches. Downsampling experiment predicts a fix for 42 cases, still requiring implementation and full verification.
+
+* Wave 104: Original issue3371 requires its published fixture user password. All other sources pass at unchanged tolerance. Keep strict authentication opt-in, never replace the PDF.
+
+* Wave 105: User authentication is opt-in for Standard V4 R4 AESV2 only. Ordinary clients still use the empty password. The original encrypted source passed at 0.01734% different pixels.
+
+* Wave 106: At safe-pdf 36592e5, report SHA-256 045a917877e40774e799839e41a8de913962da404eafe2c6d6e634deccfc8cf5. Node warning process IDs normalized. Text-view checks refusals explicitly for all three new encrypted fixtures.
+
+* Wave 107: Consumer [PR #60](https://github.com/Beneficial-AI-Foundation/safe-pdf/pull/60) at 798aae5 records [results](https://github.com/Beneficial-AI-Foundation/safe-pdf/blob/798aae58f38a7a36e7036e2ae7785af241c42880/SRC/DOC/jbig2-pages.md) for pin 4466c7ed6c5733e8acb8e3923ba396736793ca6c. The untraceable malformed document additionally failed the original-file probe at byte 226 for missing /Length, without rejection credit.
+
+* Wave 108: Consumer paths, Git pins and archive verified byte for byte. Public fetch failed on safe-pdf run 49926407283. No visibility change was made. The branch chain is intact, PRs target main and no changes were merged.
+
+* Wave 109: Use the archived implementation at 798aae5 as the reference. LeanPDF forked at 5818a78 and uses LeanPdf modules, LEANPDF_ variables and Tk 9 source checks.
+
+* Wave 110: Linux package smoke used Tk 9.0.4 and a verified Debian Tcl source fixture after HTTP 403, with unchanged production pins. Host-based macOS and Windows staging checks use placeholder native binaries.
+
+* Wave 111: LeanPDF includes a qpdf-compatible empty Resources dictionary in the synthetic inputs. Compare inventory objects after relabeling the 81 host records. Run unregistered test modules via lake env lean --stdin and #eval.
+
+* Wave 112: Protocol tag 11 is request-only. Give the explicit client the fixture credential on stdin. Read the current dependency counts from envscan because they change with imports.
+
+* Wave 113: Only deadReference activates the retry. The two documented mutool show controls can warn on stderr, so verify the 505224 and 120000 byte outputs against the published sample digests.
+
+* Wave 114: The native worker starts in a separate directory. Resolve local --worker paths to absolute paths and leave wrapper paths alone. The malformed bug_552046 input fails with missing /Length at byte 226 and receives no credit.
+
+* Wave 115: Verify the two push builds for the decoder. The same-repo pull_request job skips by design. Use the two separate LeanPDF workflows for CI and Windows.
+
+* Wave 116: Compare the report SHA-256 after rebuilding from the pinned checkout, the Linux release sources and the documented commands. PR check links identify the tested revisions without a self-referential commit hash.
+
 ## Decisions and deviations from the design document
+* 2026-12-19 — The user explicitly resumed Phase 9, authorized LeanPDF J.1 and superseded the old Phase 11 goal. Use this project’s usage gates and parallelism. On Linux use both CLAUDE.md gates and isolated worktrees. LeanPDF’s Windows VM instructions apply only on that machine. Preserve the verified HTTPS pin and all M9 requirements.
+* 2026-12-19 — The user identified LeanPDF as the successor to archived SafePDF. Apply the existing Phase 9 requirements to LeanPDF. The migration review does not resume implementation.
+* 2026-12-17 — The user approved making lean-jbig2 public and paused Phase 9. GitHub confirmed public visibility. SafePDF #60 remained a draft.
+
 * 2026-12-16 — The user shortened the active goal from Phase 11 to Phase 9.
   The stop condition is the completed safe-pdf integration PR with M9 verified.
   Retain all existing proof, test, audit and CI requirements through M9.
@@ -763,6 +947,10 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 ## Unplanned work
 
 * Legacy support for the 1999 single-instance coding used in `042_13` and `042_14`. Do not schedule, implement or include this in Phase 11 unless a human explicitly asks for it.
+
+* 2026-12-16 (9.1): Consumer pin `4466c7ed6c5733e8acb8e3923ba396736793ca6c` via HTTPS with `libraryOnly=true`. Scratch package `smoke` owned its own Tests.Main and called both public APIs. The manifest contained only jbig2.
+
+* 2026-12-16 (9.2a): [safe-pdf PR #60](https://github.com/Beneficial-AI-Foundation/safe-pdf/pull/60) on `integrate-lean-jbig2` from main b43a667, paired with PR #10. Verified archive SHA-256 `ca5aff190ec7a396e813fc166d0305e5feb2876b73078c62ec41b93b34c36223`.
 
 ## Blocked / questions for the human
 
@@ -875,3 +1063,26 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-16 — wave 94 (phase 8, PR #9): 8.6s3c5e done. 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 94: document S3 resource formulas and operational limits".
 * 2026-12-16 — wave 95 (phase 8, PR #9): 8.7 done. 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 95: publish verification guide and auditable proof boundaries".
 * 2026-12-16 — wave 96 (phase 8, PR #9): 8.8 done. 37 suites, 2028 theorem checks, closure, 730 corpus files and both annex scripts passed. None returned. Commit "wave 96: verify M8 and submit the phase for final CI".
+* 2026-12-16 — wave 97 (phase 9, PR #10): 9.1 done. Consumer smoke, 37 suites, 2028 theorem checks, closure and 730 corpus files passed. None returned. Commit "wave 97: verify the pinned libraryOnly consumer and document PDF preflight".
+* 2026-12-16 — wave 98 (phase 9, PR #10): 9.2a done. safe-pdf build, tests fuzz build, 54 default suites and hygiene passed. Library 37 suites, 2028 theorem checks and corpus passed. None returned. Commit "wave 98: record safe-pdf consumer PR and verified archive".
+* 2026-12-16 — phase 8 milestone: PR #9 marked ready for review on 4466c7e. Both push jobs passed in run 49912158179.
+* 2026-12-16 — wave 99 (phase 9, PR #10): 9.2b 9.2c 9.2d done. 54 consumer and 37 library suites and both hygiene gates passed locally. Hosted access tracked by 9.c1. None returned. Commit "wave 99: record packaging checks and pure adapter integration".
+* 2026-12-16 — wave 100 (phase 9, PR #10): 9.2e 9.2f 9.2g done. 55 consumer suites and hygiene, 37 library suites, 2028 theorem checks and corpus passed locally. None returned. Commit "wave 100: record resource resolution and adapter regressions".
+* 2026-12-16 — wave 101 (phase 9, PR #10): 9.3a 9.3b 9.4a done. 56 consumer suites and hygiene, 37 library suites, 2028 theorem checks and corpus passed locally. Hosted consumer CI remains blocked by 9.c1. Commit "wave 101: verify JBIG2 routing and inventory source placements".
+* 2026-12-16 — wave 102 (phase 9, PR #10): 9.3c 9.4b1 9.4b2 done. Eight differential tests, 56 consumer suites, worker build, both hygiene gates, 37 decoder suites and corpus passed. M9 open. Commit "wave 102: exercise confined worker and check source comparison tools".
+* 2026-12-16 — wave 103 (phase 9, PR #10): 9.4b3a 9.4b3b 9.4b3c done. 56 safe-pdf suites, ten gate tests, 37 decoder suites, both hygiene gates and corpus passed. Worker matched both issue17871 pages and 96 bitmap cases in focused tests. Commit "wave 103: recover both expired references and identify sampling errors".
+* 2026-12-16 — wave 104 (phase 9, PR #10): 9.4b3d 9.4b3e1 9.4b3e2 done. Worker 156 within, 5 rejected, one open failure. 57 consumer suites, 37 decoder suites, hygiene and corpus passed. Commit "wave 104: verify 42 corrected downscales and document encrypted input".
+* 2026-12-16 — wave 105 (phase 9, PR #10): 9.4b3e3a 9.4b3e3b 9.4b3e3c done. All 157 placements and five negatives passed at 72 dpi, with 129 MuPDF and 27 PDF.js reference pages. 57 safe-pdf suites, 13 gate tests, 37 library suites, both hygiene gates and corpus passed. Commit "wave 105: verify original encrypted source through strict authenticated open".
+* 2026-12-16 — wave 106 (phase 9, PR #10): 9.4b3e3d1 9.4b3e3d2 9.4b3e3d3 done. Two matching worker runs. 57 consumer suites, 13 gate tests, 18 regenerated encryption fixtures, 37 decoder suites, both hygiene gates and corpus passed. Commit "wave 106: publish byte-reproducible worker report and authentication controls".
+* 2026-12-16 — wave 107 (phase 9, PR #10): 9.4c1 9.4c2 9.4c3 done. Reverified 153 plus 81 PDF inventory, offline report, 13 comparator tests, 18 fixture regenerations, 57 consumer suites, 37 library suites, both hygiene gates and corpus. Hosted consumer CI remains pending access. Commit "wave 107: document original PDF coverage and add offline CI checks".
+* 2026-12-16 — wave 108 (phase 9, PR #10): 9.5a done. Final original-source replay matched the saved report. All 37 decoder suites with JBIG2_CORPUS=1, all 57 consumer suites, hygiene, macosFfi Lean target, spec checks, 2000 fuzz cases and 730 decoder file checks passed locally. Commit "wave 108: verify local M9 results and record the remaining access blocker".
+* 2026-12-19 — wave 109 (phase 9, PR #10) 9.m1 done. LeanPDF `237771b`. LeanPDF PR #32 opened from 9379df1. Baseline 55 LeanPDF suites and hygiene passed. Decoder 37 suites, 2028 theorem checks and 730 files passed. No tasks returned. Commit "wave 109: resume J.1 on LeanPDF main and split the migration".
+* 2026-12-20 — wave 110 (phase 9, PR #10) 9.m2a, 9.m2b, 9.m2c done. LeanPDF `329a1a6`. 9.m2a, 9.m2b and 9.m2c passed with 55 consumer suites, 1264 axiom checks, 37 library suites, hygiene and corpus. Both archive hashes and contents match. Original encrypted source opened strictly with the provided password. No tasks returned. Commit "wave 110: verify release dependency and strict encrypted input support".
+* 2026-12-20 — wave 111 (phase 9, PR #10) 9.m2d, 9.m2f, 9.m2j done. LeanPDF `5f88a77`. The three standalone JBIG2 suites, 55 registered suites, 18 fixture regenerations, 13 comparison controls, 37 decoder suites, hygiene and corpus checks passed. The 157 positive and five negative placements match the archived inventory. No tasks returned. Commit "wave 111: 9.m2d, 9.m2f, 9.m2j — route JBIG2 images and inventory the corpus".
+* 2026-12-20 — wave 112 (phase 9, PR #10) 9.m2e, 9.m2g, 9.m2h done. LeanPDF `b23d67f`. Registered all three JBIG2 suites and openDocUser_error. 58 consumer suites, 1265 axiom checks, 12854 audited theorems, 37 decoder suites, corpus and guards passed. The authenticated original produced the expected 596 × 842 RGB digest. Split 9.m2i into six existing documents and two new notes. No tasks returned. Commit "wave 112: 9.m2e, 9.m2g, 9.m2h — exercise the confined worker".
+* 2026-12-20 — wave 113 (phase 9, PR #10) 9.m2i1, 9.m2i2 done. LeanPDF `987b2cd`. Both sampling diagnostics scored zero differing pixels and the documented qpdf metadata check passed. All 58 consumer suites, 37 decoder suites, corpus and guards passed. Recovered the notes after a transport failure. No tasks returned. Commit "wave 113: 9.m2i1, 9.m2i2 — distinguish the LeanPDF recipes from archived results".
+* 2026-12-20 — wave 114 (phase 9, PR #10) 9.m3a done. LeanPDF `a5dc496`. Rebuilt the inventory. Checkout and packaged LeanPDF workers at 987b2cd produced identical reports (16f327a1), 157/157 placements, 102 exact, maximum 0.82648%, no placeholders, 5/5 refusals and two exclusions. CI checks 14 comparator tests, the saved report and 18 fixtures. Both local project gates and the Linux package smoke passed. No tasks returned. Commit "wave 114: 9.m3a — verify both workers on every required placement".
+* 2026-12-20 — wave 115 (phase 9, PR #10) 9.m3b done. LeanPDF `4785c63`. Three full reports match. The default 256 MiB cases and all 58 consumer suites passed. The decoder passed all 37 full-corpus suites, 2028 axiom checks, 105 self-tests, 730 file checks and 160 image plus 11 globals re-extractions. CI passed on a5dc496 and a0451cd. Awaiting the documentation checks. No tasks returned. Commit "wave 115: 9.m3b — document M9 and verify both projects".
+* 2026-12-20 — Ledger audit. Marked the parent rows 1.7, 1.8, 2.8, 3.7, 3.8, 4.6, 5.5 done on the recorded completion date of their a and b subtasks. All fourteen subtasks were complete on 2026-12-16. The earlier phase branches and milestones are unchanged.
+* 2026-12-20 — Phase 9 milestone. [PR #10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) and [LeanPDF #32](https://github.com/Beneficial-AI-Foundation/leanpdf/pull/32) marked ready for review after green CI on `39ca79e` and `4785c63`. M9 is the approved stopping point. Both PRs remain open.
+* 2026-12-20 — wave 116 (phase 9, PR #10) 9.5b done. LeanPDF `a39acca`. M9 verified. All 157 placements passed at 72 dpi with 102 exact matches, 5 expected refusals and no placeholder crops. Both full project gates passed again. PRs #10 and LeanPDF #32 are ready for review, unmerged. Stop at Phase 9. No tasks returned. Commit "wave 116: 9.5b — close M9 with both integration PRs ready".
