@@ -260,10 +260,12 @@ theorem page_new (L : Limits) (pi : PageInfo) (o : Nat) :
         st.bitmap.data.size ≤ maxPacked L := by
   unfold PageState.new
   dsimp only
-  cases hb : Bitmap.new L pi.width (if pi.height = unknownPageHeight then 0 else pi.height)
-      pi.flags.defaultPixel .page o with
-  | error e => exact (new_error_iff _).1 hb
-  | ok a => exact ⟨rfl, new_ok hb⟩
+  cases hb : checkBitmapSize L pi.width (if pi.height = unknownPageHeight then 0 else pi.height)
+      .page o with
+  | error e => exact check_size_error_iff.mp hb
+  | ok a =>
+    have d := check_ok.mp hb
+    exact ⟨rfl, rfl, rfl, d, (Bitmap.alloc _ _ _).size_eq, Fits.bytes d⟩
 
 /-- A growth request can fail only for an unknown height and a strict increase.
 In that case every oversize request fails at the same guard as initial allocation. -/

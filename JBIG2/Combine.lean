@@ -162,48 +162,7 @@ private theorem blitWide_eq (op : CombOp) (s : ByteArray) (stop : USize)
     simp only [succ_idx (i := di) (by omega), succ_idx (i := si) (by omega)]
     rfl
 
--- Unroll one- and two-byte symbol and pattern rows. For longer rows,
--- specialize the aligned case so the compiler can reduce the fixed shift
--- to the previous byte. Keep the Nat loop for offsets outside machine range.
-@[inline] private def row (op : CombOp) (s : @& ByteArray) (stop : Nat) (hs : stop ≤ s.size)
-    (shift : UInt16) (last : UInt8) {size : Nat} (d : Buffer size)
-    (di si : Nat) (prev mask : UInt8) (n : Nat) (hd : di + n ≤ size) : Buffer size :=
-  let next := if h : si < stop then s[si]'(Nat.lt_of_lt_of_le h hs) else 0
-  if h : n = 1 then
-    writeBits op shift prev next last d di (by omega)
-  else if h : n = 2 then
-    let out := writeBits op shift prev next mask d di (by omega)
-    let tail := if h : si + 1 < stop then s[si + 1]'(Nat.lt_of_lt_of_le h hs) else 0
-    writeBits op shift next tail last out (di + 1) (by omega)
-  else if h : stop < USize.size ∧ di + n < USize.size ∧ si + n < USize.size then
-    let dst := USize.ofNatLT di (by omega)
-    let src := USize.ofNatLT si (by omega)
-    let limit := USize.ofNatLT stop h.1
-    have hd₁ : dst.toNat + n ≤ size := by simpa [dst]
-    have hd₂ : dst.toNat + n < USize.size := by simpa [dst] using h.2.1
-    have hs₂ : src.toNat + n < USize.size := by simpa [src] using h.2.2
-    if shift = 8 then
-      blitWide op s limit (by simpa [limit]) (fun a b => glue 8 a b)
-        last d dst src prev mask n hd₁ hd₂ hs₂
-    else
-      blitWide op s limit (by simpa [limit]) (fun a b => glue shift a b)
-        last d dst src prev mask n hd₁ hd₂ hs₂
-  else blitRow op s stop hs shift last d di si prev mask n hd
-
-private theorem row_eq (op : CombOp) (s : ByteArray) (stop : Nat) (hs : stop ≤ s.size)
-    (shift : UInt16) (last : UInt8) {size : Nat} (d : Buffer size)
-    (di si : Nat) (prev mask : UInt8) (n : Nat) (hd : di + n ≤ size) :
-    row op s stop hs shift last d di si prev mask n hd =
-      blitRow op s stop hs shift last d di si prev mask n hd := by
-  unfold row; dsimp only
-  split
-  · subst n; rfl
-  split
-  · subst n; rfl
-  split
-  · split <;> simp_all only [blitWide_eq, USize.toNat_ofNatLT]
-  · rfl
-
+-- Byte-by-byte fallback for offsets outside machine range.
 private def blitRows (op : CombOp) (s : @& ByteArray) (ss ds c p nc : Nat)
     (hc : c + nc ≤ ds) (shift : UInt16) (first last : UInt8)
     {size : Nat} (d : Buffer size) (yy sy n : Nat)
@@ -218,11 +177,120 @@ private def blitRows (op : CombOp) (s : @& ByteArray) (ss ds c p nc : Nat)
       rw [← Nat.succ_mul]
       exact Nat.le_trans (Nat.mul_le_mul_right ss (by omega)) hs
     let prev := if h : p - 1 < ss then s[sy * ss + (p - 1)]'(by omega) else 0
-    let row := row op s (sy * ss + ss) hs' shift last d (yy * ds + c) (sy * ss + p)
+    let row := blitRow op s (sy * ss + ss) hs' shift last d (yy * ds + c) (sy * ss + p)
       prev first nc (by omega)
     blitRows op s ss ds c p nc hc shift first last row (yy + 1) (sy + 1) k
       (by rwa [show yy + 1 + k = yy + (k + 1) by omega])
       (by rwa [show sy + 1 + k = sy + (k + 1) by omega])
+
+-- Preflight the cursor bounds once per placement. Both offsets advance
+-- by a stride each row. The final destination offset can point past the
+-- buffer by c bytes and the low source byte may lie beyond the row end.
+private theorem cursor_add {i j : USize} (h : i.toNat + j.toNat < USize.size) :
+    (i + j).toNat = i.toNat + j.toNat := by
+  rw [USize.toNat_add, Nat.mod_eq_of_lt h]
+
+@[specialize] private def blitAt (op : CombOp) (s : @& ByteArray) (ss ds : USize) (c p nc : Nat)
+    (prev next : USize) (ep : prev.toNat = p - 1) (en : next.toNat = p)
+    (hc : c + nc ≤ ds.toNat) (hp : p - 1 < ss.toNat)
+    (align : UInt8 → UInt8 → UInt8) (first last : UInt8)
+    {size : Nat} (d : Buffer size) (di si : USize) (n : Nat)
+    (hd : di.toNat + n * ds.toNat ≤ size + c) (hs : si.toNat + n * ss.toNat ≤ s.size)
+    (fitD : size + c < USize.size) (fitS : s.size + p + nc < USize.size) : Buffer size :=
+  match n with
+  | 0 => d
+  | k + 1 =>
+    have hd' : di.toNat + (k * ds.toNat + ds.toNat) ≤ size + c := by
+      rw [Nat.succ_mul] at hd; exact hd
+    have hs' : si.toNat + (k * ss.toNat + ss.toNat) ≤ s.size := by
+      rw [Nat.succ_mul] at hs; exact hs
+    let prevIdx := si + prev
+    let nextIdx := si + next
+    let limit := si + ss
+    have prevOk : prevIdx.toNat < s.size := by
+      unfold prevIdx
+      rw [cursor_add (by omega)]
+      omega
+    have nextOk : nextIdx.toNat + nc < USize.size := by
+      unfold nextIdx
+      rw [cursor_add (by omega)]
+      omega
+    let out := blitWide op s limit (by unfold limit; rw [cursor_add (by omega)]; omega)
+      align last d di nextIdx (s.uget prevIdx prevOk) first nc (by omega) (by omega) nextOk
+    blitAt op s ss ds c p nc prev next ep en hc hp align first last out (di + ds) (si + ss) k
+      (by rw [cursor_add (by omega)]; omega) (by rw [cursor_add (by omega)]; omega) fitD fitS
+
+private theorem blitAt_eq (op : CombOp) (s : ByteArray) (ss ds : USize) (c p nc : Nat)
+    (prev next : USize) (ep : prev.toNat = p - 1) (en : next.toNat = p)
+    (hc : c + nc ≤ ds.toNat) (hp : p - 1 < ss.toNat) (shift : UInt16) (first last : UInt8)
+    {size : Nat} (d : Buffer size) (di si : USize) (n : Nat)
+    (hd : di.toNat + n * ds.toNat ≤ size + c) (hs : si.toNat + n * ss.toNat ≤ s.size)
+    (fitD : size + c < USize.size) (fitS : s.size + p + nc < USize.size)
+    (yy sy : Nat) (ed : di.toNat = yy * ds.toNat + c) (es : si.toNat = sy * ss.toNat)
+    (hd' : (yy + n) * ds.toNat ≤ size) (hs' : (sy + n) * ss.toNat ≤ s.size) :
+    blitAt op s ss ds c p nc prev next ep en hc hp (glue shift) first last d di si n hd hs fitD fitS =
+      blitRows op s ss.toNat ds.toNat c p nc hc shift first last d yy sy n hd' hs' := by
+  induction n generalizing d di si yy sy with
+  | zero => rfl
+  | succ n ih =>
+    rw [Nat.succ_mul] at hd hs
+    rw [blitAt, blitRows, ih _ (di + ds) (si + ss) _ _ (yy + 1) (sy + 1)
+      (by rw [cursor_add (by omega), Nat.succ_mul]; omega)
+      (by rw [cursor_add (by omega), Nat.succ_mul]; omega)
+      (by rwa [show yy + 1 + n = yy + (n + 1) by omega])
+      (by rwa [show sy + 1 + n = sy + (n + 1) by omega]), blitWide_eq, dite_eq_left hp]
+    have atNat (i : USize) (h : i.toNat < s.size) : s.uget i h = s[i.toNat] := rfl
+    simp only [atNat, cursor_add (i := si) (j := ss) (by omega),
+      cursor_add (i := si) (j := next) (by omega),
+      cursor_add (i := si) (j := prev) (by omega), ep, en, ed, es]
+
+-- Both buffers below 2³⁰ bytes leave room for the final increments and
+-- source overread cursor even on machines with a 32-bit USize.
+private def blit (op : CombOp) (s : @& ByteArray) (ss ds c p nc : Nat)
+    (hc : c + nc ≤ ds) (shift : UInt16) (first last : UInt8)
+    {size : Nat} (d : Buffer size) (yy sy n : Nat)
+    (hd : (yy + n) * ds ≤ size) (hs : (sy + n) * ss ≤ s.size) : Buffer size :=
+  if h : 0 < n ∧ p - 1 < ss ∧ size < 2 ^ 30 ∧ s.size < 2 ^ 30 then
+    have := USize.le_size
+    have bs := Nat.le_trans (Nat.le_mul_of_pos_left ss (by omega : 0 < sy + n)) hs
+    have bd := Nat.le_trans (Nat.le_mul_of_pos_left ds (by omega : 0 < yy + n)) hd
+    have hd' : yy * ds + n * ds ≤ size := by rwa [← Nat.add_mul]
+    have hs' : sy * ss + n * ss ≤ s.size := by rwa [← Nat.add_mul]
+    let dst := USize.ofNatLT (yy * ds + c) (by omega)
+    let src := USize.ofNatLT (sy * ss) (by omega)
+    let pitch := USize.ofNatLT ds (by omega)
+    let span := USize.ofNatLT ss (by omega)
+    have hd₀ : dst.toNat + n * pitch.toNat ≤ size + c := by
+      simp only [dst, pitch, USize.toNat_ofNatLT]; omega
+    have hs₀ : src.toNat + n * span.toNat ≤ s.size := by simpa [src, span]
+    let prev := USize.ofNatLT (p - 1) (by omega)
+    let next := USize.ofNatLT p (by omega)
+    if shift = 8 then
+      blitAt op s span pitch c p nc prev next (by simp [prev]) (by simp [next])
+        (by simpa [pitch]) (by simpa [span] using h.2.1)
+        (fun a b => glue 8 a b) first last d dst src n hd₀ hs₀ (by omega) (by omega)
+    else
+      blitAt op s span pitch c p nc prev next (by simp [prev]) (by simp [next])
+        (by simpa [pitch]) (by simpa [span] using h.2.1)
+        (fun a b => glue shift a b) first last d dst src n hd₀ hs₀ (by omega) (by omega)
+  else blitRows op s ss ds c p nc hc shift first last d yy sy n hd hs
+
+private theorem blit_eq (op : CombOp) (s : ByteArray) (ss ds c p nc : Nat)
+    (hc : c + nc ≤ ds) (shift : UInt16) (first last : UInt8)
+    {size : Nat} (d : Buffer size) (yy sy n : Nat)
+    (hd : (yy + n) * ds ≤ size) (hs : (sy + n) * ss ≤ s.size) :
+    blit op s ss ds c p nc hc shift first last d yy sy n hd hs =
+      blitRows op s ss ds c p nc hc shift first last d yy sy n hd hs := by
+  unfold blit
+  split
+  · dsimp only
+    split
+    · subst shift
+      rw [blitAt_eq (yy := yy) (sy := sy) (shift := 8)]
+      all_goals simp only [USize.toNat_ofNatLT] <;> assumption
+    · rw [blitAt_eq (yy := yy) (sy := sy) (shift := shift)]
+      all_goals simp only [USize.toNat_ofNatLT] <;> assumption
+  · rfl
 
 private theorem sourceByte (s : Bitmap) {y : Nat} (hy : y < s.height) (p : Nat)
     (hs : y * s.stride + s.stride ≤ s.data.size) :
@@ -307,7 +375,7 @@ private theorem blitRows_eq (op : CombOp) (s : Bitmap) (lo hi r c p nc : Nat)
       by_cases hp : p - 1 < s.stride
       · rw [dite_eq_left hp, rowByte, dite_eq_left ⟨hy, hp⟩]
       · rw [dite_eq_right hp, rowByte, dite_eq_right (by omega)]
-    rw [blitRows, row_eq, combineRows, ← blitRow_eq op s sy lo hi r yy hstop hy nc b c p
+    rw [blitRows, combineRows, ← blitRow_eq op s sy lo hi r yy hstop hy nc b c p
       (colMask lo hi c) (colMask lo hi (c + nc - 1)) (by omega) hc (by omega)
       hl hh (fun _ => rfl) rfl]
     simp only [prev]
@@ -330,7 +398,7 @@ def combine (dst src : Bitmap) (x y : Int) (op : CombOp) : Bitmap :=
     let p0 := ((c0 : Int) - (x + r) / 8 + 1).toNat
     let nc := (hi - 1) / 8 + 1 - c0
     have hc : c0 + nc ≤ dst.stride := by unfold stride strideOf; omega
-    pack dst (blitRows op src.data src.stride dst.stride c0 p0 nc hc (8 - r).toUInt16
+    pack dst (blit op src.data src.stride dst.stride c0 p0 nc hc (8 - r).toUInt16
       (colMask lo hi c0) (colMask lo hi (c0 + nc - 1)) ⟨dst.data, dst.size_eq⟩
       y0.toNat (y0 - y).toNat (y1 - y0).toNat
       (rows_bound dst (by omega)) (by rw [src.size_eq]; exact rows_bound src (by omega)))
@@ -356,7 +424,8 @@ theorem combine_eq (dst src : Bitmap) (x y : Int) (op : CombOp) :
   unfold combine
   dsimp only
   split
-  · exact blitRows_eq op src _ _ _ _ _ _ (by omega) (by omega) _ dst _ _ _
+  · rw [blit_eq]
+    exact blitRows_eq op src _ _ _ _ _ _ (by omega) (by omega) _ dst _ _ _
       (by omega) (by omega)
   · rfl
 

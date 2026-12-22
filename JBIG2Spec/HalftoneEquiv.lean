@@ -552,8 +552,9 @@ theorem xorPlane_rows_get (hi : JBIG2.Bitmap) (s : Nat) (hs : ∀ x, x < hi.widt
 /-- `xorPlane` has the size of `lo`. -/
 theorem xorPlane_dims (hi lo : JBIG2.Bitmap) :
     (JBIG2.GrayScale.xorPlane hi lo).width = lo.width ∧
-      (JBIG2.GrayScale.xorPlane hi lo).height = lo.height :=
-  xorPlane_rows_dims hi lo.stride lo.height 0 lo
+      (JBIG2.GrayScale.xorPlane hi lo).height = lo.height := by
+  rw [JBIG2.GrayScale.xorPlane_eq]
+  exact xorPlane_rows_dims hi lo.stride lo.height 0 lo
 
 /-- **Byte XOR = per-pixel XOR**: for planes of one width, the fast `xorPlane` abstracts to
 the specification's (C.5 step 3 b). -/
@@ -568,7 +569,7 @@ theorem xorPlane_toSpec (hi lo : JBIG2.Bitmap) (hw : hi.width = lo.width) :
     intro x hx'
     simp only [JBIG2.Bitmap.stride, JBIG2.Bitmap.strideOf]; omega
   rw [JBIG2.Bitmap.toSpec_get, Spec.GrayScale.xorPlane, Spec.Bitmap.get_ofFn,
-    JBIG2.GrayScale.xorPlane, xorPlane_rows_get hi lo.stride hs lo.height 0 lo hw,
+    JBIG2.GrayScale.xorPlane_eq, xorPlane_rows_get hi lo.stride hs lo.height 0 lo hw,
     JBIG2.Bitmap.toSpec_get, JBIG2.Bitmap.toSpec_get, ite_eq_left (by omega),
     decide_eq_true ⟨hx, hy⟩, Bool.true_and, Bool.xor_comm]
 

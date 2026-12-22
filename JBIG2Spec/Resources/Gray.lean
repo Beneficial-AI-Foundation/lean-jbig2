@@ -95,6 +95,7 @@ def meteredXor (hi lo : Bitmap) := xorRows hi lo.stride 0 lo.height lo
 theorem xorPlane_bound (hi lo : Bitmap) :
     meteredXor hi lo = (xorPlane hi lo, lo.height + lo.data.size) ∧
     (xorPlane hi lo).width = lo.width ∧ (xorPlane hi lo).height = lo.height := by
+  rw [xorPlane_eq]
   have h := xor_rows hi lo.stride 0 lo.height lo
   rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm lo.height, Bitmap.stride, ← lo.size_eq] at h
   exact h

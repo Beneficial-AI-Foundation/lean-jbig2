@@ -150,7 +150,7 @@ def toSpec (st : PageState) : Spec.PageState :=
 /-- Page creation agrees on both the checked size and the default fill. -/
 theorem toSpec_new (L : Limits) (pi : PageInfo) (off : Nat) :
     Except.map toSpec (new L pi off) = Spec.PageState.new L pi off := by
-  unfold new Bitmap.new Spec.PageState.new
+  unfold new Spec.PageState.new
   dsimp only
   cases checkBitmapSize L pi.width (if pi.height = unknownPageHeight then 0 else pi.height)
       .page off with
@@ -173,6 +173,37 @@ theorem toSpec_ensureRows (st : PageState) (h off : Nat) :
       simp [bind, Except.bind, pure, Except.pure, Except.map, toSpec, Bitmap.toSpec_growTo,
         defaultPixel, Spec.PageState.defaultPixel]
 
+private theorem get_clearTails (b : Bitmap) (c n i j : Nat) :
+    (b.clearTails c n).get i j = b.get i j := by
+  induction n generalizing b with
+  | zero => rfl
+  | succ n ih =>
+    rw [Bitmap.clearTails, ih, Bitmap.get_setByte]
+    split
+    · rename_i h
+      rw [Bitmap.bitAt_byteAt _ _ _ (Nat.mod_lt _ (by decide)),
+        show 8 * c + i % 8 = i by omega, h.1]
+    · rfl
+
+private theorem toSpec_compose (st : PageState) (b : Bitmap) (x y : Nat) (op : CombOp) :
+    (st.compose b x y op).toSpec = (st.bitmap.combine b x y op).toSpec := by
+  unfold compose
+  split
+  · rename_i h
+    obtain ⟨hw,rfl,rfl,rfl,w,h⟩ := of_decide_eq_true h
+    obtain ⟨white,_⟩ := Option.isSome_iff_exists.mp hw
+    obtain ⟨cw,ch⟩ := b.clearPadding_shape
+    apply Spec.Bitmap.ext (Bitmap.toSpec_wf _) (Bitmap.toSpec_wf _)
+      (by simp only [Bitmap.toSpec_width, Bitmap.width_combine, cw, w])
+      (by simp only [Bitmap.toSpec_height, Bitmap.height_combine, ch, h])
+    intro i j hi hj
+    simp only [Bitmap.toSpec_width, Bitmap.toSpec_height, cw, ch] at hi hj
+    have zero : st.bitmap.get i j = false := by rw [white.down]; simp [Bitmap.get_alloc]
+    rw [Bitmap.toSpec_get, Bitmap.toSpec_get, Bitmap.get_combine, ite_eq_left (by omega), zero]
+    unfold Bitmap.clearPadding
+    split <;> simp [get_clearTails, CombOp.apply]
+  · rfl
+
 /-- Placement agrees for arbitrary coordinates and both operator policies.
 C5 applies after successful operator and growth checks. -/
 theorem toSpec_placeRegion (st : PageState) (ri : RegionInfo) (b : Bitmap)
@@ -188,7 +219,7 @@ theorem toSpec_placeRegion (st : PageState) (ri : RegionInfo) (b : Bitmap)
     cases st.ensureRows (ri.y + b.height) off with
     | error => rfl
     | ok =>
-      simp [bind, Except.bind, pure, Except.pure, Except.map, toSpec, Bitmap.c5_combine]
+      simp [bind, Except.bind, pure, Except.pure, Except.map, toSpec, toSpec_compose, Bitmap.c5_combine]
 
 /-- All four stripe checks, checked growth and end-row updates agree. -/
 theorem toSpec_endOfStripe (st : PageState) (row off : Nat) :
