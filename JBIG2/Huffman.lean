@@ -7,11 +7,10 @@ import JBIG2Spec.HuffmanTables
 # Fast Huffman decoding and user code tables (T.88 Annex B; Plan.md §4 C4, §5.2, §6 item 8)
 
 The table-driven Huffman decoder over the byte-backed `BitReader`, and the parser of code
-table segments (type 53, T.88 7.4.13 and B.2). The table model, the code assignment of B.3
-(`Spec.Huffman.assignCodes`) and the fifteen standard tables (B.5) are the specification's
-(`JBIG2Spec/Huffman.lean`, `JBIG2Spec/HuffmanTables.lean`), reused here unchanged: a table is
-built once per segment, so the list-based B.3 is not on the hot path. (This module imports
-`JBIG2Spec` modules, as `JBIG2/MQ.lean` does.)
+table segments (type 53, T.88 7.4.13 and B.2). This module uses the specification's
+table model, B.3 prefix assignment and fifteen standard tables (B.5). For the large
+symbol-ID tables, `assignIndexCodes` emits the assigned codes by direct bit tests.
+`assignIndexCodes_eq` proves that it agrees with `Spec.Huffman.assignCodes`.
 
 ## The lookup table (`FastTable`)
 
@@ -27,13 +26,11 @@ Built from a coded table `cs` (`Spec.Huffman.CodedTable`, the output of B.3):
 * **Proof fields**: `size_eq : entries.size = 2^W` (so the index, below `2^W`, never fails a
   bounds check) and `entries_ok`: every entry `some (l, n)` names a line of `cs` whose code
   has length `n ≤ W` and value `index / 2^(W−n)` (`EntryOK`).
-* Codes longer than `W` (only user tables with codes of 13–255 bits): **slow fallback** — an
-  entry `none` falls back to a linear search of all codes against the next `maxPrefLen` (the
-  B.3 bound of the specification, 255 = the largest 8-bit PREFLEN) bits (`nums`: per code
-  its line, length, value and `2^(maxPrefLen − length)`, with the proof field `nums_eq`).
-  The window follows the specification's constant. It is total (`peekBitsPad` zero-pads past
-  the end) and is taken only for codes longer than 12 bits: one 255-bit peek and one
-  division per candidate code. No code found → `malformed` (the specification fails too: an invalid code).
+* A direct miss falls back to a linear search against a zero-padded window.
+  `window` is the longest code length capped at the B.3 limit of 255. This keeps
+  symbol-ID tables with 13–15 bit codes in machine arithmetic. For each code,
+  `nums` stores the line, length, value and divisor `2^(window − length)`.
+  No code found → `malformed`.
 
 Decoding (`FastTable.decode`): look up the next `W` bits; skip the code's length (`truncated`
 when the code runs past the end); then the range bits of B.4 (`readValueR`): OOB → `none`,
@@ -63,7 +60,7 @@ while `CURRANGELOW < HTHIGH`, a normal line `PREFLEN` (HTPS bits), `RANGELEN` (H
   last line reaching past `2³¹ − 1`; jbig2dec overflows). Running out of data is `truncated`
   (jbig2dec's check `boffset + HTPS >= bitlen` is off by one and rejects a table that ends
   exactly at the end of the data).
-* B.3 rejecting the prefix lengths (over-subscribed, or a length above 32) → `malformed`
+* B.3 rejecting the prefix lengths (over-subscribed, or a length above 255) → `malformed`
   (`a` = 53, `b` = 7) at the start of the lines.
 
 The spec-level statement of what the parser returns (`parseUserLines_spec`: the table is
@@ -88,9 +85,66 @@ def EntryOK (cs : CodedTable) (w i : Nat) (e : Option (Line × Nat)) : Prop :=
   ∀ l n, e = some (l, n) →
     n ≤ w ∧ ∃ c, (l, c) ∈ cs ∧ c.length = n ∧ bitsToNat 0 c = i / 2 ^ (w - n)
 
-/-- Per code, for the slow path: line, length, value and `2^(maxPrefLen − length)`. -/
-def numOf (e : Line × List Bool) : Line × Nat × Nat × Nat :=
-  (e.1, e.2.length, bitsToNat 0 e.2, 2 ^ (maxPrefLen - e.2.length))
+/-- A power of two for table construction. Prefixes shorter than 64 bits fit
+in one UInt64. Longer prefixes use unbounded arithmetic. -/
+@[inline] def scale (n : Nat) : Nat :=
+  if n < 64 then ((1 : UInt64) <<< n.toUInt64).toNat else 2 ^ n
+
+/-- The machine-word scale and its fallback both calculate exactly 2^n. -/
+theorem scale_eq (n : Nat) : scale n = 2 ^ n := by
+  unfold scale
+  split
+  · rename_i h
+    rw [UInt64.toNat_shiftLeft, UInt64.toNat_one, show n.toUInt64.toNat % 64 = n by simp; omega,
+      Nat.one_shiftLeft, Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by decide) h)]
+  · rfl
+
+-- The symbol-ID table can contain thousands of codes. Test each bit directly
+-- to avoid allocating a fresh power of two for every bit of every code.
+private def emitCode (c : Nat) : Nat → List Bool
+  | 0 => []
+  | n + 1 => c.testBit n :: emitCode c n
+
+private theorem emitCode_eq (c n : Nat) : emitCode c n = codeBits n c := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [emitCode, ih, codeBits, Nat.testBit_eq_decide_div_mod_eq]
+    congr 1
+
+private def emitTable : List (Line × Option Nat) → Option CodedTable
+  | [] => some []
+  | (_, none) :: rest => emitTable rest
+  | (l, some c) :: rest =>
+    if l.prefLen ≤ maxPrefLen ∧ c < scale l.prefLen then
+      (emitTable rest).map ((l, emitCode c l.prefLen) :: ·)
+    else none
+
+/-- B.3 code assignment for the run-length and symbol-ID tables of 7.4.3.1.7. -/
+def assignIndexCodes (t : Table) : Option CodedTable :=
+  emitTable (assignPrefixCodes t)
+
+/-- Bit tests emit the same codes as the B.3 assignment, with identical rejection. -/
+theorem assignIndexCodes_eq (t : Table) : assignIndexCodes t = assignCodes t := by
+  suffices ∀ xs, emitTable xs = finish xs from this (assignPrefixCodes t)
+  intro xs
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    obtain ⟨l, _ | c⟩ := x
+    · exact ih
+    · simp only [emitTable, finish, scale_eq, emitCode_eq, ih]
+
+/-- The slow search must see even the longest permitted code in the table. -/
+def windowOf (cs : CodedTable) : Nat :=
+  min (cs.foldl (fun m e => max m e.2.length) 0) maxPrefLen
+
+/-- Line, length, code value and divisor for a zero-padded window of `w` bits. -/
+def numOfAt (w : Nat) (e : Line × List Bool) : Line × Nat × Nat × Nat :=
+  (e.1, e.2.length, bitsToNat 0 e.2, scale (w - e.2.length))
+
+/-- Numeric key for the full 255-bit window. -/
+def numOf := numOfAt maxPrefLen
 
 /-- A lookup table built from a coded table, with its proof fields. -/
 structure FastTable where
@@ -104,10 +158,34 @@ structure FastTable where
   size_eq : entries.size = 2 ^ width
   /-- Every entry is sound. -/
   entries_ok : ∀ i (h : i < entries.size), EntryOK codes width i entries[i]
+  /-- Number of bits read on a direct miss. -/
+  window : Nat
+  /-- The cached length agrees with the coded table. -/
+  window_eq : window = windowOf codes
   /-- The codes in numeric form, for the slow path. -/
   nums : List (Line × Nat × Nat × Nat)
-  /-- `nums` is `numOf` of every code. -/
-  nums_eq : nums = codes.map numOf
+  /-- All numeric keys use the same cached window. -/
+  nums_eq : nums = codes.map (numOfAt window)
+
+/-- The fallback window covers every code within the prefix limit. -/
+theorem FastTable.fits_window (ft : FastTable) {e : Line × List Bool} (he : e ∈ ft.codes)
+    (hlen : e.2.length ≤ maxPrefLen) : e.2.length ≤ ft.window := by
+  rw [ft.window_eq, windowOf]
+  refine Nat.le_min.mpr ⟨?_, hlen⟩
+  suffices ∀ (cs : CodedTable) (a : Nat), e ∈ cs ∨ e.2.length ≤ a →
+      e.2.length ≤ cs.foldl (fun m x => max m x.2.length) a from this ft.codes 0 (.inl he)
+  intro cs
+  induction cs with
+  | nil => simp
+  | cons x xs ih =>
+    intro a ha
+    simp only [List.mem_cons] at ha
+    rw [List.foldl_cons]
+    apply ih
+    rcases ha with (rfl | hm) | hl
+    · exact .inr (Nat.le_max_right ..)
+    · exact .inl hm
+    · exact .inr (Nat.le_trans hl (Nat.le_max_left ..))
 
 /-- Writes `e` at the `k` indices from `j` (`setIfInBounds`). -/
 def fillRange (e : Option (Line × Nat)) :
@@ -121,7 +199,7 @@ def addCode (w : Nat) (arr : Array (Option (Line × Nat))) (x : Line × List Boo
     Array (Option (Line × Nat)) :=
   let n := x.2.length
   if 1 ≤ n ∧ n ≤ w then
-    let s := 2 ^ (w - n)
+    let s := scale (w - n)
     fillRange (some (x.1, n)) arr (bitsToNat 0 x.2 * s) s
   else arr
 
@@ -187,7 +265,7 @@ theorem allOK_fillRange {cs : CodedTable} {w : Nat} (e : Option (Line × Nat)) :
 /-- Adding a code of the table keeps every entry sound. -/
 theorem allOK_addCode {cs : CodedTable} {w : Nat} {arr : Array (Option (Line × Nat))}
     (h : AllOK cs w arr) (x : Line × List Bool) (hx : x ∈ cs) : AllOK cs w (addCode w arr x) := by
-  simp only [addCode]
+  simp only [addCode, scale_eq]
   split
   · rename_i hn
     apply allOK_fillRange _ _ _ _ h
@@ -221,14 +299,18 @@ theorem allOK_buildEntries (cs : CodedTable) (w : Nat) : AllOK cs w (buildEntrie
       (allOK_addCode h x (hl x (List.mem_cons_self ..)))
 
 /-- The lookup table of a coded table. -/
-def FastTable.ofCoded (cs : CodedTable) : FastTable where
-  codes := cs
-  width := widthOf cs
-  entries := buildEntries cs (widthOf cs)
-  size_eq := size_buildEntries cs _
-  entries_ok := allOK_buildEntries cs _
-  nums := cs.map numOf
-  nums_eq := rfl
+def FastTable.ofCoded (cs : CodedTable) : FastTable :=
+  let w := widthOf cs
+  let win := windowOf cs
+  { codes := cs
+    width := w
+    entries := buildEntries cs w
+    size_eq := size_buildEntries cs _
+    entries_ok := allOK_buildEntries cs _
+    window := win
+    window_eq := rfl
+    nums := cs.map (numOfAt win)
+    nums_eq := rfl }
 
 /-- The lookup table of a table, after the code assignment of B.3 (`none` when B.3 rejects
 the prefix lengths). -/
@@ -266,8 +348,8 @@ def readValueR (l : Line) (b : BitReader) : Except Error (Option Int × BitReade
   | .ok b1 => readValueR l b1
   | .error e => .error e
 
-/-- The slow path: the first code (of at most `maxPrefLen` bits) matching the next
-`maxPrefLen` bits (`win`), by linear search. -/
+/-- The slow path: the first code (of at most `maxPrefLen` bits) matching the padded
+window `win`, by linear search. -/
 @[inline] def slowFind (nums : List (Line × Nat × Nat × Nat)) (win : Nat) :
     Option (Line × Nat × Nat × Nat) :=
   nums.find? (fun x => decide (x.2.1 ≤ maxPrefLen) && win / x.2.2.2 == x.2.2.1)
@@ -281,7 +363,7 @@ def FastTable.decode (ft : FastTable) (b : BitReader) : Except Error (Option Int
   match ft.entries[i] with
   | some (l, n) => finishHit l n b
   | none =>
-    match slowFind ft.nums (b.peekBitsPad maxPrefLen) with
+    match slowFind ft.nums (b.peekBitsPad ft.window) with
     | some x => finishHit x.1 x.2.1 b
     | none => .error (Error.malformed .huffman (b.bpos / 8))
 

@@ -102,7 +102,8 @@ theorem columns_toSpec (b : JBIG2.Bitmap) (x w : Nat) (fits : x + w ≤ b.width)
     (JBIG2.SymbolDict.columns b x w).toSpec = Spec.SymbolDict.columns b.toSpec x w := by
   obtain ⟨hw, hh, hg⟩ := rows_spec b x b.height 0 (alloc w b.height false)
   simp only [width_alloc, height_alloc] at hw hh hg
-  unfold JBIG2.SymbolDict.columns Spec.SymbolDict.columns toSpec Spec.Bitmap.ofFn
+  rw [JBIG2.SymbolDict.columns_eq]
+  unfold Spec.SymbolDict.columns toSpec Spec.Bitmap.ofFn
   simp only [hw, hh, List.map_map]
   congr 1
   apply List.map_congr_left

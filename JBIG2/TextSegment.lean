@@ -82,7 +82,7 @@ def indexLines (lens : List Nat) : List Line :=
 /-- B.3 over `indexLines lens`, as a lookup table (`malformed`, `b` = 21, `a` = `which`,
 when B.3 refuses the lengths). -/
 def indexTable (lens : List Nat) (which offset : Nat) : Except Error Huffman.FastTable :=
-  match Spec.Huffman.assignCodes (indexLines lens) with
+  match Huffman.assignIndexCodes (indexLines lens) with
   | some cs => .ok (Huffman.FastTable.ofCoded cs)
   | none => .error (Error.malformed .text offset which 21)
 
