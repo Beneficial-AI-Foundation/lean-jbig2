@@ -1,5 +1,14 @@
 import JBIG2.Error
 import JBIG2.Limits
+import JBIG2.Bytes
+import JBIG2.Segment
+import JBIG2.Region
+import JBIG2.PageInfo
+import JBIG2.File
+import JBIG2.SegmentData
+import JBIG2.Structure
+import JBIG2.MQ
+import JBIG2.IntDecode
 
 /-!
 # JBIG2 — the decoder (umbrella module)

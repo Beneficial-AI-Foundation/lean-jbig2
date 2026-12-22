@@ -1,3 +1,8 @@
+import JBIG2Encode.MQ
+import JBIG2Encode.IntCode
+import JBIG2Encode.Segment
+import JBIG2Encode.SegmentData
+
 /-!
 # JBIG2Encode — reference encoder, for tests and proofs only (umbrella module)
 
