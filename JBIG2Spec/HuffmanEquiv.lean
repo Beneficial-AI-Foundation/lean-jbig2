@@ -437,7 +437,7 @@ on the reader's remaining bits (value, remaining bits, or failure). -/
 theorem FastTable.decode_rel (ft : FastTable) (hw : WellCoded ft.codes) (b : BitReader) :
     Rel (decode ft.codes b.remBits) (ft.decode b) b := by
   unfold FastTable.decode
-  simp only
+  simp only [JBIG2.Huffman.peek_eq]
   split
   · rename_i l n he
     exact finishHit_rel hw (entry_hit _ he)

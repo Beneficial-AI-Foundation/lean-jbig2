@@ -379,7 +379,7 @@ theorem FastBound.decode {ft : FastTable} {N P R : Nat} (h : FastBound ft N P R)
     exact peekBitsPad_lt b _
   unfold meteredDecode FastTable.decode huffReadBudget
   have pad (k : Nat) : b.peekBitsPadAux b.bpos 0 k = b.peekBitsPad k := rfl
-  simp only [meteredPeek_eq, pad]
+  simp only [meteredPeek_eq, pad, Huffman.peek_eq]
   cases he : ft.entries[b.peekBitsPad ft.width]'hi with
   | some x =>
     obtain ⟨l,n⟩ := x
