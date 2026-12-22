@@ -70,3 +70,7 @@ meta if get_config? libraryOnly != some "true" then do
   /-- Fuzz library: every module under `Fuzz/` (not a default target). -/
   lean_lib Fuzz where
     globs := #[.submodules `Fuzz]
+
+  /-- Local decoder mutation worker, orchestrated by scripts/fuzz.sh. -/
+  lean_exe fuzz where
+    root := `Fuzz.Main

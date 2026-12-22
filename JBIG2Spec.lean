@@ -1,3 +1,4 @@
+import JBIG2Spec.Lenient
 import JBIG2Spec.ParallelEquiv
 import JBIG2Spec.Resources
 import JBIG2Spec.Resources.Structure

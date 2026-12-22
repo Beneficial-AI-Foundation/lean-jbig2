@@ -96,6 +96,8 @@ def main():
     parser.add_argument("--count", type=int, default=20, help="number of cases")
     parser.add_argument("--timeout", type=int, default=120, help="seconds per case")
     parser.add_argument("--slow-ms", type=int, default=1000, help="report slow cases on stderr")
+    parser.add_argument("--measure-cpu", action="store_true",
+                        help="report user and system seconds consumed by worker processes (Unix)")
     parser.add_argument("--verbose", action="store_true", help="log each case on stderr")
     args = parser.parse_args()
     if not (0 <= args.seed < 2**64 and 0 <= args.start < args.start + args.count <= 2**64):
@@ -110,6 +112,10 @@ def main():
     checked = set()
     counts = {name: Counter() for name in ("sources", "mutations", "formats", "options",
                                            "comparisons", "resources", *PRESETS)}
+    timing = {}
+    if args.measure_cpu:
+        import resource
+        before = resource.getrusage(resource.RUSAGE_CHILDREN)
     slow = 0
     for index in range(args.start, args.start + args.count):
         inputs = select(args.seed, index, files, annex, embedded)
@@ -135,8 +141,12 @@ def main():
             counts[preset][state] += 1
             if preset == "small" or states[0] != "limited":
                 counts["comparisons"][preset] += 1
+    if args.measure_cpu:
+        after = resource.getrusage(resource.RUSAGE_CHILDREN)
+        timing = dict(worker_user_s=after.ru_utime - before.ru_utime,
+                      worker_system_s=after.ru_stime - before.ru_stime)
     print(json.dumps(dict(seed=args.seed, start=args.start, cases=args.count,
-                          slow=slow, **counts), sort_keys=True))
+                          slow=slow, **timing, **counts), sort_keys=True))
     return 0
 
 

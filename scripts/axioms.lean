@@ -2303,3 +2303,11 @@ end AxiomsSelfCheck
 #print axioms JBIG2.decodeFileParallel_eq
 #print axioms JBIG2.Mmr.withRun_eq
 #print axioms JBIG2.Huffman.peek_eq
+#print axioms JBIG2.decodeFileLenient
+#print axioms JBIG2.decodeEmbeddedLenient
+#print axioms JBIG2.decodeFileLenient_of_ok
+#print axioms JBIG2.decodeEmbeddedLenient_of_ok
+#print axioms JBIG2.decodeFileLenient_of_error
+#print axioms JBIG2.decodeEmbeddedLenient_of_error
+#print axioms JBIG2.c11_file_lenient
+#print axioms JBIG2.c11_embedded_lenient

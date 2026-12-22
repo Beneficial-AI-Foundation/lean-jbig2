@@ -46,7 +46,7 @@ The decoder PRs remain stacked for human review and merging.
 | 8 | `phase-8-equivalence` | `phase-7-api` | [#9](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/9) | ready (2026-12-16) |
 | 9 | `phase-9-safe-pdf` | `phase-8-equivalence` | [#10](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/10) | ready (2026-12-20) |
 | 10 | `phase-10-speed` | `phase-9-safe-pdf` | [#11](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/11) | awaiting-ci |
-| 11 | `phase-11-hardening` | `phase-10-speed` | — | none |
+| 11 | `phase-11-hardening` | `phase-10-speed` | [#12](https://github.com/Beneficial-AI-Foundation/lean-jbig2/pull/12) | draft |
 States: none · draft · awaiting-ci · ready (<date>) · changes-requested · merged · closed.
 
 ## Phase 0 — Infrastructure
@@ -634,11 +634,12 @@ Milliseconds, 21 pairs, same CPU. The four stage columns are a separate warm-up.
 Plan.md §7 row 11, §8.8–8.9. Exit: **M11**: no crash or limit escape in N CPU-hours of fuzzing; every CVE-class stream rejected or bounded.
 | ID | Task | Needs | Owns | Par | Status |
 |---|---|---|---|---|---|
-| 11.1 | Fuzz harness: mutation of corpus, conformance and reference-encoder streams with tight and default `Limits`; each case reproducible from (seed, index); disagreement with the spec decoder and, optionally, jbig2dec reported | 7.1 | `Fuzz/`, `scripts/fuzz.sh` | new | todo |
-| 11.2 | One crafted stream per bug class of Plan §8.9, built with the reference encoder's writers, each rejected or decoded within limits | 7.1, 8.4 | `Tests/Adversarial.lean`, `Tests/adversarial/` | new | todo |
-| 11.3 | Lenient mode and its conservativity theorem (lenient = strict on every stream strict accepts) | 8.3 | `JBIG2/Lenient.lean`, `JBIG2Spec/Lenient.lean` | new | todo |
-| 11.4 | Independent kernel re-check (lean4lean pinned by commit as a CI tool, as safe-pdf) | 8.8 | `scripts/lean4lean-check.sh` | new | todo |
-| 11.5 | M11 check (fuzz campaign) | 11.1–11.4 | — | solo | todo |
+| 11.1 | Fuzz harness: mutation of corpus, conformance and reference-encoder streams with tight and default `Limits`; each case reproducible from (seed, index); disagreement with the spec decoder and, optionally, jbig2dec reported | 7.1 | `Fuzz/`, `scripts/fuzz.sh`, `scripts/fuzz.py` | wt | done (2026-12-22) |
+| 11.2 | One crafted stream per bug class of Plan §8.9, built with the reference encoder's writers, each rejected or decoded within limits | 7.1, 8.4 | `Tests/Adversarial.lean`, `Tests/adversarial/` | wt | done (2026-12-22) |
+| 11.3 | Lenient mode and its conservativity theorem (lenient = strict on every stream strict accepts) | 8.3 | `JBIG2/Lenient.lean`, `JBIG2Spec/Lenient.lean`, `Tests/Lenient.lean` | wt | done (2026-12-22) |
+| 11.3a | Plan §4 S5. Add opt-in recovery with explicit per-segment diagnostics, preserved default pixels and continued processing of independent regions. Keep resource exhaustion, structural errors and unsupported encodings visible. | 11.3 | JBIG2/Recovery.lean, JBIG2Spec/Recovery.lean, Tests/Recovery.lean | wt | todo |
+| 11.4 | Independent kernel re-check (lean4lean pinned by commit as a CI tool, as safe-pdf) | 8.8 | `scripts/lean4lean-check.sh` | wt | todo |
+| 11.5 | M11 check (fuzz campaign) | 11.1–11.4 incl. 11.3a | — | solo | todo |
 Exit criterion checked: [ ]
 
 ## Gotchas (append-only; read before every wave, pasted into every brief)
@@ -977,7 +978,10 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 
 * Wave 126 — Pin both workers to a common core and keep concurrent builds out of the benchmark. The initial contended run showed 2.38× for 042_11 despite the same instruction count as wave 125.
 
+* Wave 127 — Meter only reaped worker CPU via --measure-cpu. Empty dictionaries still require a zero export run. Forward and cyclic references hit refNotSmaller first. Strict-first decoding preserves a successful 12-byte case where the raw preset needs 18. Plan §4 local failure reporting is tracked separately as 11.3a.
+
 ## Decisions and deviations from the design document
+* 2026-12-22 — User confirmed the active goal covers all phases. Use isolated worktrees for Phase 11 implementations to verify compiled fixtures and the independent checker before integration. Preserve the original lenient preset for existing clients. Expose conservative decoding separately because the preset can retain more data than strict decoding.
 * 2026-12-22 — User resumed the full ledger through M11, overriding the earlier M9 stop and usage gates for this run. Continue to verify builds, proofs, tests and the milestone criteria. No merge to main. Use a minimum of one measured CPU-hour of fuzzing as the initial campaign because §7 leaves N unspecified. Extend it if issues arise.
 * 2026-12-19 — The user explicitly resumed Phase 9, authorized LeanPDF J.1 and superseded the old Phase 11 goal. Use this project’s usage gates and parallelism. On Linux use both CLAUDE.md gates and isolated worktrees. LeanPDF’s Windows VM instructions apply only on that machine. Preserve the verified HTTPS pin and all M9 requirements.
 * 2026-12-19 — The user identified LeanPDF as the successor to archived SafePDF. Apply the existing Phase 9 requirements to LeanPDF. The migration review does not resume implementation.
@@ -1160,3 +1164,4 @@ From the wave-0 survey of sources (2026-12-15). Each was read on the web that da
 * 2026-12-22 — wave 124 (phase 10, PR #11) 10.2m. Matched 21-pair fresh decodes passed --check for all 17, sums 691.66 ms vs 570.83 ms. 042_11 measured 1.99945×, 32% of instructions in MMR rowLoop. Recorded both comparisons in docs/performance.md and added 10.2n–p for repeatability. Checks passed including 38 suites, 2045 theorems, closure and corpus. Commit "wave 124: 10.2m — check the decode-only margin and retain process measurements".
 * 2026-12-22 — wave 125 (phase 10, PR #11) 10.2n, 10.2o, 10.2p. Combined checks passed (38 suites, 2047 theorem checks, closure, hygiene and 730 corpus files). Nine-run in-process medians passed --check on 17/17 inputs (611.12 vs 505.36 ms total, maximum 1.67×). 042_11 fell to 1.63× and 144.85M instructions. Seven-run process comparison 16/17 within 2×, Annex H 2.77×. All outputs validated. Paused for user cleanup before 10.4. Commit "wave 125: 10.2n, 10.2o, 10.2p — improve MMR terminating runs and Huffman lookahead".
 * 2026-12-22 — wave 126 (phase 10, PR #11) 10.4. Verified M10 with taskset -c 5 scripts/bench.sh --in-process --runs 21 --check. All 17 passed, 19 pages validated, maximum 1.69×, sums 610.21 vs 502.60 ms. Whole processes passed 16/17 with startup and file I/O (Annex H 2.92×). 38 suites, 2047 axiom checks, closure, hygiene and 730 corpus files passed. User confirmed the goal covers all phases. Commit "wave 126: 10.4 — verify M10 across all 17 benchmark streams".
+* 2026-12-22 — wave 127 (phase 11, PR #12) 11.1, 11.2, 11.3. 40 suites including all 24 §8.9 fixtures passed, 2055 theorem checks, closure over five entry points, hygiene, 730 corpus files. A 1900-case pilot exercised 549 corpus streams and 760 generated cases, 4202 spec comparisons and 830 S3 replays. Added CI smoke and exact success, retry and C11 proofs for files and embedded streams. Commit "wave 127: 11.1, 11.2, 11.3 — add reproducible fuzzing, 24 regressions and conservative lenient decoders".

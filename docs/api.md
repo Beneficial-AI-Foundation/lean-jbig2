@@ -98,8 +98,22 @@ Pass `{}` or `DecodeOptions.strict` for the strict decoder and `DecodeOptions.le
 the most permissive one. Fields can also be set individually, as in
 `{ DecodeOptions.lenient with pages := .only 2 }`. Both presets use the same
 segment order. With `graph.deadRefs`, the decoder can retain more data and reach
-a resource limit earlier. A general proof of agreement on strict successes is
-still pending. See the [PDF corpus decisions](deviations-from-spec.md#2-embedded-pdf-streams-task-74-2026-12-16).
+a resource limit earlier. See the [PDF corpus decisions](deviations-from-spec.md#2-embedded-pdf-streams-task-74-2026-12-16).
+
+### Preserving strict successes
+
+Import `JBIG2.Lenient` for `decodeFileLenient L bytes pages` and
+`decodeEmbeddedLenient L globals data pages`. The final argument defaults
+to `.all`. Both functions try strict decoding first. A strict success is
+returned unchanged, including metadata and padding. Only an error triggers
+a fresh attempt with the tolerant preset, the same limits and the same
+page selection. The result of that attempt, including any error, is final.
+Budget for up to two attempts. These functions preserve the refusal of
+legacy encodings.
+
+The [conservativity theorems](../JBIG2Spec/Lenient.lean) apply to these
+strict-first entry points. The raw preset still directly enables the
+tolerances in the table above.
 
 ## `Page`
 

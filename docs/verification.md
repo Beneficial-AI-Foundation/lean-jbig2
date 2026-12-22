@@ -97,7 +97,7 @@ uses the diagnostic specification to retain the full public result.
 | ID | Guarantee | Evidence and boundary |
 |---|---|---|
 | S1 | Library code uses checked access or proofs of bounds. Bitmap composition clips to the destination. | Lean's safe definitions and the [source guard](../scripts/hygiene.py) exclude project unsafe code, unchecked indexing, panic calls and foreign declarations. [C5](../JBIG2Spec/CombineEquiv.lean) proves the pixel behavior. This relies on the standard library and runtime for native execution. |
-| S2 | Both public decoders terminate in Lean's logic for every finite input, including malformed data. | The kernel checks recursion and its decrease proofs. The [closure audit](totality.md) inspects actual dependencies of both functions. A returned error is a result. |
+| S2 | The audited decoders terminate in Lean's logic for every finite input, including malformed data. | The kernel checks recursion and its decrease proofs. The [closure audit](totality.md) inspects actual dependencies of these functions. A returned error is a result. |
 | S3 | Output, live payload at reached segment boundaries and cumulative modeled work and allocation are bounded, including paths that fail. | [`s3_decodeFile` and `s3_decodeEmbedded`](../JBIG2Spec/Resources.lean) relate metered calls to the production result and bound costs by functions of limits and input bytes. See [formulas and units](resources.md). |
 
 A successful file decode returns at most `maxPages` pages. An embedded success returns one.
@@ -128,7 +128,11 @@ returns an error without a partial page or a list of repaired regions.
 [Lenient options](api.md#options-decodeoptions) enable specific tolerances.
 They do not guarantee success whenever strict decoding succeeds. One
 [retention test](deviations-from-spec.md#5-what-the-two-presets-accept)
-needs 12 retained bytes in strict mode and 18 in lenient mode.
+needs 12 retained bytes in strict mode and 18 under the raw lenient preset.
+The [strict-first entry points](api.md#preserving-strict-successes) preserve
+every strict success. The [proofs](../JBIG2Spec/Lenient.lean) also give the
+exact retry result on strict failure and agreement with the corresponding
+sequence of specification calls. The two calls each have the same limits.
 
 ## Test evidence
 
