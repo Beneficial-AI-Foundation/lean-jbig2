@@ -1149,11 +1149,13 @@ private theorem rowLoop_eq (T : JBIG2.Mmr.CodeTable Mode) (ht : T.width = 12)
         simp only [JBIG2.Mmr.target_eq, ih]
       | horizontal =>
         simp only
+        rw [JBIG2.Mmr.withRun_eq black z]
         cases JBIG2.Mmr.readRun black (z.bitsLeft + 1) z 0 with
         | error => rfl
         | ok pair =>
           obtain ⟨r1, b1⟩ := pair
           simp only
+          rw [JBIG2.Mmr.withRun_eq (!black) b1]
           cases JBIG2.Mmr.readRun (!black) (b1.bitsLeft + 1) b1 0 with
           | error => rfl
           | ok pair =>

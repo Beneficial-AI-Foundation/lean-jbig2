@@ -626,19 +626,19 @@ V(0) is the most frequent mode and always returns the reference change. -/
 theorem target_eq (w q : Nat) (d : Int) : target w q d = Spec.Mmr.vTarget w q d := by
   cases d <;> simp [target, Spec.Mmr.vTarget]
 
-@[noinline] private def slowMode (t : @& CodeTable Mode) (data : ByteArray) (pos stop : Nat)
-    (stage : Stage) (hs : stop ≤ data.size) (hp : pos ≤ 8 * stop) :=
-  slowCode t 1 ⟨data, pos, stop, stage, hs, hp⟩
+@[noinline] private def slowLookup {α : Type} (kind : Nat) (t : @& CodeTable α)
+    (data : ByteArray) (pos stop : Nat) (stage : Stage) (hs : stop ≤ data.size) (hp : pos ≤ 8 * stop) :=
+  slowCode t kind ⟨data, pos, stop, stage, hs, hp⟩
 
-/-- Forward the reader fields straight to the continuation for the 12-bit mode
-table. Only the slow path needs a reader record and a boxed lookup result. -/
-@[inline] def withMode (t : @& CodeTable Mode) (data : ByteArray) (pos stop : Nat) (stage : Stage)
+-- Pass the reader fields directly to the next step for successful table lookups.
+@[inline] private def withLookup {α : Type} (kind W : Nat) (t : @& CodeTable α)
+    (data : ByteArray) (pos stop : Nat) (stage : Stage)
     (hs : stop ≤ data.size) (hp : pos ≤ 8 * stop)
-    (next : Mode → (d : ByteArray) → (p s : Nat) → Stage → s ≤ d.size → p ≤ 8 * s →
+    (next : α → (d : ByteArray) → (p s : Nat) → Stage → s ≤ d.size → p ≤ 8 * s →
       Except Error (Bitmap × BitReader)) : Except Error (Bitmap × BitReader) :=
-  let i := peekPad ⟨data, pos, stop, stage, hs, hp⟩ 12
+  let i := peekPad ⟨data, pos, stop, stage, hs, hp⟩ W
   let slow := fun (_ : Unit) =>
-    match slowMode t data pos stop stage hs hp with
+    match slowLookup kind t data pos stop stage hs hp with
     | .error e => .error e
     | .ok (m, b) => next m b.data b.bpos b.stop b.stage b.stop_le b.bpos_le
   if hi : i < t.entries.size then
@@ -647,6 +647,35 @@ table. Only the slow path needs a reader record and a boxed lookup result. -/
       if h : pos + n ≤ 8 * stop then next m data (pos + n) stop stage hs h else slow ()
     | none => slow ()
   else slow ()
+
+/-- Passing the reader fields straight through a code lookup preserves errors,
+code length, and the complete reader on both paths. -/
+private theorem withLookup_eq {α : Type} (kind W : Nat) (t : CodeTable α) (ht : t.width = W) (b : BitReader)
+    (next : α → (d : ByteArray) → (p s : Nat) → Stage → s ≤ d.size → p ≤ 8 * s →
+      Except Error (Bitmap × BitReader)) :
+    withLookup kind W t b.data b.bpos b.stop b.stage b.stop_le b.bpos_le next =
+      match readCode t kind b with
+      | .error e => .error e
+      | .ok (m, z) => next m z.data z.bpos z.stop z.stage z.stop_le z.bpos_le := by
+  cases b
+  simp only [withLookup, slowLookup, readCode, ht]
+  split
+  · split
+    · rename_i he
+      rw [he]
+      simp only
+      split <;> rfl
+    · rename_i he
+      rw [he]
+  · rfl
+
+/-- Forward the reader fields straight to the continuation for the 12-bit mode
+table. Only the slow path needs a reader record and a boxed lookup result. -/
+@[inline] def withMode (t : @& CodeTable Mode) (data : ByteArray) (pos stop : Nat) (stage : Stage)
+    (hs : stop ≤ data.size) (hp : pos ≤ 8 * stop)
+    (next : Mode → (d : ByteArray) → (p s : Nat) → Stage → s ≤ d.size → p ≤ 8 * s →
+      Except Error (Bitmap × BitReader)) : Except Error (Bitmap × BitReader) :=
+  withLookup 1 12 t data pos stop stage hs hp next
 
 /-- Passing the reader fields straight through a mode lookup preserves errors,
 code length, and the complete reader on both paths. -/
@@ -657,17 +686,44 @@ theorem withMode_eq (t : CodeTable Mode) (ht : t.width = 12) (b : BitReader)
       match readCode t 1 b with
       | .error e => .error e
       | .ok (m, z) => next m z.data z.bpos z.stop z.stage z.stop_le z.bpos_le := by
-  cases b
-  simp only [withMode, slowMode, readCode, ht]
-  split
-  · split
-    · rename_i he
-      rw [he]
-      simp only
-      split <;> rfl
-    · rename_i he
-      rw [he]
-  · rfl
+  rw [withMode, withLookup_eq 1 12 t ht b]
+  cases readCode t 1 b <;> rfl
+
+-- Only a make-up code needs a materialized reader and fuel for the suffix.
+@[noinline] private def moreRun (black : Bool) (pos stop v : Nat)
+    (d : ByteArray) (p s : Nat) (st : Stage) (hs : s ≤ d.size) (hp : p ≤ 8 * s) :=
+  readRun black (8 * stop - pos) ⟨d, p, s, st, hs, hp⟩ v
+
+/-- A terminating code goes straight to the next horizontal run or the row
+loop. After a make-up code use the remaining fuel of the original reader. -/
+@[inline] def withRun (black : Bool) (data : ByteArray) (pos stop : Nat) (stage : Stage)
+    (hs : stop ≤ data.size) (hp : pos ≤ 8 * stop)
+    (next : Nat → (d : ByteArray) → (p s : Nat) → Stage → s ≤ d.size → p ≤ 8 * s →
+      Except Error (Bitmap × BitReader)) : Except Error (Bitmap × BitReader) :=
+  withLookup 2 13 (runTable black) data pos stop stage hs hp fun v d p s st hs' hp' =>
+    if v < 64 then next v d p s st hs' hp'
+    else
+      match moreRun black pos stop v d p s st hs' hp' with
+      | .error e => .error e
+      | .ok (r, z) => next r z.data z.bpos z.stop z.stage z.stop_le z.bpos_le
+
+/-- Horizontal lookup preserves the full result of reading a run, including
+the reader and errors from an incomplete or malformed run. -/
+theorem withRun_eq (black : Bool) (b : BitReader)
+    (next : Nat → (d : ByteArray) → (p s : Nat) → Stage → s ≤ d.size → p ≤ 8 * s →
+      Except Error (Bitmap × BitReader)) :
+    withRun black b.data b.bpos b.stop b.stage b.stop_le b.bpos_le next =
+      match readRun black (b.bitsLeft + 1) b 0 with
+      | .error e => .error e
+      | .ok (r, z) => next r z.data z.bpos z.stop z.stage z.stop_le z.bpos_le := by
+  have ht : (runTable black).width = 13 := by cases black <;> rfl
+  rw [withRun, withLookup_eq 2 13 _ ht b, readRun]
+  cases readCode (runTable black) 2 b with
+  | error => rfl
+  | ok pair =>
+    obtain ⟨v, z⟩ := pair
+    simp only [Nat.zero_add, moreRun, BitReader.bitsLeft]
+    split <;> rfl
 
 /-- Keep bit positions separate so vertical and pass modes can advance
 without materializing a new reader. -/
@@ -693,18 +749,13 @@ def rowLoop (t : @& CodeTable Mode) (ht : t.width = 12) (w y : Nat) (C : Array N
             rowLoop t ht w y C fuel (paint bm y a0 a1) data pos' stop stage hs hp' (max a1 a0) false false k
           else rowLoop t ht w y C fuel bm data pos' stop stage hs hp' a1 false (!black) k
         | .horizontal =>
-          let b' : BitReader := ⟨data, pos', stop, stage, hs, hp'⟩
-          match readRun black (b'.bitsLeft + 1) b' 0 with
-          | .error e => .error e
-          | .ok (r1, b1) =>
-            match readRun (!black) (b1.bitsLeft + 1) b1 0 with
-            | .error e => .error e
-            | .ok (r2, b2) =>
+          withRun black data pos' stop stage hs hp' fun r1 d1 p1 s1 st1 hs1 hp1 =>
+            withRun (!black) d1 p1 s1 st1 hs1 hp1 fun r2 d2 p2 s2 st2 hs2 hp2 =>
               let x0 := if start then 0 else a0
               let x1 := min (x0 + r1) w
               let x2 := min (x1 + r2) w
               let bm := if black then paint bm y x0 x1 else paint bm y x1 x2
-              rowLoop t ht w y C fuel bm b2.data b2.bpos b2.stop b2.stage b2.stop_le b2.bpos_le x2 false black hint
+              rowLoop t ht w y C fuel bm d2 p2 s2 st2 hs2 hp2 x2 false black hint
         | .extension _ => .error (Error.malformed .mmr (pos / 8) (a := 3))
         | .eol => .error (Error.malformed .mmr (pos / 8) (a := 4))
 
