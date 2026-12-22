@@ -82,15 +82,17 @@ private theorem reinsert_fold (xs : Bucket α) (a : Buckets α) :
 private theorem expand_go (i : Nat) (src : Array (Bucket α)) (a : Buckets α) :
     liftA f (Raw₀.expand.go i src a) =
       Raw₀.expand.go i (src.map (liftB f)) (liftA f a) := by
-  induction i, src, a using Raw₀.expand.go.induct with
-  | case1 i src a hi es src₁ a₁ ih =>
-    rw [Raw₀.expand.go, Raw₀.expand.go]
-    simp only [Array.size_map, hi, ↓reduceDIte, Array.getElem_map]
-    simp only [es, src₁, a₁, Array.map_set, liftB, reinsert_fold] at ih
-    exact ih
-  | case2 i src a hi =>
-    rw [Raw₀.expand.go, Raw₀.expand.go]
-    simp only [Array.size_map, hi, ↓reduceDIte]
+  -- Use the loop's own decreasing measure. Asking for the private
+  -- expand.go.induct here duplicates a generated Std theorem on replay.
+  rw [Raw₀.expand.go, Raw₀.expand.go]
+  by_cases hi : i < src.size
+  · simp only [Array.size_map, hi, ↓reduceDIte, Array.getElem_map]
+    have ih := expand_go (i + 1) (src.set i .nil)
+      (src[i].foldl (Raw₀.reinsertAux hash) a)
+    simpa only [Array.map_set, liftB, reinsert_fold] using ih
+  · simp only [Array.size_map, hi, ↓reduceDIte]
+termination_by src.size - i
+decreasing_by simp; omega
 
 private theorem expand (a : Buckets α) :
     liftA f (Raw₀.expand a) = Raw₀.expand (liftA f a) := by
