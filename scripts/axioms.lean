@@ -2286,3 +2286,9 @@ end AxiomsSelfCheck
 
 #print axioms JBIG2.Bitmap.combine_eq
 #print axioms JBIG2.Mmr.changesOf_eq_changesFrom
+#print axioms JBIG2.Huffman.scale_eq
+#print axioms JBIG2.Huffman.assignIndexCodes_eq
+#print axioms JBIG2.Huffman.FastTable.fits_window
+#print axioms JBIG2.SymbolDict.columns_eq
+#print axioms JBIG2.Halftone.renderRow_succ
+#print axioms JBIG2.Spec.GenericEquiv.nominalRow_eq
