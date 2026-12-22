@@ -84,7 +84,6 @@ static void sample(Input data, Input globals, Options opt, size_t count, const c
     }
     Context *ctx = jbig2_ctx_new_imp(NULL, opt, g, capture, &fatal, 0, 20);
     if (!ctx || jbig2_data_in(ctx, data.bytes, data.size) < 0) exit(1);
-    if (g) jbig2_global_ctx_free(g);
     if (jbig2_complete_page(ctx) < 0 || fatal) exit(1);
     Image **pages = calloc(count, sizeof(*pages));
     if (!pages) exit(1);
@@ -103,6 +102,7 @@ static void sample(Input data, Input globals, Options opt, size_t count, const c
     }
     free(pages);
     jbig2_ctx_free(ctx);
+    if (g) jbig2_global_ctx_free(g);
     if (fclose(f) || fatal) exit(1);
     printf("%" PRIu64 "\n", elapsed);
     if (fflush(stdout)) exit(1);

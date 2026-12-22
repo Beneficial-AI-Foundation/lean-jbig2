@@ -14,7 +14,7 @@ require jbig2 from git
 ```
 
 `import JBIG2.Image` brings in the whole consumer API. It covers `decodeEmbedded`,
-`decodeFile`, `DecodeOptions`, `Page` and its accessors, the PDF helpers, `Limits` and
+`decodeFile`, `decodeFileParallel`, `DecodeOptions`, `Page` and its accessors, the PDF helpers, `Limits` and
 `Error`.
 
 ```lean
@@ -47,6 +47,8 @@ association in the globals buffer. See the [file audit](audit/file.md#embedded-o
 ```lean
 def JBIG2.decodeEmbedded (L : Limits) (globals : Option ByteArray) (data : ByteArray)
     (opt : DecodeOptions := {}) : Except Error Page
+def JBIG2.decodeFileParallel (L : Limits) (bytes : ByteArray)
+    (opt : DecodeOptions := {}) : Except Error (Array Page)
 def JBIG2.decodeFile (L : Limits) (bytes : ByteArray)
     (opt : DecodeOptions := {}) : Except Error (Array Page)
 ```
@@ -70,6 +72,16 @@ def JBIG2.decodeFile (L : Limits) (bytes : ByteArray)
   Both standalone organisations require increasing segment numbers in header order.
   Use this entry point for standalone files. `decodeEmbedded` never switches
   automatically to file decoding or strips a file header.
+* **`decodeFileParallel`** returns exactly the same pages or first error as
+  `decodeFile` for every input, limit and option (theorem
+  [`decodeFileParallel_eq`](../JBIG2Spec/ParallelEquiv.lean)). It can run two
+  immediate generic regions on distinct pages concurrently when adjacent or
+  separated by an end-of-page and a page-information segment. Other layouts
+  use the serial path. Reference release and page updates stay in stream order.
+  At most one extra worker decodes ahead. Its known-length region must fit
+  the remaining decoded and retained byte budgets at launch and its packed
+  bitmap cannot exceed 8 MiB. Allow for that temporary bitmap and a second
+  decoder's scratch space in addition to the serial working set.
 
 ## Options (`DecodeOptions`)
 

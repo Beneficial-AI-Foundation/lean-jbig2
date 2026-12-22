@@ -1118,6 +1118,7 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Page.checkDims_ok_iff
 #print axioms JBIG2.decodeEmbedded
 #print axioms JBIG2.decodeFile
+#print axioms JBIG2.decodeFileParallel
 
 -- Phase 8: conditional C11 and C9 text refinement
 #print axioms JBIG2.decodeFile_fast
@@ -2297,3 +2298,6 @@ end AxiomsSelfCheck
 #print axioms JBIG2.Mmr.target_eq
 #print axioms JBIG2.Mmr.withMode_eq
 #print axioms JBIG2.Halftone.skipMask_row_succ
+#print axioms JBIG2.Bitmap.clearPadding_shape
+#print axioms JBIG2.GrayScale.xorPlane_eq
+#print axioms JBIG2.decodeFileParallel_eq

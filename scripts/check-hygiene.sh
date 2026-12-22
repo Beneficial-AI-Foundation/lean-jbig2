@@ -6,7 +6,7 @@
 # --no-axioms  run the source scan only (the axioms audit needs the built libraries)
 # Step 1: python3 -I scripts/hygiene.py scan  (forbidden constructs, theorem listing)
 # Step 2: lake env lean scripts/axioms.lean | hygiene.py axioms  (only standard axioms)
-# Step 3: check the logical dependency closure of both decoder entry points
+# Step 3: check the logical dependency closure of the decoder entry points
 # Run after `lake build` (step 2 reads the built .olean files of JBIG2, JBIG2Spec,
 # JBIG2Encode). Self-test of the scanner: python3 -I scripts/hygiene.py --self-test
 set -euo pipefail

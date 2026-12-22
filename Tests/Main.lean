@@ -37,6 +37,7 @@ import Tests.Selectors
 import Tests.DictionaryLimits
 import Tests.FieldPolicy
 import Tests.Control
+import Tests.Parallel
 
 /-!
 # Test runner
@@ -93,6 +94,7 @@ def suites : List Suite :=
     { name := "selectors", run := JBIG2.Tests.Selectors.run },
     { name := "dictionary-limits", run := JBIG2.Tests.DictionaryLimits.run },
     { name := "field-policy", run := JBIG2.Tests.FieldPolicy.run },
+    { name := "parallel", run := JBIG2.Tests.Parallel.run },
     { name := "control", run := JBIG2.Tests.Control.run } ]
 
 end JBIG2.Tests
