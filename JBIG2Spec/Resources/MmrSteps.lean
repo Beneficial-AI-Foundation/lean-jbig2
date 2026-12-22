@@ -96,7 +96,7 @@ def meteredFirst (C : Array Nat) (x hint : Nat) : Nat × Nat :=
 theorem firstAbove_bound (C : Array Nat) (x hint : Nat) :
     let r := meteredFirst C x hint
     r.1 = firstAbove C x hint ∧ firstAbove C x hint ≤ C.size ∧ r.2 ≤ C.size + 1 := by
-  simp only [meteredFirst, firstAbove]
+  simp only [meteredFirst, firstAbove_eq]
   split
   · rename_i h
     obtain ⟨e, s, n⟩ := seek_bound C x (C.size+1) (if C[hint-1] ≤ x then hint else 0)
@@ -162,7 +162,7 @@ theorem paint_bound (bm : Bitmap) (y x0 x1 : Nat) :
     let r := meteredPaint bm y x0 x1
     r.1 = paint bm y x0 x1 ∧ r.2 ≤ Bitmap.strideOf bm.width ∧
     (paint bm y x0 x1).width = bm.width ∧ (paint bm y x0 x1).height = bm.height := by
-  simp only [meteredPaint, paint, Bitmap.strideOf]
+  simp only [meteredPaint, paint, fillShort_eq, Bitmap.strideOf]
   split
   · simp
   split

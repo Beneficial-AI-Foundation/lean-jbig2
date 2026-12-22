@@ -16,9 +16,9 @@ be proved step by step:
 | `lookup` / `readCode`            | `CodeTable.find?` / `readCode` (table + `slowCode`)    |
 | `readRun`                        | `readRun` (accumulator; same sum, same fuel)           |
 | `nextChange`, `b1`, `b2`         | `changesOf` (reference row) + `firstAbove`, `refB1B2`  |
-| `vTarget`                        | `Spec.Mmr.vTarget` itself                              |
+| `vTarget`                        | `target` (see `target_eq`)                             |
 | `paint`                          | `paint` (byte-level fills of the packed row)           |
-| `passStep`/`verticalStep`/`horizontalStep` | the three branches of `decodeRow`            |
+| `passStep`/`verticalStep`/`horizontalStep` | the three branches of `rowLoop`              |
 | `RowState` (`row`, `a0`, `black`)| bitmap row `y`, `a0`/`start` (`start` ↔ `a0 = none`), `black` |
 | `decodeRow`, `decodeRows`        | `decodeRow`, `decodeRows` (same fuel)                  |
 | `skipEofb`, `align`, `decode`    | `skipEofb`, `BitReader.toReader`, `decode`             |
@@ -371,6 +371,44 @@ private def scanBytes (bm : Bitmap) (y : Nat) :
       scanBytes bm y n (i + 1) (by omega) (x + 8) (fuel - 8) (Bitmap.bitAt v 7)
         (scanByte v x col acc)
 
+private theorem nextByte (i : USize) (h : i.toNat + 1 < USize.size) :
+    (i + 1).toNat = i.toNat + 1 := by
+  rw [USize.toNat_add, USize.toNat_one, Nat.mod_eq_of_lt h]
+
+private theorem nextColumn (x : USize) (h : x.toNat + 8 < USize.size) :
+    (x + 8).toNat = x.toNat + 8 := by
+  rw [USize.toNat_add, show (8 : USize).toNat = 8 by simp, Nat.mod_eq_of_lt h]
+
+-- The end positions of both cursors are checked once, before the row.
+private def scanWide (bm : Bitmap) (y n : Nat) (i x : USize)
+    (hi : i.toNat + n ≤ bm.data.size) (hu : i.toNat + n < USize.size)
+    (hx : x.toNat + 8 * n < USize.size) (fuel : Nat) (col : Bool)
+    (acc : Array Nat) : Array Nat :=
+  match n with
+  | 0 => changesFrom bm y fuel x.toNat col acc
+  | n + 1 =>
+    let v := bm.data.uget i (by omega)
+    have hi' : (i + 1).toNat + n ≤ bm.data.size := by rw [nextByte i (by omega)]; omega
+    have hu' : (i + 1).toNat + n < USize.size := by rw [nextByte i (by omega)]; omega
+    have hx' : (x + 8).toNat + 8 * n < USize.size := by rw [nextColumn x (by omega)]; omega
+    if v == (if col then 0xFF else 0) then
+      scanWide bm y n (i + 1) (x + 8) hi' hu' hx' (fuel - 1) col acc
+    else
+      scanWide bm y n (i + 1) (x + 8) hi' hu' hx' (fuel - 8) (Bitmap.bitAt v 7)
+        (scanByte v x.toNat col acc)
+
+private theorem scanWide_eq (bm : Bitmap) (y n : Nat) (i x : USize)
+    (hi : i.toNat + n ≤ bm.data.size) (hu : i.toNat + n < USize.size)
+    (hx : x.toNat + 8 * n < USize.size) (fuel : Nat) (col : Bool) (acc : Array Nat) :
+    scanWide bm y n i x hi hu hx fuel col acc =
+      scanBytes bm y n i.toNat hi x.toNat fuel col acc := by
+  induction n generalizing i x fuel col acc with
+  | zero => rfl
+  | succ n ih =>
+    rw [scanWide, scanBytes]
+    simp only [ih, nextByte i (by omega), nextColumn x (by omega)]
+    rfl
+
 /-- A proof model for the unrolled byte scan. Process the last `n` bits starting
 at bit `k` and return the final colour as well as the accumulated changes. -/
 private def scanBits (v : UInt8) (x : Nat) :
@@ -454,7 +492,13 @@ differs from pixel `x − 1` (pixel `−1` white). Element `k` starts a black ru
 even. -/
 def changesOf (bm : Bitmap) (y : Nat) : Array Nat :=
   if hy : y < bm.height then
-    scanBytes bm y (bm.width / 8) (y * bm.stride) (rowEnd_le bm y hy) 0 (bm.width + 1) false #[]
+    let n := bm.width / 8
+    have hi := rowEnd_le bm y hy
+    if hw : bm.data.size < USize.size ∧ bm.width < USize.size then
+      let i := USize.ofNatLT (y * bm.stride) (by omega)
+      scanWide bm y n i 0 (by simpa [i, n]) (by simp [i, n]; omega)
+        (by simp [n]; omega) (bm.width + 1) false #[]
+    else scanBytes bm y n (y * bm.stride) hi 0 (bm.width + 1) false #[]
   else changesFrom bm y (bm.width + 1) 0 false #[]
 
 /-- The byte scan yields exactly the changes of the column scan, including rows
@@ -464,7 +508,8 @@ theorem changesOf_eq_changesFrom (bm : Bitmap) (y : Nat) :
   unfold changesOf
   split
   · rename_i hy
-    exact scanBytes_eq bm y hy _ _ _ _ _ _ _ rfl (by omega) (by omega) rfl
+    simp only [scanWide_eq, USize.toNat_zero, USize.toNat_ofNatLT]
+    split <;> exact scanBytes_eq bm y hy _ _ _ _ _ _ _ rfl (by omega) (by omega) rfl
   · rfl
 
 /-- The first index `k ≥ start` with `C[k] > x`, or `C.size` (`fuel` bounds the steps). -/
@@ -473,12 +518,41 @@ def seekAbove (C : Array Nat) (x : Nat) : (fuel k : Nat) → Nat
   | fuel + 1, k =>
     if h : k < C.size then (if C[k] ≤ x then seekAbove C x fuel (k + 1) else k) else k
 
+-- A vertical mode usually advances by one change. Expose those two tests
+-- to the caller before jumping to the general search.
+@[inline] private def nearAbove (C : Array Nat) (x k : Nat) : Nat :=
+  if h : k < C.size then
+    if C[k] ≤ x then
+      if h' : k + 1 < C.size then
+        if C[k+1] ≤ x then seekAbove C x (C.size - 1) (k + 2) else k + 1
+      else k + 1
+    else k
+  else k
+
+private theorem nearAbove_eq (C : Array Nat) (x k : Nat) :
+    nearAbove C x k = seekAbove C x (C.size + 1) k := by
+  rw [nearAbove, seekAbove]
+  split
+  · rename_i hk
+    split
+    · have h : seekAbove C x C.size (k + 1) = seekAbove C x (C.size - 1 + 1) (k + 1) :=
+        congrArg (fun f => seekAbove C x f (k + 1)) (by omega)
+      rw [h, seekAbove]
+    · rfl
+  · rfl
+
 /-- The first index `k` with `C[k] > x` (`C` increasing), or `C.size`. The search resumes
 from `hint` when every element before it is `≤ x` (checked on `C[hint − 1]`), else from 0. -/
 @[inline] def firstAbove (C : Array Nat) (x hint : Nat) : Nat :=
   let start :=
     if h : 0 < hint ∧ hint ≤ C.size then (if C[hint - 1] ≤ x then hint else 0) else 0
-  seekAbove C x (C.size + 1) start
+  nearAbove C x start
+
+/-- The inlined search examines the same elements as the full loop. -/
+theorem firstAbove_eq (C : Array Nat) (x hint : Nat) :
+    firstAbove C x hint = seekAbove C x (C.size + 1)
+      (if h : 0 < hint ∧ hint ≤ C.size then (if C[hint-1] ≤ x then hint else 0) else 0) :=
+  nearAbove_eq C x _
 
 /-- `b1` and `b2` on the reference row with changing elements `C` (the spec's `b1`, `b2`),
 for `a0` (`start` = the imaginary position) of colour `black`, with `a0 < w` when not
@@ -514,9 +588,21 @@ def fillBytes (bm : Bitmap) (y : Nat) : (c n : Nat) → Bitmap
   | _, 0 => bm
   | c, n + 1 => fillBytes (bm.setByte y c 0xFF) y (c + 1) n
 
+/-- Adjacent end bytes leave no interior to fill. -/
+@[inline] def fillShort (bm : Bitmap) (y c0 c1 : Nat) : Bitmap :=
+  if c1 = c0 + 1 then bm else fillBytes bm y (c0 + 1) (c1 - c0 - 1)
+
+/-- The shortcut for adjacent bytes skips an empty loop. -/
+theorem fillShort_eq (bm : Bitmap) (y c0 c1 : Nat) :
+    fillShort bm y c0 c1 = fillBytes bm y (c0 + 1) (c1 - c0 - 1) := by
+  unfold fillShort
+  split
+  · rw [show c1 - c0 - 1 = 0 by omega]; rfl
+  · rfl
+
 /-- Paints the pixels `[x0, x1)` of row `y` black (the spec's `paint`: nothing when
 `x1 ≤ x0`, never past the width): a head mask, whole `0xFF` bytes, a tail mask. -/
-def paint (bm : Bitmap) (y x0 x1 : Nat) : Bitmap :=
+@[inline] def paint (bm : Bitmap) (y x0 x1 : Nat) : Bitmap :=
   let x1 := min x1 bm.width
   if x1 ≤ x0 then bm
   else
@@ -525,37 +611,89 @@ def paint (bm : Bitmap) (y x0 x1 : Nat) : Bitmap :=
     let m0 : UInt8 := (0xFF : UInt8) >>> (x0 % 8).toUInt8
     let m1 : UInt8 := ((0xFF00 : UInt16) >>> ((x1 - 1) % 8 + 1).toUInt16).toUInt8
     if c0 == c1 then orByte bm y c0 (m0 &&& m1)
-    else orByte (fillBytes (orByte bm y c0 m0) y (c0 + 1) (c1 - c0 - 1)) y c1 m1
+    else orByte (fillShort (orByte bm y c0 m0) y c0 c1) y c1 m1
 
 /-! ## Rows -/
 
-/-- Decodes the rest of row `y` (the spec's `decodeRow`) against the reference row with
-changing elements `C`: mode codes until `a0` is a column `≥ w`. The state is the bitmap
-(row `y` painted so far), `a0` with `start` (`true`: the imaginary position, the spec's
-`none`), the colour `black` and the search hint. `fuel` bounds the number of mode codes. -/
-def decodeRow (w y : Nat) (C : Array Nat) :
-    (fuel : Nat) → Bitmap → BitReader → (a0 : Nat) → (start black : Bool) → (hint : Nat) →
-      Except Error (Bitmap × BitReader)
-  | 0, _, b, _, _, _, _ => .error (Error.malformed .mmr (b.bpos / 8) (a := 5))
-  | fuel + 1, bm, b, a0, start, black, hint =>
-    if !start && w ≤ a0 then .ok (bm, b)
-    else
-      match readCode modeTable 1 b with
+/-- Compute the signed vertical displacement directly on the magnitude.
+V(0) is the most frequent mode and always returns the reference change. -/
+@[inline] def target (w q : Nat) (d : Int) : Nat :=
+  match d with
+  | .ofNat k => if q + k ≤ w then q + k else q
+  | .negSucc k => if k + 1 ≤ q then q - (k + 1) else q
+
+/-- The split on the displacement preserves the T.6 clamping rule. -/
+theorem target_eq (w q : Nat) (d : Int) : target w q d = Spec.Mmr.vTarget w q d := by
+  cases d <;> simp [target, Spec.Mmr.vTarget]
+
+@[noinline] private def slowMode (t : @& CodeTable Mode) (data : ByteArray) (pos stop : Nat)
+    (stage : Stage) (hs : stop ≤ data.size) (hp : pos ≤ 8 * stop) :=
+  slowCode t 1 ⟨data, pos, stop, stage, hs, hp⟩
+
+/-- Forward the reader fields straight to the continuation for the 12-bit mode
+table. Only the slow path needs a reader record and a boxed lookup result. -/
+@[inline] def withMode (t : @& CodeTable Mode) (data : ByteArray) (pos stop : Nat) (stage : Stage)
+    (hs : stop ≤ data.size) (hp : pos ≤ 8 * stop)
+    (next : Mode → (d : ByteArray) → (p s : Nat) → Stage → s ≤ d.size → p ≤ 8 * s →
+      Except Error (Bitmap × BitReader)) : Except Error (Bitmap × BitReader) :=
+  let i := peekPad ⟨data, pos, stop, stage, hs, hp⟩ 12
+  let slow := fun (_ : Unit) =>
+    match slowMode t data pos stop stage hs hp with
+    | .error e => .error e
+    | .ok (m, b) => next m b.data b.bpos b.stop b.stage b.stop_le b.bpos_le
+  if hi : i < t.entries.size then
+    match t.entries[i] with
+    | some (m, n) =>
+      if h : pos + n ≤ 8 * stop then next m data (pos + n) stop stage hs h else slow ()
+    | none => slow ()
+  else slow ()
+
+/-- Passing the reader fields straight through a mode lookup preserves errors,
+code length, and the complete reader on both paths. -/
+theorem withMode_eq (t : CodeTable Mode) (ht : t.width = 12) (b : BitReader)
+    (next : Mode → (d : ByteArray) → (p s : Nat) → Stage → s ≤ d.size → p ≤ 8 * s →
+      Except Error (Bitmap × BitReader)) :
+    withMode t b.data b.bpos b.stop b.stage b.stop_le b.bpos_le next =
+      match readCode t 1 b with
       | .error e => .error e
-      | .ok (m, b') =>
+      | .ok (m, z) => next m z.data z.bpos z.stop z.stage z.stop_le z.bpos_le := by
+  cases b
+  simp only [withMode, slowMode, readCode, ht]
+  split
+  · split
+    · rename_i he
+      rw [he]
+      simp only
+      split <;> rfl
+    · rename_i he
+      rw [he]
+  · rfl
+
+/-- Keep bit positions separate so vertical and pass modes can advance
+without materializing a new reader. -/
+def rowLoop (t : @& CodeTable Mode) (ht : t.width = 12) (w y : Nat) (C : Array Nat) :
+    (fuel : Nat) → Bitmap → (data : ByteArray) → (pos stop : Nat) → Stage →
+    stop ≤ data.size → pos ≤ 8 * stop → Nat → Bool → Bool → Nat →
+    Except Error (Bitmap × BitReader)
+  | 0, _, _, pos, _, _, _, _, _, _, _, _ => .error (Error.malformed .mmr (pos / 8) (a := 5))
+  | fuel + 1, bm, data, pos, stop, stage, hs, hp, a0, start, black, hint =>
+    if !start && w ≤ a0 then .ok (bm, ⟨data, pos, stop, stage, hs, hp⟩)
+    else
+      withMode t data pos stop stage hs hp fun m data pos' stop stage hs hp' =>
         match m with
         | .pass =>
           let (_, p, k) := refB1B2 C w a0 start black hint
           if !start && black then
-            decodeRow w y C fuel (paint bm y a0 p) b' (max p a0) false true k
-          else decodeRow w y C fuel bm b' p false black k
+            rowLoop t ht w y C fuel (paint bm y a0 p) data pos' stop stage hs hp' (max p a0) false true k
+          else rowLoop t ht w y C fuel bm data pos' stop stage hs hp' p false black k
         | .vertical d =>
           let (q, _, k) := refB1B2 C w a0 start black hint
-          let a1 := Spec.Mmr.vTarget w q d
+          let a1 := target w q d
           if !start && black then
-            decodeRow w y C fuel (paint bm y a0 a1) b' (max a1 a0) false false k
-          else decodeRow w y C fuel bm b' a1 false (!black) k
+            rowLoop t ht w y C fuel (paint bm y a0 a1) data pos' stop stage hs hp' (max a1 a0) false false k
+          else rowLoop t ht w y C fuel bm data pos' stop stage hs hp' a1 false (!black) k
         | .horizontal =>
+          let b' : BitReader := ⟨data, pos', stop, stage, hs, hp'⟩
           match readRun black (b'.bitsLeft + 1) b' 0 with
           | .error e => .error e
           | .ok (r1, b1) =>
@@ -566,9 +704,18 @@ def decodeRow (w y : Nat) (C : Array Nat) :
               let x1 := min (x0 + r1) w
               let x2 := min (x1 + r2) w
               let bm := if black then paint bm y x0 x1 else paint bm y x1 x2
-              decodeRow w y C fuel bm b2 x2 false black hint
-        | .extension _ => .error (Error.malformed .mmr (b.bpos / 8) (a := 3))
-        | .eol => .error (Error.malformed .mmr (b.bpos / 8) (a := 4))
+              rowLoop t ht w y C fuel bm b2.data b2.bpos b2.stop b2.stage b2.stop_le b2.bpos_le x2 false black hint
+        | .extension _ => .error (Error.malformed .mmr (pos / 8) (a := 3))
+        | .eol => .error (Error.malformed .mmr (pos / 8) (a := 4))
+
+/-- Decodes the rest of row `y` (the spec's `decodeRow`) against the reference row with
+changing elements `C`: mode codes until `a0` is a column `≥ w`. The state is the bitmap
+(row `y` painted so far), `a0` with `start` (`true`: the imaginary position, the spec's
+`none`), the colour `black` and the search hint. `fuel` bounds the number of mode codes. -/
+def decodeRow (w y : Nat) (C : Array Nat) (fuel : Nat) (bm : Bitmap) (b : BitReader)
+    (a0 : Nat) (start black : Bool) (hint : Nat) : Except Error (Bitmap × BitReader) :=
+  rowLoop modeTable rfl w y C fuel bm b.data b.bpos b.stop b.stage b.stop_le b.bpos_le
+    a0 start black hint
 
 /-- Decodes `n` rows of width `w` from row `y` on (the spec's `decodeRows`), the first
 against the reference row with changing elements `C`, each later one against the row
